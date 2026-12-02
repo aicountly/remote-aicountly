@@ -341,6 +341,8 @@ export const CORE_APP_IDS: readonly string[] = [
   'sales',
   'purchases',
   'email',
+  'fr',
+  'secretarial',
 ]
 
 /** True for a product that is catalogued but not yet part of the launch line-up. */
