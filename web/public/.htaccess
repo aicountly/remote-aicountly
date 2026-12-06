@@ -167,6 +167,8 @@ ErrorDocument 503 /maintenance.html
   #                            runtime and cannot be hashed
   #   img-src    … blob:     — video poster frames; https://www.google-analytics.com
   #                            covers GA4's no-JS pixel fallback
+  #              … https://console.aicountly.org — the tab icon (favicon-16…96)
+  #                            from Console's brand asset store
   #   media-src  blob:       — the MediaStream attached to the <video> element
   #   connect-src … wss:     — the signalling service, and the API (the
   #                            trailing `https:` scheme-source already permits
@@ -184,7 +186,7 @@ ErrorDocument 503 /maintenance.html
   # else is opened up. Permissions-Policy is deliberately unchanged: a Connect
   # audio call uses the microphone Remote already allows; `camera=()` stays, so
   # a Connect video call cannot start here.
-  Header set Content-Security-Policy "default-src 'self'; script-src 'self' https://www.googletagmanager.com https://connect.aicountly.com https://connect.gh.aicountly.com; style-src 'self' 'unsafe-inline' https://connect.aicountly.com https://connect.gh.aicountly.com; img-src 'self' data: blob: https://www.google-analytics.com https://connect.aicountly.com https://connect.gh.aicountly.com; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://my.aicountly.com https://connect.aicountly.com https://connect.gh.aicountly.com wss: https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+  Header set Content-Security-Policy "default-src 'self'; script-src 'self' https://www.googletagmanager.com https://connect.aicountly.com https://connect.gh.aicountly.com; style-src 'self' 'unsafe-inline' https://connect.aicountly.com https://connect.gh.aicountly.com; img-src 'self' data: blob: https://www.google-analytics.com https://connect.aicountly.com https://connect.gh.aicountly.com https://console.aicountly.org; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://my.aicountly.com https://connect.aicountly.com https://connect.gh.aicountly.com wss: https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 </IfModule>
 
 # Deny access to any dotfile that somehow lands in the docroot (e.g. .env),
