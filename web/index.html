@@ -6,6 +6,25 @@
     <meta name="description" content="AICOUNTLY Remote — secure browser assistance. Share your screen and get help without installing anything." />
     <meta name="theme-color" content="#25b003" />
     <title>AICOUNTLY Remote</title>
+    <!-- Icons come from Console's brand asset store: changing this product's logo
+         is an upload on one Console page, not a change in this repo. See
+         console-react-app docs/BRAND_ASSETS.md.
+
+         Remote had no tab icon at all: the browser fell back to /favicon.ico,
+         which the SPA rewrite answers with index.html.
+
+         Only the PNG favicon slots are linked. favicon-ico, favicon-svg and
+         apple-touch have no stand-in, so they would 404 until this product's set
+         is published; add them then.
+
+         No ?t= version: pinning a revision at build time is what this avoids.
+         These are served max-age=300, must-revalidate. Until a set is published
+         Console stands in with this product's existing launcher icon (product
+         id "remote"), so the tab is never blank. -->
+    <link rel="icon" type="image/png" sizes="16x16" href="https://console.aicountly.org/api/brand-assets/remote/favicon-16" />
+    <link rel="icon" type="image/png" sizes="32x32" href="https://console.aicountly.org/api/brand-assets/remote/favicon-32" />
+    <link rel="icon" type="image/png" sizes="48x48" href="https://console.aicountly.org/api/brand-assets/remote/favicon-48" />
+    <link rel="icon" type="image/png" sizes="96x96" href="https://console.aicountly.org/api/brand-assets/remote/favicon-96" />
     <link rel="stylesheet" href="/maintenance-notice-20261118.css">
 </head>
   <body>
