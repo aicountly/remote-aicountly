@@ -151,6 +151,53 @@ AICOUNTLY_SIGN_METHOD=certificate
 AICOUNTLY_SIGN_THUMBPRINT=<40 hex characters>
 ```
 
+### The Aicountly certificate: SSL.com eSigner, signed on the owner's PC
+
+AICOUNTLY's certificate is an **SSL.com OV code signing certificate held in
+eSigner** (SSL.com's cloud HSM). It is used through **eSigner CKA** in *Manual*
+mode, loaded into the **Current User** store, so the `certificate` method above
+signs with it — and CKA asks the owner for a fresh one-time code for **every
+signature**. The TOTP secret never leaves the owner's authenticator.
+
+SSL.com **enforces a pre-signing malware scan** on this certificate and will not
+lift it: `signatures/signHash` refuses any hash that has not been scanned
+("hash needs to be scanned first before submitting for signing"). `sign.ps1`
+therefore scans each file with SSL.com **CodeSignTool `scan_code`** immediately
+before signtool signs it, and signs only when SSL.com answers "You can proceed
+signing this code object".
+
+```
+AICOUNTLY_SIGN_METHOD=certificate
+AICOUNTLY_SIGN_THUMBPRINT=C3A39393FC2E3854EF0300679D2540266E0852D9
+AICOUNTLY_SIGN_TIMESTAMP_URL=http://ts.ssl.com
+AICOUNTLY_SIGN_SCAN=esigner
+AICOUNTLY_ESIGNER_TOOL=C:\Tools\CodeSignTool
+AICOUNTLY_ESIGNER_CREDENTIAL_ID=c09d624b-4a68-455d-95e6-b25fdd1a395f
+AICOUNTLY_ESIGNER_USERNAME / AICOUNTLY_ESIGNER_PASSWORD   (set only by release-local.ps1)
+```
+
+Because the one-time code is typed by a person, releases are made with
+`scripts/windows/release-local.ps1` on the owner's Windows PC, in two phases:
+
+1. `-Phase unsigned -Commit <reviewed sha>`: checks the checkout is exactly that
+   commit and clean, runs `cargo audit` and `npm audit --audit-level=high`, then
+   builds with sign.ps1 in **`record`** mode — the build is configured exactly
+   as the signed one, but every file the bundler would sign is hashed instead.
+   The hashes go to `release-evidence/<version>-b<build>/` for review, and the
+   unsigned files are scanned with the PC's antivirus.
+2. `-Phase signed -Commit <same sha> -ApprovedBy <reviewer> -Username <SSL.com user>`:
+   asks for the SSL.com password in a masked prompt (memory only, this run
+   only), and builds again. sign.ps1 **refuses a file whose hash is not the
+   approved one** (`AICOUNTLY_SIGN_APPROVED`), scans it, and signs it through
+   CKA. Then verify.ps1, and a signed summary in the evidence folder.
+
+Whatever happens, the run ends by removing the password from the environment
+and **deleting the CKA and CodeSignTool logs** — CKA writes OAuth access and
+refresh tokens to `%APPDATA%\eSignerCKA\KSP\*.log` in plain text. CodeSignTool
+receives the password as a command-line argument (it has no other way), so it is
+visible to processes of the same Windows user for the seconds each scan takes;
+it was checked not to appear in either tool's logs.
+
 ### A self-signed certificate is not a path
 
 `sign.ps1` inspects the certificate and **refuses** one whose subject equals its
