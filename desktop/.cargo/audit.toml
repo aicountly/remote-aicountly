@@ -87,6 +87,35 @@ ignore = [
     # REVIEW ON EVERY WEBRTC UPGRADE, and remove this line the moment one
     # ships that takes elliptic-curve 0.14 or later.
     "RUSTSEC-2026-0387", # crypto-bigint
+
+    # ----------------------------------------------------------- 2026-12
+    #
+    # A SECOND EXCEPTION, of a different kind: the vulnerable code is not
+    # compiled into this product at all.
+    #
+    # curve25519-dalek -- scalar multiplication bug in the AVX-512 backend.
+    # The 5.x copy was upgraded to 5.1.0 (fixed). The 4.1.3 copy cannot be
+    # upgraded: it arrives as
+    #
+    #     webrtc 0.20.5 -> rtc-dtls 0.20.5 -> x25519-dalek 2.0.1
+    #                   -> curve25519-dalek 4.1.3
+    #
+    # and the fix exists only in 5.1.0. In 4.1.3 the AVX-512 backend is
+    # compiled only under `cfg(all(curve25519_dalek_backend = "simd",
+    # nightly))` (src/backend/mod.rs), and releases are built with stable
+    # Rust, so the affected code does not exist in the binary. Independently,
+    # the advisory states that the x-only multiplication x25519-dalek uses is
+    # unaffected, and x25519-dalek is the only path to 4.1.3 here.
+    #
+    # REVIEW ON EVERY WEBRTC UPGRADE and if the toolchain ever moves to
+    # nightly; remove when rtc-dtls takes x25519-dalek on curve25519-dalek 5.1+.
+    "RUSTSEC-2026-0620", # curve25519-dalek 4.1.3 (5.x upgraded to 5.1.0)
+
+    # chrono, unmaintained. Not compiled into anything: it is in Cargo.lock
+    # only as an optional dependency of serde_with that no workspace member
+    # enables -- `cargo tree -i chrono --target all -e all` prints nothing.
+    # Same category as the GTK entries above.
+    "RUSTSEC-2026-0543", # chrono
 ]
 informational_warnings = ["unmaintained", "unsound", "notice"]
 severity_threshold = "low"

@@ -235,6 +235,156 @@ block above shows which values were sent:
 "@
 }
 
+# ------------------------------------------------------------------ record
+#
+# The unsigned half of a reviewed release (release-local.ps1). The bundler is
+# run exactly as for a signed build -- same signCommand, so the same embedded
+# configuration and the same binaries -- but nothing is signed: each file the
+# bundler WOULD sign is hashed and appended to AICOUNTLY_SIGN_RECORD. Those
+# hashes are what a reviewer approves before anything is signed, and the
+# signed build is then held to them (AICOUNTLY_SIGN_APPROVED, below).
+if ($method -eq 'record') {
+    $record = Get-SigningValue 'AICOUNTLY_SIGN_RECORD'
+    if (-not $record) { throw 'AICOUNTLY_SIGN_METHOD=record needs AICOUNTLY_SIGN_RECORD (a file to append to).' }
+
+    foreach ($file in $files) {
+        $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        Add-Content -Path $record -Value "$hash  $($file.Name)" -Encoding utf8
+        Write-Signing "  recorded $hash  $($file.Name) (not signed)"
+    }
+
+    exit 0
+}
+
+# ------------------------------------------------------- approved hashes
+#
+# When AICOUNTLY_SIGN_APPROVED names a SHA256SUMS-style file, a file whose name
+# appears in it is signed only if its current hash is one of the approved ones.
+# Names not listed (the uninstaller and the installer, which only exist once
+# the signed files are inside them) are not held to a hash here; they are
+# built by the bundler from files that were.
+function Assert-Approved {
+    param([System.IO.FileInfo] $File)
+
+    $approvedPath = Get-SigningValue 'AICOUNTLY_SIGN_APPROVED'
+    if (-not $approvedPath) { return }
+    if (-not (Test-Path $approvedPath)) { throw "AICOUNTLY_SIGN_APPROVED points at a missing file: $approvedPath" }
+
+    $expected = @(Get-Content $approvedPath | Where-Object { $_ -match '^([0-9a-fA-F]{64})\s+\*?(.+)$' } |
+        ForEach-Object { if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+)$' -and $Matches[2].Trim() -eq $File.Name) { $Matches[1].ToLowerInvariant() } })
+
+    if ($expected.Count -eq 0) { return }
+
+    $actual = (Get-FileHash $File.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($expected -notcontains $actual) {
+        throw @"
+$($File.Name) is not the file that was approved.
+
+  approved: $($expected -join ', ')
+  actual:   $actual
+
+The build produced a different binary from the reviewed unsigned build, so it
+is not signed. Re-run the unsigned build and have the new hashes approved.
+"@
+    }
+
+    Write-Signing "  approved hash matches: $actual"
+}
+
+# ------------------------------------------------------- eSigner malware scan
+#
+# SSL.com enforces a pre-signing malware scan on the Aicountly certificate: its
+# signing service refuses any hash that has not been scanned ("hash needs to be
+# scanned first before submitting for signing"). Each file is therefore scanned
+# with SSL.com's CodeSignTool `scan_code` immediately before signtool signs it
+# through eSigner CKA.
+#
+# CodeSignTool takes the account password only as a command-line argument. It
+# reaches this script through the environment of the release run, set by
+# release-local.ps1 from a masked prompt and removed when the run ends; it is
+# never written to a file, and every line of CodeSignTool's output is masked
+# before it is logged.
+function Invoke-EsignerScan {
+    param([System.IO.FileInfo] $File)
+
+    if ((Get-SigningValue 'AICOUNTLY_SIGN_SCAN') -ne 'esigner') { return }
+
+    $tool = Get-SigningValue 'AICOUNTLY_ESIGNER_TOOL'
+    $username = Get-SigningValue 'AICOUNTLY_ESIGNER_USERNAME'
+    $password = [System.Environment]::GetEnvironmentVariable('AICOUNTLY_ESIGNER_PASSWORD')
+    $credentialId = Get-SigningValue 'AICOUNTLY_ESIGNER_CREDENTIAL_ID'
+
+    foreach ($required in @(
+            @{ Name = 'AICOUNTLY_ESIGNER_TOOL'; Value = $tool },
+            @{ Name = 'AICOUNTLY_ESIGNER_USERNAME'; Value = $username },
+            @{ Name = 'AICOUNTLY_ESIGNER_PASSWORD'; Value = $password },
+            @{ Name = 'AICOUNTLY_ESIGNER_CREDENTIAL_ID'; Value = $credentialId })) {
+        if ([string]::IsNullOrEmpty($required.Value)) {
+            throw "AICOUNTLY_SIGN_SCAN=esigner needs $($required.Name)."
+        }
+    }
+
+    # Java and the jar directly, not CodeSignTool.bat: through the batch file
+    # the password would pass through cmd.exe, which mangles &, ^, % and !.
+    $java = Get-ChildItem $tool -Recurse -Filter java.exe -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\bin\\java\.exe$' } | Select-Object -First 1
+    $jar = Get-ChildItem (Join-Path $tool 'jar') -Filter 'code_sign_tool*.jar' -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending | Select-Object -First 1
+    if (-not $java) { throw "The Java runtime bundled with CodeSignTool was not found under $tool" }
+    if (-not $jar) { throw "code_sign_tool*.jar was not found under $tool\jar" }
+
+    Write-Signing "Scanning $($File.Name) with eSigner (pre-signing malware scan)..."
+
+    # scan_code judges a file by its extension and refuses anything it does not
+    # sign ("Unsupported file format for signing - tmp"). The uninstaller is
+    # exactly that: makensis hands it over as %TEMP%\nsXXXX.tmp, and NSIS
+    # ignores a failing !uninstfinalize, so on 2026-12-06 an installer was
+    # built around an unsigned uninstaller. The scan clears a hash, not a
+    # name, so such a file is scanned as a byte-identical .exe copy.
+    $scanTarget = $File.FullName
+    $scanCopyDir = $null
+    if ($File.Extension -notmatch '^\.(exe|dll|sys|msi|msix|appx|cab|cat|ps1|psm1|ocx|jar)$') {
+        $scanCopyDir = Join-Path ([System.IO.Path]::GetTempPath()) ("aicountly-scan-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $scanCopyDir | Out-Null
+        $scanTarget = Join-Path $scanCopyDir ([System.IO.Path]::GetFileNameWithoutExtension($File.Name) + '.exe')
+        Copy-Item -LiteralPath $File.FullName -Destination $scanTarget
+        Write-Signing "  scanning it as $([System.IO.Path]::GetFileName($scanTarget)) (identical bytes)"
+    }
+
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    Push-Location $tool
+    try {
+        $output = & $java.FullName -jar $jar.FullName scan_code "-username=$username" "-password=$password" `
+            "-credential_id=$credentialId" "-input_file_path=$scanTarget" 2>&1
+        $exit = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+        $ErrorActionPreference = $previous
+        if ($scanCopyDir) { Remove-Item -LiteralPath $scanCopyDir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    $text = @()
+    foreach ($line in $output) {
+        $masked = "$line".Replace($password, '********')
+        $text += $masked
+        Write-Signing "  $masked"
+    }
+
+    # CodeSignTool does not reliably signal failure through its exit code, so
+    # a pass is only what SSL.com says a pass is:
+    #   "code object is not a malware. You can proceed signing this code object"
+    # Anything else -- an error, a finding, or no verdict at all -- stops the
+    # release. (Matching on the word "malware" alone would refuse the pass
+    # message itself.)
+    $joined = $text -join "`n"
+    $passed = $joined -match '(?i)you can proceed signing this code object'
+    if ($exit -ne 0 -or -not $passed -or $joined -match '(?i)\berror\b') {
+        throw "The eSigner scan of $($File.Name) did not pass (exit $exit). Nothing was signed."
+    }
+}
+
 $signtool = Resolve-SignTool
 Write-Signing "signtool: $signtool"
 
@@ -327,6 +477,9 @@ signing path here and this script will not use one.
         }
 
         foreach ($file in $files) {
+            Assert-Approved -File $file
+            Invoke-EsignerScan -File $file
+
             Write-Signing "Signing $($file.Name)..."
 
             # Captured for the same reason as the Trusted Signing path above.
@@ -369,4 +522,18 @@ Write-Signing 'Verifying...'
 
 if ($LASTEXITCODE -ne 0) {
     throw 'The signature did not verify. Nothing here is fit to publish.'
+}
+
+# A copy of each file exactly as it was signed, for the release evidence.
+# The build folder cannot serve: Tauri patches AicountlyRemote.exe with its
+# bundle type, signs and packages that copy, then restores the unpatched,
+# unsigned one; and the uninstaller only ever exists as a temporary file.
+$keep = Get-SigningValue 'AICOUNTLY_SIGN_KEEP'
+if ($keep) {
+    New-Item -ItemType Directory -Force -Path $keep | Out-Null
+    foreach ($file in $files) {
+        $name = if ($file.Name -match '^ns[A-Za-z0-9]+\.tmp$') { 'uninstall.exe' } else { $file.Name }
+        Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $keep $name) -Force
+        Write-Signing "  kept a copy as $name"
+    }
 }

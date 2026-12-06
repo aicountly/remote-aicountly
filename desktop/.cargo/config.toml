@@ -1,0 +1,18 @@
+# Reproducible Windows links.
+#
+# By default the MSVC linker stamps every executable with the time it was
+# linked and a fresh debug (PDB) GUID, so relinking unchanged code produces a
+# different file. A signed release depends on the opposite: release-local.ps1
+# records the hashes of the unsigned build, the owner approves them, and the
+# signed build refuses to sign any file whose hash differs. `build.ps1` copies
+# the service into src-tauri/binaries on every run, which makes Tauri's build
+# script rerun and the application relink, so without this the approved hash
+# of AicountlyRemote.exe could never match (seen on 2026-12-06).
+#
+# /Brepro makes the linker derive those fields from the content instead, so
+# the same source, toolchain and path give the same bytes.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/Brepro"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/Brepro"]
