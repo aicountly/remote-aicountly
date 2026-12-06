@@ -91,6 +91,10 @@ masked prompt, and CKA opens a window per file for the one-time code.
       (`release-evidence/sandbox/lifecycle.wsb`): previous release installed,
       upgraded to the signed build, installed files are the signed copies,
       service runs, stops and restarts, uninstall, clean install, uninstall.
+- [ ] The service is **registered and running** after install. A clean Windows has no
+      Visual C++ runtime; a binary importing `VCRUNTIME140.dll` cannot start, and the
+      installer only logs a failed registration. Check with
+      `dumpbin /dependents` that neither exe imports `VCRUNTIME*.dll` or `MSVCP*.dll`.
 - [ ] A reboot test on a real machine or VM (Sandbox cannot reboot): the
       service starts on its own.
 - [ ] Evidence posted on the Dev Lab PR: commit, build, approver, signed
