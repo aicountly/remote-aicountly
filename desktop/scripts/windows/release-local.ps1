@@ -103,8 +103,14 @@ Write-Step "Checking the source is exactly $Commit"
 $head = (git -C $repoRoot rev-parse HEAD).Trim()
 if ($head -ne $Commit) { throw "The checkout is at $head, not the reviewed commit $Commit." }
 
-$dirty = git -C $repoRoot status --porcelain --untracked-files=normal -- . ':(exclude)desktop/src-tauri/binaries' ':(exclude)release-evidence'
-if ($dirty) { throw "The checkout has local changes; a release is built only from the reviewed commit:`n$($dirty -join "`n")" }
+# Content changes to tracked files, ignoring line endings only: the Tauri CLI
+# rewrites src-tauri/Cargo.toml with LF endings on every build, which a
+# core.autocrlf checkout reports as modified although nothing changed. Plus any
+# untracked file that is not ignored.
+$changed = @(git -C $repoRoot diff --ignore-cr-at-eol --name-only HEAD)
+$untracked = @(git -C $repoRoot ls-files --others --exclude-standard)
+$dirty = @($changed + $untracked | Where-Object { $_ })
+if ($dirty.Count -gt 0) { throw "The checkout has local changes; a release is built only from the reviewed commit:`n$($dirty -join "`n")" }
 
 # The build number, computed as the GitHub release workflow computes it: the
 # commit's own time, UTC, to the minute.
@@ -173,9 +179,10 @@ if ($Phase -eq 'unsigned') {
 
     # What the reviewer approves: every file signed BEFORE it is packaged. The
     # uninstaller and the installer are left out, because in the signed build
-    # they contain signed files and so cannot have these hashes.
+    # they contain signed files and so cannot have these hashes. makensis hands
+    # the uninstaller over under a random temporary name (nsXXXX.tmp).
     Get-Content $recorded |
-        Where-Object { $_ -notmatch '\s(uninstall\.exe|.*-setup\.exe)$' } |
+        Where-Object { $_ -notmatch '\s(uninstall\.exe|.*-setup\.exe|ns[A-Za-z0-9]+\.tmp)$' } |
         Sort-Object -Unique |
         Set-Content -Path $approved -Encoding utf8
 
