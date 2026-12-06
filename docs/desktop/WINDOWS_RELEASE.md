@@ -192,6 +192,24 @@ Because the one-time code is typed by a person, releases are made with
    approved one** (`AICOUNTLY_SIGN_APPROVED`), scans it, and signs it through
    CKA. Then verify.ps1, and a signed summary in the evidence folder.
 
+Three things this process learned on its first run (2026-12-06):
+
+- **Links must be reproducible.** The signed run relinks the app (build.ps1
+  recopies the service, which reruns Tauri's build script), and the MSVC linker
+  stamps each link with its time and a random PDB GUID, so the approved hash
+  never matched. `desktop/.cargo/config.toml` links with `/Brepro`.
+- **The build folder's `AicountlyRemote.exe` is not the shipped one.** Tauri
+  patches the app with its bundle type, signs and packages that copy, then
+  restores the unpatched, unsigned file. sign.ps1 therefore keeps a copy of
+  every file as signed (`AICOUNTLY_SIGN_KEEP`, `release-evidence/.../signed-files/`)
+  and the release verifies those: app, service, NSIS plugins, `uninstall.exe`
+  and the installer.
+- **A signing failure inside makensis does not stop the build.** `scan_code`
+  refuses the uninstaller's `nsXXXX.tmp` name, and NSIS ignored the failing
+  `!uninstfinalize`, producing an installer with an unsigned uninstaller.
+  sign.ps1 now scans such a file as a byte-identical `.exe` copy, and
+  release-local fails the release if the signing log contains any `FAILED`.
+
 Whatever happens, the run ends by removing the password from the environment
 and **deleting the CKA and CodeSignTool logs** — CKA writes OAuth access and
 refresh tokens to `%APPDATA%\eSignerCKA\KSP\*.log` in plain text. CodeSignTool

@@ -335,17 +335,34 @@ function Invoke-EsignerScan {
 
     Write-Signing "Scanning $($File.Name) with eSigner (pre-signing malware scan)..."
 
+    # scan_code judges a file by its extension and refuses anything it does not
+    # sign ("Unsupported file format for signing - tmp"). The uninstaller is
+    # exactly that: makensis hands it over as %TEMP%\nsXXXX.tmp, and NSIS
+    # ignores a failing !uninstfinalize, so on 2026-12-06 an installer was
+    # built around an unsigned uninstaller. The scan clears a hash, not a
+    # name, so such a file is scanned as a byte-identical .exe copy.
+    $scanTarget = $File.FullName
+    $scanCopyDir = $null
+    if ($File.Extension -notmatch '^\.(exe|dll|sys|msi|msix|appx|cab|cat|ps1|psm1|ocx|jar)$') {
+        $scanCopyDir = Join-Path ([System.IO.Path]::GetTempPath()) ("aicountly-scan-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $scanCopyDir | Out-Null
+        $scanTarget = Join-Path $scanCopyDir ([System.IO.Path]::GetFileNameWithoutExtension($File.Name) + '.exe')
+        Copy-Item -LiteralPath $File.FullName -Destination $scanTarget
+        Write-Signing "  scanning it as $([System.IO.Path]::GetFileName($scanTarget)) (identical bytes)"
+    }
+
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     Push-Location $tool
     try {
         $output = & $java.FullName -jar $jar.FullName scan_code "-username=$username" "-password=$password" `
-            "-credential_id=$credentialId" "-input_file_path=$($File.FullName)" 2>&1
+            "-credential_id=$credentialId" "-input_file_path=$scanTarget" 2>&1
         $exit = $LASTEXITCODE
     }
     finally {
         Pop-Location
         $ErrorActionPreference = $previous
+        if ($scanCopyDir) { Remove-Item -LiteralPath $scanCopyDir -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
     $text = @()
@@ -505,4 +522,18 @@ Write-Signing 'Verifying...'
 
 if ($LASTEXITCODE -ne 0) {
     throw 'The signature did not verify. Nothing here is fit to publish.'
+}
+
+# A copy of each file exactly as it was signed, for the release evidence.
+# The build folder cannot serve: Tauri patches AicountlyRemote.exe with its
+# bundle type, signs and packages that copy, then restores the unpatched,
+# unsigned one; and the uninstaller only ever exists as a temporary file.
+$keep = Get-SigningValue 'AICOUNTLY_SIGN_KEEP'
+if ($keep) {
+    New-Item -ItemType Directory -Force -Path $keep | Out-Null
+    foreach ($file in $files) {
+        $name = if ($file.Name -match '^ns[A-Za-z0-9]+\.tmp$') { 'uninstall.exe' } else { $file.Name }
+        Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $keep $name) -Force
+        Write-Signing "  kept a copy as $name"
+    }
 }

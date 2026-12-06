@@ -235,7 +235,14 @@ $env:AICOUNTLY_ESIGNER_TOOL = $CodeSignTool
 $env:AICOUNTLY_ESIGNER_USERNAME = $Username
 $env:AICOUNTLY_ESIGNER_CREDENTIAL_ID = $CredentialId
 
-Write-Host 'eSigner CKA will ask for a one-time code for every file it signs (about 6-8).' -ForegroundColor Yellow
+# sign.ps1 keeps a copy of every file as it was signed: the build folder holds
+# an unsigned app afterwards (Tauri restores it after packaging the signed,
+# patched copy) and the uninstaller only ever exists as a temporary file.
+$signedFiles = Join-Path $evidence 'signed-files'
+Remove-Item $signedFiles -Recurse -Force -ErrorAction SilentlyContinue
+$env:AICOUNTLY_SIGN_KEEP = $signedFiles
+
+Write-Host 'eSigner CKA will ask for a one-time code for every file it signs (about 10).' -ForegroundColor Yellow
 
 $signedOk = $false
 try {
@@ -246,7 +253,7 @@ try {
 finally {
     foreach ($name in 'AICOUNTLY_ESIGNER_PASSWORD', 'AICOUNTLY_ESIGNER_USERNAME', 'AICOUNTLY_ESIGNER_CREDENTIAL_ID',
         'AICOUNTLY_ESIGNER_TOOL', 'AICOUNTLY_SIGN_SCAN', 'AICOUNTLY_SIGN_APPROVED', 'AICOUNTLY_SIGN_METHOD',
-        'AICOUNTLY_SIGN_THUMBPRINT', 'AICOUNTLY_SIGN_TIMESTAMP_URL') {
+        'AICOUNTLY_SIGN_THUMBPRINT', 'AICOUNTLY_SIGN_TIMESTAMP_URL', 'AICOUNTLY_SIGN_KEEP') {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
 
@@ -260,10 +267,26 @@ finally {
 
 Write-Step 'Verifying signatures'
 
+# NSIS ignores a failing !uninstfinalize, so a build can finish around a file
+# that was never signed. The signing log is the record of every attempt.
+$signLog = Join-Path $release 'signing.log'
+$failures = @(Select-String -Path $signLog -Pattern '^FAILED' -ErrorAction SilentlyContinue)
+if ($failures.Count -gt 0) {
+    $failures | ForEach-Object { Write-Host "  $($_.Line)" -ForegroundColor Red }
+    throw 'At least one file was not signed (see the signing log above). Nothing here is fit to publish.'
+}
+
 $installer = Get-ChildItem (Join-Path $release "bundle/nsis/*_$($version)_x64-setup.exe") | Select-Object -First 1
-$checked = @($installer.FullName,
-    (Join-Path $release 'AicountlyRemote.exe'),
-    (Join-Path $desktopRoot "src-tauri/binaries/AicountlyRemoteService-$Target.exe"))
+$checked = @(Get-ChildItem $signedFiles -File | Sort-Object Name | ForEach-Object { $_.FullName })
+foreach ($required in @('AicountlyRemote.exe', "AicountlyRemoteService-$Target.exe", 'uninstall.exe', $installer.Name)) {
+    if (-not (Test-Path (Join-Path $signedFiles $required))) {
+        throw "No signed copy of $required was kept. Nothing here is fit to publish."
+    }
+}
+$shipped = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash
+if ($shipped -ne (Get-FileHash (Join-Path $signedFiles $installer.Name) -Algorithm SHA256).Hash) {
+    throw 'The installer in the bundle folder is not the one that was signed.'
+}
 
 & (Join-Path $PSScriptRoot 'verify.ps1') -Path $checked
 if ($LASTEXITCODE -ne 0) { throw 'Verification failed: these files are not fit to publish.' }
