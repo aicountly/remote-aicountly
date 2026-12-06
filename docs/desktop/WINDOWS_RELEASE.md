@@ -153,6 +153,9 @@ AICOUNTLY_SIGN_THUMBPRINT=<40 hex characters>
 
 ### The Aicountly certificate: SSL.com eSigner, signed on the owner's PC
 
+**Before every signed release, work through
+[SIGNING_CHECKLIST.md](SIGNING_CHECKLIST.md).**
+
 AICOUNTLY's certificate is an **SSL.com OV code signing certificate held in
 eSigner** (SSL.com's cloud HSM). It is used through **eSigner CKA** in *Manual*
 mode, loaded into the **Current User** store, so the `certificate` method above

@@ -130,6 +130,13 @@ $approved = Join-Path $evidence 'approved.sha256'
 Write-Host "  version $version, build $build, commit $Commit"
 Write-Host "  evidence: $evidence"
 
+# ------------------------------------------------------------- preflight
+# The machine-checkable half of docs/desktop/SIGNING_CHECKLIST.md.
+Write-Step 'Signing preflight'
+& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'preflight-signing.ps1') -Commit $Commit -Phase $Phase `
+    -Thumbprint $Thumbprint -CodeSignTool $CodeSignTool
+if ($LASTEXITCODE -ne 0) { throw 'The signing preflight failed. See docs/desktop/SIGNING_CHECKLIST.md.' }
+
 # ---------------------------------------------------------- dependencies
 Write-Step 'Dependency checks'
 
@@ -242,7 +249,7 @@ $signedFiles = Join-Path $evidence 'signed-files'
 Remove-Item $signedFiles -Recurse -Force -ErrorAction SilentlyContinue
 $env:AICOUNTLY_SIGN_KEEP = $signedFiles
 
-Write-Host 'eSigner CKA will ask for a one-time code for every file it signs (about 10).' -ForegroundColor Yellow
+Write-Host 'eSigner CKA will ask for a one-time code for every file it signs (9 for Remote).' -ForegroundColor Yellow
 
 $signedOk = $false
 try {
