@@ -180,7 +180,8 @@ Because the one-time code is typed by a person, releases are made with
 `scripts/windows/release-local.ps1` on the owner's Windows PC, in two phases:
 
 1. `-Phase unsigned -Commit <reviewed sha>`: checks the checkout is exactly that
-   commit and clean, runs `cargo audit` and `npm audit --audit-level=high`, then
+   commit and clean, runs `cargo audit --deny warnings` (against a RustSec
+   database fetched with git) and `npm audit --audit-level=high`, then
    builds with sign.ps1 in **`record`** mode — the build is configured exactly
    as the signed one, but every file the bundler would sign is hashed instead.
    The hashes go to `release-evidence/<version>-b<build>/` for review, and the

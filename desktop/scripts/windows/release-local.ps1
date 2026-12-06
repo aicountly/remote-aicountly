@@ -132,7 +132,20 @@ try {
     if (-not (Get-Command cargo-audit -ErrorAction SilentlyContinue)) {
         throw 'cargo-audit is not installed. Install it with: cargo install cargo-audit --locked'
     }
-    & cargo audit
+    # The RustSec database is fetched with the system git, not cargo-audit's
+    # built-in client: on the release PC the built-in one fails the TLS
+    # handshake to GitHub (the antivirus's web filtering), while git works.
+    # Same strictness as CI: --deny warnings.
+    $advisoryDb = Join-Path $env:LOCALAPPDATA 'aicountly\advisory-db'
+    if (Test-Path (Join-Path $advisoryDb '.git')) {
+        & git -C $advisoryDb pull --ff-only --quiet
+    }
+    else {
+        & git clone --quiet --depth 1 https://github.com/RustSec/advisory-db.git $advisoryDb
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'The RustSec advisory database could not be updated. The release stops here.' }
+
+    & cargo audit --db $advisoryDb --no-fetch --deny warnings
     if ($LASTEXITCODE -ne 0) { throw 'cargo audit reported a problem. The release stops here.' }
 
     & npm audit --audit-level=high
