@@ -26,7 +26,7 @@ const bridge = vi.hoisted(() => ({
 }))
 vi.mock('../../services/tauri', () => bridge)
 
-const { WelcomeScreen, readTheme, retryIntent, viewFor } = await import('./WelcomeScreen')
+const { STALE_DONE_MS, WelcomeScreen, readTheme, retryIntent, viewFor } = await import('./WelcomeScreen')
 
 const idle: BrowserSignInStatus = { phase: 'idle', intent: 'sign_in', message: null }
 const waiting = (intent: BrowserSignInStatus['intent']): BrowserSignInStatus => ({ phase: 'waiting', intent, message: null })
@@ -174,6 +174,25 @@ describe('WelcomeScreen', () => {
 
     expect(container.querySelector('.welcome')?.getAttribute('data-theme')).toBe('dark')
     expect(readTheme()).toBe('dark')
+  })
+
+  it('resets a finished sign-in left over from before a sign-out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      bridge.browserSignInStatus.mockResolvedValue({ phase: 'done', intent: 'sign_in', message: null })
+      render(<WelcomeScreen revoked />)
+      expect(await screen.findByRole('heading', { name: 'Opening your workspace.' })).toBeInTheDocument()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(STALE_DONE_MS)
+      })
+
+      expect(bridge.browserSignInReset).toHaveBeenCalled()
+      expect(await screen.findByRole('heading', { name: 'Welcome to Remote.' })).toBeInTheDocument()
+      expect(screen.getByText(/was signed out of AICountly Remote/)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says when an administrator signed the computer out', () => {

@@ -132,6 +132,9 @@ export function retryIntent(status: BrowserSignInStatus): BrowserSignInIntent {
 
 const IDLE: BrowserSignInStatus = { phase: 'idle', intent: 'sign_in', message: null }
 
+/** How long a finished sign-in may stay on this screen before it is treated as left over. */
+export const STALE_DONE_MS = 3000
+
 export function WelcomeScreen({ revoked }: { revoked: boolean }) {
   const [theme, setTheme] = useState<ThemePreference>(() => readTheme())
   const [status, setStatus] = useState<BrowserSignInStatus>(IDLE)
@@ -160,6 +163,21 @@ export function WelcomeScreen({ revoked }: { revoked: boolean }) {
       dispose?.()
     }
   }, [])
+
+  // This screen is only shown while the computer is signed out, so a sign-in
+  // still marked done is left over from before a sign-out or revocation —
+  // unless the workspace is about to replace this screen. Give it a moment,
+  // then start from the welcome panel rather than "Opening your workspace".
+  useEffect(() => {
+    if (status.phase !== 'done') return
+    const timer = window.setTimeout(() => {
+      void bridge
+        .browserSignInReset()
+        .then(setStatus)
+        .catch(() => setStatus(IDLE))
+    }, STALE_DONE_MS)
+    return () => window.clearTimeout(timer)
+  }, [status.phase])
 
   // Each panel change moves focus to its heading, so a screen reader hears it.
   const firstView = useRef(true)
