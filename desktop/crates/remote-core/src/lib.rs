@@ -14,6 +14,7 @@
 pub mod api;
 pub mod backoff;
 pub mod config;
+pub mod identity;
 pub mod logging;
 pub mod signalling;
 pub mod state;
@@ -23,8 +24,8 @@ pub mod update;
 pub use api::{
     companion_monitor_body, ApiClient, ApiError, CompanionView, ControlDecision,
     DesktopSignInOutcome, DesktopSignInRequest, DesktopSignInStart, DesktopSignInStatus,
-    DeviceCredential, DeviceHistory, DeviceResource, HelpSession, HistoryEvent, HistorySession,
-    HostedParticipant, HostedParticipants, MonitorMatch, OwnComputer, OwnComputers,
+    DeviceCredential, DeviceHistory, DeviceResource, EnrolmentRequest, HelpSession, HistoryEvent,
+    HistorySession, HostedParticipant, HostedParticipants, MonitorMatch, OwnComputer, OwnComputers,
     PendingCompanion, PendingControlRequest, SessionControlView, SharedSurface, SurfaceKind,
 };
 pub use backoff::Backoff;

@@ -314,6 +314,15 @@ pub fn confirm_enrolment(
     agent: tauri::State<'_, Arc<Agent>>,
     confirmation: EnrolmentConfirmation,
 ) -> Result<remote_core::AgentState, String> {
+    record_confirmed_enrolment(&agent, confirmation)
+}
+
+/// [`confirm_enrolment`]'s work, shared with the browser sign-in
+/// (`crate::browser_sign_in`), which enrols from this side of the bridge.
+pub(crate) fn record_confirmed_enrolment(
+    agent: &Agent,
+    confirmation: EnrolmentConfirmation,
+) -> Result<remote_core::AgentState, String> {
     let key_fingerprint = agent
         .device_key()
         .map_err(|error| error.to_string())?
@@ -360,7 +369,12 @@ pub fn confirm_enrolment(
 #[tauri::command]
 pub async fn unregister_device(
     agent: tauri::State<'_, Arc<Agent>>,
+    flow: tauri::State<'_, Arc<crate::browser_sign_in::Flow>>,
 ) -> Result<remote_core::AgentState, String> {
+    // Signed out, the welcome screen starts clean: no finished attempt, and
+    // nothing still waiting that could sign this computer straight back in.
+    flow.reset();
+
     if let Some(device_uuid) = agent.state().device_uuid {
         let wait = std::time::Duration::from_secs(SIGN_OUT_SERVER_SECONDS);
 
@@ -724,6 +738,38 @@ pub fn open_url(agent: tauri::State<'_, Arc<Agent>>, url: String) -> Result<(), 
     }
 
     open::that(&url).map_err(|error| error.to_string())
+}
+
+/// The public support page's AICOUNTLY Remote section: help for somebody who
+/// is not signed in, and cannot be. Fixed, not taken from the window.
+pub const PUBLIC_SUPPORT_URL: &str = "https://aicountly.com/support/#remote";
+
+/// The support mailbox, for when no browser opens.
+pub const SUPPORT_EMAIL: &str = "support@aicountly.com";
+
+/// An email to [`SUPPORT_EMAIL`], subject "AICountly Remote support".
+pub const SUPPORT_MAILTO: &str =
+    "mailto:support@aicountly.com?subject=AICountly%20Remote%20support";
+
+/// Open the public support page in the default browser.
+///
+/// Needs no sign-in and starts nothing: no sign-in attempt, no session, no
+/// request to the API. An error tells the window to show the email fallback.
+#[tauri::command]
+pub fn open_public_support() -> Result<(), String> {
+    open::that_detached(PUBLIC_SUPPORT_URL).map_err(|error| {
+        tracing::warn!(kind = ?error.kind(), "the support page could not be opened");
+        "The support page could not be opened.".to_owned()
+    })
+}
+
+/// Start an email to support in the default mail application.
+#[tauri::command]
+pub fn email_support() -> Result<(), String> {
+    open::that_detached(SUPPORT_MAILTO).map_err(|error| {
+        tracing::warn!(kind = ?error.kind(), "no mail application opened for support");
+        "No email application opened. Copy the address instead.".to_owned()
+    })
 }
 
 /// Show the folder this application writes its log in, in the file manager.

@@ -7,7 +7,7 @@ import { StatusPill } from '../../components/StatusPill'
  * reachable.
  *
  * A machine that is signed out — or that an administrator revoked — never
- * reaches this card. `SignInScreen` is what it shows instead, so there is no
+ * reaches this card. `WelcomeScreen` is what it shows instead, so there is no
  * state in which this card has to explain that there is nothing to show.
  *
  * It is "this computer" throughout, as the tab that opens it is. The card

@@ -1,0 +1,102 @@
+/*
+ * The welcome screen (WelcomeScreen.tsx), from the approved design handoff
+ * (welcome.html + remote.css). Every rule is scoped under `.welcome`: the
+ * rest of this application has no dark theme, and the welcome screen's
+ * System / Light / Dark choice must not reach it. `data-theme` sits on the
+ * `.welcome` element, not on `:root`.
+ */
+.welcome { color-scheme: light;
+  --surface: #fff; --ink: #212239; --muted: #545668; --line: #e5e5ed;
+  --soft: #f6f6fa; --primary: #2f3169; --on-primary: #fff;
+  --link: #3f407c; --focus: #6561b2;
+  --hero-start: #1b1b36; --hero-mid: #292946; --hero-end: #303052;
+  --hero-ink: #fbfaff; --lavender: #c8c6fd;
+  font-family: Inter, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+.welcome[data-theme="dark"] { color-scheme: dark;
+  --surface: #202132; --ink: #f7f6ff; --muted: #bebfd1; --line: #3a3a50;
+  --soft: #28293c; --primary: #c3c2f6; --on-primary: #26264f;
+  --link: #ceccff; --focus: #d8d7ff; }
+@media (prefers-color-scheme: dark) {
+  .welcome[data-theme="system"] { color-scheme: dark;
+    --surface: #202132; --ink: #f7f6ff; --muted: #bebfd1; --line: #3a3a50;
+    --soft: #28293c; --primary: #c3c2f6; --on-primary: #26264f;
+    --link: #ceccff; --focus: #d8d7ff; }
+}
+.welcome, .welcome * { box-sizing: border-box; }
+.welcome [hidden] { display: none !important; }
+.welcome { margin: 0; background: var(--surface); color: var(--ink); }
+.welcome button, .welcome select { font: inherit; color: inherit; cursor: pointer; }
+.welcome button { border: 0; background: transparent; }
+.welcome :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.welcome { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 100vh; overflow-x: clip; }
+.welcome .hero { display: flex; flex-direction: column; overflow: hidden; color: var(--hero-ink);
+  background: radial-gradient(ellipse at 78% 66%, #56538555, transparent 51%),
+    linear-gradient(138deg, var(--hero-start) 2%, var(--hero-mid) 60%, var(--hero-end)); }
+.welcome .brand { display: flex; align-items: center; gap: 14px; font-size: 19px; letter-spacing: -.7px; }
+.welcome .hero .brand { margin: 39px 42px 0; }
+.welcome .brand img { display: block; object-fit: contain; }
+.welcome .statement { margin: 45px 36px 0 42px; }
+.welcome .statement h1 { margin: 0; font-size: clamp(42px, 4.9vw, 60px); line-height: 1.025; font-weight: 600; letter-spacing: -.065em; }
+.welcome .statement h1 span { display: block; color: var(--lavender); }
+.welcome .statement p { margin: 17px 0 0; color: #cccadd; font-size: 15px; }
+.welcome .devices { display: block; margin: auto 0 11px; width: 100%; height: auto; }
+.welcome .panel { position: relative; display: grid; place-items: center; padding: 42px 46px; background: var(--surface); }
+.welcome .auth { width: min(100%, 385px); }
+.welcome .compact { display: none; }
+.welcome .corporate { position: relative; width: 195px; height: 155px; margin-left: -9px; overflow: hidden; background: #fff; border-radius: 9px; }
+.welcome .corporate img { display: block; position: absolute; left: -104px; top: -27px; width: 396px; height: auto; max-width: none; }
+.welcome .corporate img, .welcome .brand img { filter: none; opacity: 1; mix-blend-mode: normal; }
+.welcome .auth h2 { margin: 23px 0 9px; font-size: clamp(27px, 3.05vw, 37px); line-height: 1.12; font-weight: 650; letter-spacing: -.053em; }
+.welcome .auth p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+.welcome .primary { position: relative; display: block; width: 100%; min-height: 51px; margin: 26px 0 0; padding: 14px 42px; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-size: 15px; font-weight: 650; }
+.welcome .primary span { position: absolute; right: 18px; }
+.welcome .primary:hover { box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 20%, transparent); }
+.welcome .browser-hint { display: block; margin-top: 11px; text-align: center; color: var(--muted); font-size: 12px; }
+.welcome .auth .account { margin-top: 19px; text-align: center; font-size: 13px; }
+.welcome .link { padding: 8px 3px; color: var(--link); font-size: 13px; font-weight: 650; }
+.welcome .link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.welcome .secondary { display: block; margin: 10px auto; }
+.welcome .auth .status { margin-top: 16px; font-size: 13px; }
+.welcome .assistance { border-top: 1px solid var(--line); margin-top: 25px; padding-top: 20px; }
+.welcome .help { display: flex; align-items: center; gap: 13px; width: 100%; padding: 10px 3px; text-align: left; border-radius: 8px; }
+.welcome .help:hover { background: var(--soft); }
+.welcome .help strong, .welcome .help small { display: block; }
+.welcome .help strong { font-size: 14px; }
+.welcome .help small { margin-top: 3px; color: var(--muted); font-size: 12px; }
+.welcome .chevron { margin-left: auto; margin-right: 4px; color: var(--muted); font-size: 20px; }
+.welcome .help-icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 11px; background: var(--soft); color: var(--link); }
+.welcome .help-icon i { position: relative; width: 18px; height: 16px; border: 1.5px solid; border-bottom: 0; border-radius: 10px 10px 0 0; }
+.welcome .help-icon i::before, .welcome .help-icon i::after { content: ""; position: absolute; bottom: -1px; width: 3px; height: 6px; border: 1.5px solid; border-radius: 2px; background: var(--soft); }
+.welcome .help-icon i::before { left: -2px; }
+.welcome .help-icon i::after { right: -2px; }
+.welcome .fallback { padding: 12px; background: var(--soft); border-radius: 8px; }
+.welcome .address { display: block; user-select: text; margin: 8px 0; }
+.welcome .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.welcome .theme-picker { overflow: hidden; position: absolute; right: 14px; top: 12px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.welcome .theme-picker::before { content: ""; width: 15px; height: 15px; border: 1px solid; border-radius: 50%; transform: rotate(25deg); background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.welcome .theme-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.welcome .theme-picker:focus-within { outline: 3px solid var(--focus); }
+@media (max-width: 960px) {
+  .welcome { grid-template-columns: 46% 54%; }
+  .welcome .hero .brand { margin: 34px 28px 0; }
+  .welcome .statement { margin: 42px 25px 0 28px; }
+  .welcome .panel { padding-inline: 30px; }
+}
+@media (max-width: 730px) {
+  .welcome { display: block; }
+  .welcome .hero { display: none; }
+  .welcome .panel { display: block; padding: 25px 28px 38px; }
+  .welcome .auth, .welcome .compact { max-width: 410px; margin-inline: auto; }
+  .welcome .auth { width: 100%; }
+  .welcome .compact { display: flex; margin-bottom: 27px; }
+  .welcome .theme-picker { top: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome *, .welcome *::before, .welcome *::after { animation: none !important; transition: none !important; }
+}
+
+/* Additions for the application's own states (not in the handoff). */
+.welcome .notice-line { margin: 18px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--soft); color: var(--ink); font-size: 13px; }
+.welcome button:disabled { cursor: progress; opacity: .7; }
+.welcome [data-field="copy-status"] { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.welcome .help-icon i { box-sizing: content-box; }

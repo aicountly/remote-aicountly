@@ -6,7 +6,6 @@ import { CompanionBanner } from '../features/companion/CompanionBanner'
 import { CompanionConfirm } from '../features/companion/CompanionConfirm'
 import { MonitorPicker } from '../features/companion/MonitorPicker'
 import { DeviceCard } from '../features/device/DeviceCard'
-import { DesktopSignInPending } from '../features/device/DesktopSignInPending'
 import { PortalTools, PortalView, forgetPortalPage } from '../features/portal/PortalView'
 import { ComputerHistory } from '../features/home/ComputerHistory'
 import { ConnectScreen } from '../features/connect/ConnectScreen'
@@ -25,7 +24,6 @@ import type {
   About,
   AgentConfig,
   AgentState,
-  DesktopSignInStart,
   HelpSession,
   HostedParticipant,
   HostedParticipants,
@@ -33,9 +31,9 @@ import type {
   PermissionSummary,
 } from '../types/agent'
 import { activeCompanion, activeSession, codecReady, isEnrolled, isUsable } from '../types/agent'
-import { SignInScreen } from '../features/device/SignInScreen'
+import { WelcomeScreen } from '../features/welcome/WelcomeScreen'
 
-type Screen = 'portal' | 'connect' | 'help' | 'home' | 'unattended' | 'settings' | 'register'
+type Screen = 'portal' | 'connect' | 'help' | 'home' | 'unattended' | 'settings'
 
 /** How often the waiting list of a help session is read. */
 const HELP_POLL_MS = 2_000
@@ -53,16 +51,10 @@ const HELP_START_TIMEOUT_MS = 30_000
  */
 export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
-  // This computer's ID, read once and kept. Generated on first run, so it is
-  // there to be read out before anybody has signed in.
-  const [deviceId, setDeviceId] = useState<string | null>(null)
   const [state, setState] = useState<AgentState | null>(null)
   const [permissions, setPermissions] = useState<PermissionSummary | null>(null)
   const [config, setConfig] = useState<AgentConfig | null>(null)
   const [about, setAbout] = useState<About | null>(null)
-  const [signIn, setSignIn] = useState<{ start: DesktopSignInStart; outcome: 'pending' | 'denied' | 'expired' } | null>(
-    null,
-  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [shareClipboard, setShareClipboard] = useState(false)
@@ -102,15 +94,6 @@ export default function App() {
       await refresh()
       setConfig(await bridge.getConfiguration())
       setAbout(await bridge.about())
-
-      // The ID this computer is known by. Failing to read it costs the ID and
-      // nothing else — the window still signs in, and the row shows a dash —
-      // so it is not allowed to take the rest of this down with it.
-      try {
-        setDeviceId(await bridge.deviceIdentity())
-      } catch {
-        setDeviceId(null)
-      }
     })()
   }, [refresh])
 
@@ -407,92 +390,6 @@ export default function App() {
     [run],
   )
 
-  // Device-code sign-in (docs/desktop/DEVICE_ENROLMENT.md): this window
-  // creates the keypair and starts the code, the confirmation page — opened
-  // in the portal inside this window, or in the person's browser if they
-  // prefer — confirms it, and the server enrols the device the moment it
-  // does. The Rust side never holds a portal credential of any kind; the
-  // sign-in lives in the portal's web view, exactly as it would in a browser,
-  // and is what the portal's menus use afterwards.
-  const beginRegistration = useCallback(
-    () =>
-      run(async () => {
-        if (!config) throw new Error('Settings are not loaded yet.')
-
-        const material = await bridge.createDeviceKey()
-        const start = await bridge.startDesktopSignIn(material)
-
-        setSignIn({ start, outcome: 'pending' })
-        setScreen('register')
-      }),
-    [run, config],
-  )
-
-  const cancelSignIn = useCallback(() => {
-    setSignIn(null)
-    setScreen('home')
-  }, [])
-
-  // Polls while a sign-in is outstanding. A network hiccup on one tick must
-  // not end the wait — the next tick simply tries again, right up until the
-  // code itself expires, which the server is the authority on.
-  useEffect(() => {
-    if (!signIn || signIn.outcome !== 'pending' || !config) return undefined
-
-    const { start } = signIn
-    let cancelled = false
-
-    const timer = setInterval(() => {
-      void (async () => {
-        let outcome: Awaited<ReturnType<typeof bridge.pollDesktopSignIn>>
-        try {
-          outcome = await bridge.pollDesktopSignIn(start.deviceCode)
-        } catch {
-          return
-        }
-        if (cancelled) return
-
-        if (outcome.status === 'confirmed') {
-          // A device with no organisation is a personal one — the person's
-          // own computer — and is registered exactly like any other.
-          try {
-            // The server call already created and enrolled the device;
-            // without this the window would keep showing "Not registered"
-            // and the connection loop would never attempt to authenticate,
-            // even though registration just succeeded. The poll that got us
-            // here already spent the sign-in code, so a failure here is safe
-            // to retry: the next tick's poll replays the same confirmed
-            // device rather than needing a fresh code.
-            const next = await bridge.confirmEnrolment({
-              deviceUuid: outcome.device.uuid,
-              companyId: outcome.device.companyId,
-              companyName: outcome.companyName,
-              deviceName: outcome.device.deviceName,
-            })
-            if (cancelled) return
-
-            setState(next)
-            setSignIn(null)
-            // Signed in: straight to everything the portal offers.
-            landed.current = true
-            setScreen('portal')
-          } catch (caught) {
-            if (!cancelled) {
-              setError(bridge.describeError(caught, 'Registration succeeded but could not be recorded here.'))
-            }
-          }
-        } else if (outcome.status === 'denied' || outcome.status === 'expired') {
-          setSignIn((current) => (current ? { ...current, outcome: outcome.status } : current))
-        }
-      })()
-    }, Math.max(1, start.intervalSeconds) * 1000)
-
-    return () => {
-      cancelled = true
-      clearInterval(timer)
-    }
-  }, [signIn, config])
-
   const unregister = useCallback(
     () =>
       run(async () => {
@@ -545,6 +442,15 @@ export default function App() {
     if (!signedOut) setScreen((current) => (current === 'home' ? 'portal' : current))
   }, [state, signedOut])
 
+  // Signing in from the welcome screen opens the workspace: the portal,
+  // already signed in by the browser sign-in (`browser_sign_in.rs`).
+  const wasSignedOut = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (!state) return
+    if (wasSignedOut.current === true && !signedOut) setScreen('portal')
+    wasSignedOut.current = signedOut
+  }, [state, signedOut])
+
   // The portal is only for a signed-in computer; signing out leaves it.
   useEffect(() => {
     if (signedOut && screen === 'portal') setScreen('home')
@@ -582,11 +488,7 @@ export default function App() {
     companion?.phase === 'awaiting_confirmation' ||
     companion?.phase === 'choosing_monitor'
 
-  // The confirmation page, as a path on this deployment's portal.
-  const confirmPath = signIn ? pathOf(signIn.start.verificationUriComplete) : null
-  const portalMode =
-    !decisionWaiting &&
-    ((screen === 'portal' && !signedOut) || (screen === 'register' && signIn?.outcome === 'pending'))
+  const portalMode = !decisionWaiting && screen === 'portal' && !signedOut
 
   // Where a helper types a code in a browser: this deployment's own address.
   const remoteAddress = config ? hostOf(config.apiBaseUrl) : null
@@ -601,6 +503,12 @@ export default function App() {
         </main>
       </div>
     )
+  }
+
+  // Signed out, the window is the welcome screen and nothing else. Settings
+  // stay reachable from the tray menu, in the ordinary frame.
+  if (signedOut && screen !== 'settings') {
+    return <WelcomeScreen revoked={revoked} />
   }
 
   return (
@@ -776,35 +684,12 @@ export default function App() {
 
         {error ? <div className="notice notice--danger">{error}</div> : null}
 
-        {screen === 'register' && signIn ? (
-          <>
-            <DesktopSignInPending
-              start={signIn.start}
-              outcome={signIn.outcome}
-              onCancel={cancelSignIn}
-              onRetry={() => void beginRegistration()}
-              onOpenInBrowser={() =>
-                void bridge.openUrl(signIn.start.verificationUriComplete).catch(() => undefined)
-              }
-              busy={busy}
-            />
-            {signIn.outcome === 'pending' && confirmPath ? (
-              <PortalView path={confirmPath} hidden={updatePrompt} signInPage={!portalOnOwnPage} />
-            ) : null}
-          </>
-        ) : screen === 'portal' && !signedOut ? (
+        {screen === 'portal' && !signedOut ? (
           <PortalView
             path={portalPath}
             navigateKey={portalHome}
             hidden={updatePrompt || decisionWaiting}
             signInPage={!portalOnOwnPage}
-          />
-        ) : signedOut && screen !== 'settings' ? (
-          <SignInScreen
-            revoked={revoked}
-            deviceId={deviceId}
-            onSignIn={() => void beginRegistration()}
-            busy={busy}
           />
         ) : screen === 'connect' ? (
           <ConnectScreen
@@ -966,17 +851,6 @@ function sentence(reason: string): string {
   const capitalised = text.charAt(0).toUpperCase() + text.slice(1)
 
   return /[.!?]$/.test(capitalised) ? capitalised : `${capitalised}.`
-}
-
-/** `https://remote.aicountly.com/desktop-signin?code=X` → `/desktop-signin?code=X`. */
-function pathOf(url: string): string | null {
-  try {
-    const parsed = new URL(url)
-
-    return `${parsed.pathname}${parsed.search}`
-  } catch {
-    return null
-  }
 }
 
 function NavItem({
