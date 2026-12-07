@@ -74,5 +74,12 @@ fn override_msvcrt_lib() {
         f.write_all(machine).expect("write msvcrt.lib");
         f.write_all(bytes).expect("write msvcrt.lib");
     }
-    println!("cargo:rustc-link-search=native={out_dir}");
+    // `/LIBPATH`, not `cargo:rustc-link-search`: Cargo hands a library
+    // crate's search paths on to every crate that depends on it, so the
+    // desktop application (which uses this crate's library) found this empty
+    // `msvcrt.lib` too, without the runtime the link arguments above put in
+    // its place — and its debug and test builds failed to link with
+    // "unresolved external symbol __CxxFrameHandler3". Link arguments stay
+    // with this package.
+    println!("cargo:rustc-link-arg=/LIBPATH:{out_dir}");
 }

@@ -135,6 +135,39 @@ pub fn keep_running_after_close(run_in_background: bool, session_active: bool) -
     run_in_background || session_active
 }
 
+/// Register [`STOP_CONTROL_SHORTCUT`]: stop control from anywhere.
+///
+/// Only where there is something to stop. A shortcut that cannot be
+/// registered — another application holds it — is logged and costs the
+/// shortcut, never the application; the window and the tray still stop
+/// control.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn register_stop_control_shortcut(app: &tauri::AppHandle) {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+    let registered =
+        app.global_shortcut()
+            .on_shortcut(STOP_CONTROL_SHORTCUT, |app, _shortcut, event| {
+                use tauri::Manager;
+
+                if event.state() != ShortcutState::Pressed {
+                    return;
+                }
+
+                let agent = app.state::<std::sync::Arc<Agent>>();
+
+                if agent.state().is_being_controlled() {
+                    let state = agent.stop_control();
+                    tray::refresh(app, &state);
+                    let _ = tauri::Emitter::emit(app, "aicountly-remote://state", state);
+                }
+            });
+
+    if let Err(error) = registered {
+        tracing::warn!(%error, "the Stop control shortcut could not be registered");
+    }
+}
+
 /// Build and run the Tauri application.
 ///
 /// Kept out of `main.rs` so `main.rs` is four lines and everything testable is
@@ -158,43 +191,19 @@ pub fn run() {
     // computer, not shipped (`commands::codec`, docs/legal/OPENH264.md).
     let codec = commands::codec::manager(&agent.config());
 
-    let builder = tauri::Builder::default();
-
-    // Stop control from anywhere. Registered only where there is something to
-    // stop; a shortcut that cannot be registered (another application holds
-    // it) costs the shortcut, never the application.
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
-    let builder =
-        match tauri_plugin_global_shortcut::Builder::new().with_shortcut(STOP_CONTROL_SHORTCUT) {
-            Ok(shortcuts) => builder.plugin(
-                shortcuts
-                    .with_handler(|app, _shortcut, event| {
-                        use tauri::Manager;
-
-                        if event.state() != tauri_plugin_global_shortcut::ShortcutState::Pressed {
-                            return;
-                        }
-
-                        let agent = app.state::<std::sync::Arc<Agent>>();
-
-                        if agent.state().is_being_controlled() {
-                            let state = agent.stop_control();
-                            tray::refresh(app, &state);
-                            let _ = tauri::Emitter::emit(app, "aicountly-remote://state", state);
-                        }
-                    })
-                    .build(),
-            ),
-            Err(error) => {
-                tracing::warn!(%error, "the Stop control shortcut could not be registered");
-
-                builder
-            }
-        };
-
-    builder
-        // One instance. A second copy of the agent would mean two tray icons,
-        // two presence connections claiming the same device, and two processes
+    let builder = tauri::Builder::default()
+        // One instance — and registered first, before any plugin that claims
+        // something only one process can hold. A second copy must find the
+        // running one, hand it its arguments and exit before it touches
+        // anything else. Registered after the global shortcut, a second copy
+        // died on "HotKey already registered" (the running copy holds it)
+        // before it could ask the running copy to show its window: close the
+        // window, double-click the icon, and nothing happened until the
+        // process was ended in Task Manager (found on 2026-12-07 with the
+        // signed beta, b202612061640).
+        //
+        // Why one: a second copy of the agent would mean two tray icons, two
+        // presence connections claiming the same device, and two processes
         // each believing it owns the session.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // A second sign-in start (`--background`) must not pull the window
@@ -203,7 +212,17 @@ pub fn run() {
             if !is_background_launch(argv) {
                 tray::show_window(app);
             }
-        }))
+        }));
+
+    // Stop control from anywhere: the plugin here, the shortcut itself in
+    // `setup` (`register_stop_control_shortcut`). Given to the plugin's
+    // builder, a shortcut that cannot be registered — another application
+    // holds it — fails the plugin's initialisation, and with it the whole
+    // application; registered in `setup`, it costs only the shortcut.
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+
+    builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(agent)
@@ -255,6 +274,9 @@ pub fn run() {
             use tauri::Manager;
 
             tray::install(app.handle())?;
+
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            register_stop_control_shortcut(app.handle());
 
             // The main window is created hidden (tauri.conf.json). The sign-in
             // `Run` entry passes `--background`, and that start belongs in the
@@ -494,5 +516,33 @@ mod tests {
     #[test]
     fn the_program_name_is_never_an_argument() {
         assert!(!is_background_launch(["--background"]));
+    }
+
+    /// A second copy must reach the running one before it claims anything
+    /// only one process can hold. With the global shortcut registered first,
+    /// the second copy died on "HotKey already registered" and the running
+    /// copy's hidden window never came back (2026-12-07).
+    #[test]
+    fn the_single_instance_plugin_is_registered_before_any_other() {
+        let source = include_str!("lib.rs");
+        let run = &source[source.find("pub fn run()").expect("run() exists")..];
+        let first_plugin = run.find(".plugin(").expect("run() registers plugins");
+        let single = ["tauri_plugin_single_instance", "::init("].concat();
+
+        assert!(
+            run[first_plugin..].starts_with(&[".plugin(", &single].concat()),
+            "the first plugin registered in run() must be the single-instance plugin"
+        );
+    }
+
+    /// Given to the plugin's builder, a shortcut another application holds
+    /// fails the plugin's initialisation and the whole application with it.
+    #[test]
+    fn the_stop_control_shortcut_is_registered_where_a_failure_is_survivable() {
+        let source = include_str!("lib.rs");
+        let builder_shortcut = [".with_", "shortcut("].concat();
+
+        assert!(!source.contains(&builder_shortcut));
+        assert!(source.contains("fn register_stop_control_shortcut("));
     }
 }
