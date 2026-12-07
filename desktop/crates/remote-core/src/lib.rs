@@ -27,6 +27,7 @@ pub use api::{
     DeviceCredential, DeviceHistory, DeviceResource, EnrolmentRequest, HelpSession, HistoryEvent,
     HistorySession, HostedParticipant, HostedParticipants, MonitorMatch, OwnComputer, OwnComputers,
     PendingCompanion, PendingControlRequest, SessionControlView, SharedSurface, SurfaceKind,
+    TwoStepToken,
 };
 pub use backoff::Backoff;
 pub use config::{codec_directory, config_path, macos_support_directory, AgentConfig, ConfigError};

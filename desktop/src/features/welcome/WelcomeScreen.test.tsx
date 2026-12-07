@@ -18,6 +18,7 @@ const bridge = vi.hoisted(() => ({
   browserSignInReopen: vi.fn(),
   browserSignInCancel: vi.fn(),
   browserSignInReset: vi.fn(),
+  browserSignInTwoStep: vi.fn(),
   onBrowserSignIn: vi.fn(),
   openPublicSupport: vi.fn(),
   emailSupport: vi.fn(),
@@ -126,6 +127,45 @@ describe('WelcomeScreen', () => {
     expect(window.getSelection()?.toString()).toBe('support@aicountly.com')
   })
 
+  it('asks for the two-step code, sends it once, and shows a refusal', async () => {
+    render(<WelcomeScreen revoked={false} />)
+    await waitFor(() => expect(listeners.length).toBe(1))
+
+    push({ phase: 'two_step', intent: 'sign_in', message: null })
+    expect(await screen.findByRole('heading', { name: 'Enter your verification code.' })).toBeInTheDocument()
+    const verify = screen.getByRole('button', { name: 'Verify' })
+    expect(verify).toBeDisabled()
+
+    bridge.browserSignInTwoStep.mockResolvedValue({
+      phase: 'two_step',
+      intent: 'sign_in',
+      message: 'That code is not right.',
+    })
+    const field = screen.getByLabelText('Verification code')
+    expect(field.getAttribute('autocomplete')).toBe('one-time-code')
+    await userEvent.type(field, ' 123 456 ')
+    await userEvent.click(verify)
+
+    expect(bridge.browserSignInTwoStep).toHaveBeenCalledTimes(1)
+    expect(bridge.browserSignInTwoStep).toHaveBeenCalledWith('123 456')
+    expect(await screen.findByText('That code is not right.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Verification code')).toHaveValue('')
+
+    push({ phase: 'verifying', intent: 'sign_in', message: null })
+    expect(await screen.findByText('Checking the code…')).toBeInTheDocument()
+    expect(screen.getByLabelText('Verification code')).toBeDisabled()
+  })
+
+  it('cancels from the two-step panel', async () => {
+    render(<WelcomeScreen revoked={false} />)
+    await waitFor(() => expect(listeners.length).toBe(1))
+    push({ phase: 'two_step', intent: 'register', message: null })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(bridge.browserSignInCancel).toHaveBeenCalled()
+    expect(await screen.findByText('Sign-in cancelled.')).toBeInTheDocument()
+  })
+
   it('remembers the appearance choice', async () => {
     const { container } = render(<WelcomeScreen revoked={false} />)
     expect(container.querySelector('.welcome')?.getAttribute('data-theme')).toBe('system')
@@ -148,6 +188,8 @@ describe('welcome helpers', () => {
     expect(viewFor('cancelled')).toBe('welcome')
     expect(viewFor('processing')).toBe('waiting')
     expect(viewFor('unavailable')).toBe('recovery')
+    expect(viewFor('two_step')).toBe('two_step')
+    expect(viewFor('verifying')).toBe('two_step')
   })
 
   it('retries the remembered intent, but signs in after an expired registration', () => {

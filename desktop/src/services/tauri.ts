@@ -370,6 +370,8 @@ export type BrowserSignInPhase =
   | 'idle'
   | 'waiting'
   | 'processing'
+  | 'two_step'
+  | 'verifying'
   | 'cancelled'
   | 'launch_failed'
   | 'denied'
@@ -387,6 +389,14 @@ export interface BrowserSignInStatus {
 
 export function browserSignInStart(intent: BrowserSignInIntent): Promise<BrowserSignInStatus> {
   return invoke<BrowserSignInStatus>('browser_sign_in_start', { intent })
+}
+
+/**
+ * The authenticator-app code (or a recovery code) for a sign-in that needs
+ * AICOUNTLY Remote two-step verification. Sent once to Remote; never stored.
+ */
+export function browserSignInTwoStep(code: string): Promise<BrowserSignInStatus> {
+  return invoke<BrowserSignInStatus>('browser_sign_in_two_step', { code })
 }
 
 export function browserSignInReopen(): Promise<BrowserSignInStatus> {

@@ -283,6 +283,13 @@ impl AuthToken {
         self.0
     }
 
+    /// A token for another crate's tests.
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn for_test(value: &str) -> Self {
+        Self(value.to_owned())
+    }
+
     /// Borrow it, to mint a `ses_key`.
     #[must_use]
     pub fn expose(&self) -> &str {
@@ -416,6 +423,13 @@ impl std::fmt::Debug for SesKey {
 }
 
 impl SesKey {
+    /// A key for another crate's tests.
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn for_test(value: &str) -> Self {
+        Self(value.to_owned())
+    }
+
     /// The key, for the enrolment call's `Authorization` header.
     #[must_use]
     pub fn expose(&self) -> &str {

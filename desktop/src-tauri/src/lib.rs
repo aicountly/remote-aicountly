@@ -248,6 +248,7 @@ pub fn run() {
             browser_sign_in::browser_sign_in_cancel,
             browser_sign_in::browser_sign_in_reset,
             browser_sign_in::browser_sign_in_status,
+            browser_sign_in::browser_sign_in_two_step,
             commands::open_public_support,
             commands::email_support,
             commands::unregister_device,

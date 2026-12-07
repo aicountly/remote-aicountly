@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
 
 import * as bridge from '../../services/tauri'
 import type { BrowserSignInIntent, BrowserSignInPhase, BrowserSignInStatus } from '../../services/tauri'
@@ -16,6 +17,11 @@ import './welcome.css'
  * `aicountlyremote:` link, which the Rust side checks and redeems
  * (`src-tauri/src/browser_sign_in.rs`). This screen only renders where that
  * attempt stands, and asks for it to start, reopen or stop.
+ *
+ * When the person has AICountly Remote two-step verification on, the sign-in
+ * stops after the browser for the code from their authenticator app (or a
+ * recovery code). That code is the only thing typed here — never a password —
+ * and it is sent once to Remote and kept nowhere.
  *
  * "Need remote assistance?" needs no account and starts nothing: it opens the
  * public support page, with the support address to email or copy when no
@@ -48,7 +54,7 @@ function safeStorage(): Storage | null {
   }
 }
 
-type View = 'welcome' | 'waiting' | 'recovery'
+type View = 'welcome' | 'waiting' | 'two_step' | 'recovery'
 
 /** Which of the three panels a phase is shown on. */
 export function viewFor(phase: BrowserSignInPhase): View {
@@ -57,6 +63,9 @@ export function viewFor(phase: BrowserSignInPhase): View {
     case 'processing':
     case 'done':
       return 'waiting'
+    case 'two_step':
+    case 'verifying':
+      return 'two_step'
     case 'launch_failed':
     case 'denied':
     case 'expired':
@@ -129,6 +138,7 @@ export function WelcomeScreen({ revoked }: { revoked: boolean }) {
   const [pending, setPending] = useState(false)
   const [fallback, setFallback] = useState(false)
   const [copyStatus, setCopyStatus] = useState('')
+  const [code, setCode] = useState('')
   const address = useRef<HTMLSpanElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
 
@@ -179,6 +189,16 @@ export function WelcomeScreen({ revoked }: { revoked: boolean }) {
   const start = (intent: BrowserSignInIntent) => {
     if (pending) return
     void call(() => bridge.browserSignInStart(intent))
+  }
+
+  const verifying = pending || status.phase === 'verifying'
+
+  const submitCode = (event: FormEvent) => {
+    event.preventDefault()
+    if (verifying) return
+    const answer = code.trim()
+    setCode('')
+    void call(() => bridge.browserSignInTwoStep(answer))
   }
 
   const chooseTheme = (next: ThemePreference) => {
@@ -346,6 +366,47 @@ export function WelcomeScreen({ revoked }: { revoked: boolean }) {
                 </>
               ) : null}
             </div>
+          ) : null}
+
+          {view === 'two_step' ? (
+            <form data-view="two-step" onSubmit={submitCode}>
+              <h2 tabIndex={-1} ref={heading}>
+                Enter your verification code.
+              </h2>
+              <p>
+                Two-step verification is on for your AICountly Remote account. Enter the 6-digit code from your
+                authenticator app, or one of your recovery codes.
+              </p>
+              <label className="code-field">
+                <span>Verification code</span>
+                <input
+                  type="text"
+                  name="one-time-code"
+                  autoComplete="one-time-code"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  maxLength={64}
+                  value={code}
+                  disabled={verifying}
+                  onChange={(event) => setCode(event.target.value)}
+                  aria-describedby="two-step-status"
+                />
+              </label>
+              <p className="status" role="status" id="two-step-status" data-field="two-step-status">
+                {status.phase === 'verifying' ? 'Checking the code…' : (status.message ?? '')}
+              </p>
+              <button className="primary" type="submit" data-action="verify" disabled={verifying || !code.trim()}>
+                Verify
+              </button>
+              <button
+                className="link secondary"
+                type="button"
+                data-action="cancel"
+                onClick={() => void call(() => bridge.browserSignInCancel())}
+              >
+                Cancel
+              </button>
+            </form>
           ) : null}
 
           {view === 'recovery' ? (

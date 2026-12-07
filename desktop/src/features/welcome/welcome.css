@@ -100,3 +100,10 @@
 .welcome button:disabled { cursor: progress; opacity: .7; }
 .welcome [data-field="copy-status"] { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .welcome .help-icon i { box-sizing: content-box; }
+
+/* The two-step code: the one thing typed in this window, never a password. */
+.welcome .code-field { display: block; margin-top: 20px; }
+.welcome .code-field span { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.welcome .code-field input { box-sizing: border-box; width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 18px; letter-spacing: 0.12em; }
+.welcome .code-field input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.welcome [data-view="two-step"] .status { min-height: 1.4em; }

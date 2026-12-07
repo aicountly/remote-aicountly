@@ -17,8 +17,17 @@
 //!   a `ses_key`, and that enrols this computer with its own key
 //!   (`POST /v1/remote/devices/enrol`) — the same server-side checks as every
 //!   other enrolment;
+//! * when the person has AICOUNTLY Remote two-step verification on, the API
+//!   answers the enrolment `TWO_STEP_REQUIRED`; the signed-in result is held
+//!   in memory for [`TWO_STEP_LIFETIME`] while the window asks for the code
+//!   from their authenticator app (or a recovery code), which is checked with
+//!   `POST /v1/remote/me/two-step/verify` before enrolling again with the
+//!   verification. The password never reaches this application; the code is
+//!   sent once and kept nowhere;
 //! * cancelling, or starting again, moves the attempt's generation on, and a
-//!   result for an older generation is dropped before anything is recorded.
+//!   result for an older generation is dropped before anything is recorded;
+//! * an attempt nobody answers ends as expired on its own, so the window
+//!   never waits forever.
 //!
 //! Nothing secret is logged: not the code, the `state`, the verifier, the
 //! token, the `ses_key`, nor the address the browser was sent to.
@@ -27,7 +36,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use remote_core::identity::{
-    self, AttemptSecrets, Callback, IdentityClient, IdentityError, Intent,
+    self, AttemptSecrets, AuthToken, Callback, IdentityClient, IdentityError, Intent, SesKey,
 };
 use remote_core::AgentConfig;
 use serde::Serialize;
@@ -36,6 +45,10 @@ use crate::Agent;
 
 /// How long an attempt waits for the browser to come back.
 pub const ATTEMPT_LIFETIME: Duration = Duration::from_secs(15 * 60);
+
+/// How long a signed-in result waits for the two-step code. Well inside the
+/// life of the portal session key it holds.
+pub const TWO_STEP_LIFETIME: Duration = Duration::from_secs(10 * 60);
 
 /// Clicks closer together than this, on the same button, are one click.
 pub const DEBOUNCE: Duration = Duration::from_secs(2);
@@ -53,6 +66,11 @@ pub enum Phase {
     Waiting,
     /// The browser came back; signing in and registering this computer.
     Processing,
+    /// Signed in, but AICOUNTLY Remote two-step verification is on: waiting
+    /// for the code from the person's authenticator app.
+    TwoStep,
+    /// Checking the two-step code and registering this computer.
+    Verifying,
     /// The person cancelled. The welcome screen, with a short note.
     Cancelled,
     /// The browser could not be opened.
@@ -97,6 +115,37 @@ struct Inner {
     message: Option<String>,
     attempt: Option<Attempt>,
     last_open: Option<(Intent, Instant)>,
+    two_step: Option<TwoStepTurn>,
+}
+
+/// A signed-in result waiting for its two-step code. Memory only; none of it
+/// is ever printed.
+pub struct TwoStepPending {
+    /// The portal session key the enrolment is made with.
+    pub ses_key: SesKey,
+    /// The portal sign-in, for the workspace page afterwards.
+    pub auth_token: AuthToken,
+    /// The enrolment to make once verified.
+    pub request: remote_core::EnrolmentRequest,
+}
+
+/// [`TwoStepPending`], and which attempt it belongs to.
+pub struct TwoStepTurn {
+    /// The attempt it belongs to.
+    pub generation: u64,
+    created: Instant,
+    /// What is waiting.
+    pub pending: TwoStepPending,
+}
+
+/// What [`Flow::take_two_step`] decided.
+pub enum TakeTwoStep {
+    /// Check the code for this turn.
+    Verify(Box<TwoStepTurn>),
+    /// It ran out of time; the status says so.
+    Expired,
+    /// Nothing is waiting for a code (already checking one, or cancelled).
+    Nothing,
 }
 
 /// What [`Flow::begin`] decided.
@@ -146,6 +195,7 @@ impl Default for Flow {
                 message: None,
                 attempt: None,
                 last_open: None,
+                two_step: None,
             }),
         }
     }
@@ -185,7 +235,10 @@ impl Flow {
     ) -> Result<Begin, IdentityError> {
         let mut inner = self.lock();
 
-        if inner.phase == Phase::Processing {
+        if matches!(
+            inner.phase,
+            Phase::Processing | Phase::TwoStep | Phase::Verifying
+        ) {
             return Ok(Begin::Unchanged);
         }
 
@@ -266,6 +319,7 @@ impl Flow {
         let mut inner = self.lock();
         inner.generation += 1;
         inner.attempt = None;
+        inner.two_step = None;
         inner.last_open = None;
         inner.message = None;
         inner.phase = Phase::Cancelled;
@@ -276,6 +330,7 @@ impl Flow {
         let mut inner = self.lock();
         inner.generation += 1;
         inner.attempt = None;
+        inner.two_step = None;
         inner.last_open = None;
         inner.message = None;
         inner.phase = Phase::Idle;
@@ -343,7 +398,9 @@ impl Flow {
     ) -> Option<Result<T, String>> {
         let mut inner = self.lock();
 
-        if inner.generation != generation || inner.phase != Phase::Processing {
+        if inner.generation != generation
+            || !matches!(inner.phase, Phase::Processing | Phase::Verifying)
+        {
             return None;
         }
 
@@ -365,12 +422,108 @@ impl Flow {
     pub fn fail(&self, generation: u64, phase: Phase, message: Option<String>) -> bool {
         let mut inner = self.lock();
 
-        if inner.generation != generation || inner.phase != Phase::Processing {
+        if inner.generation != generation
+            || !matches!(inner.phase, Phase::Processing | Phase::Verifying)
+        {
             return false;
         }
 
         inner.phase = phase;
         inner.message = message;
+        true
+    }
+
+    /// The enrolment for `generation` needs the person's two-step code: hold
+    /// the signed-in result and ask. False — and the result is dropped — when
+    /// that attempt was cancelled or replaced meanwhile.
+    pub fn need_two_step(&self, generation: u64, pending: TwoStepPending, now: Instant) -> bool {
+        let mut inner = self.lock();
+
+        if inner.generation != generation || inner.phase != Phase::Processing {
+            return false;
+        }
+
+        inner.two_step = Some(TwoStepTurn {
+            generation,
+            created: now,
+            pending,
+        });
+        inner.phase = Phase::TwoStep;
+        inner.message = None;
+        true
+    }
+
+    /// Take the waiting result to check a code against. One at a time: while
+    /// a code is being checked, another submission finds nothing.
+    pub fn take_two_step(&self, now: Instant) -> TakeTwoStep {
+        let mut inner = self.lock();
+
+        if inner.phase != Phase::TwoStep {
+            return TakeTwoStep::Nothing;
+        }
+        let Some(turn) = inner.two_step.take() else {
+            return TakeTwoStep::Nothing;
+        };
+
+        if now.saturating_duration_since(turn.created) >= TWO_STEP_LIFETIME {
+            inner.phase = Phase::Expired;
+            inner.message = None;
+            return TakeTwoStep::Expired;
+        }
+
+        inner.phase = Phase::Verifying;
+        inner.message = None;
+        TakeTwoStep::Verify(Box::new(turn))
+    }
+
+    /// The code was not accepted: ask again, with `message`, if this turn is
+    /// still current. Its original deadline stands.
+    pub fn two_step_again(&self, turn: TwoStepTurn, message: String) -> bool {
+        let mut inner = self.lock();
+
+        if inner.generation != turn.generation || inner.phase != Phase::Verifying {
+            return false;
+        }
+
+        inner.two_step = Some(turn);
+        inner.phase = Phase::TwoStep;
+        inner.message = Some(message);
+        true
+    }
+
+    /// A short note on the two-step panel (an empty or over-long answer).
+    pub fn two_step_note(&self, message: &str) {
+        let mut inner = self.lock();
+        if inner.phase == Phase::TwoStep {
+            inner.message = Some(message.to_owned());
+        }
+    }
+
+    /// End `generation` as expired if it is still waiting — for the browser or
+    /// for a two-step code — and its time is up. True when it ended.
+    pub fn expire(&self, generation: u64, now: Instant) -> bool {
+        let mut inner = self.lock();
+
+        let browser_late = matches!(inner.phase, Phase::Waiting | Phase::LaunchFailed)
+            && inner.attempt.as_ref().is_some_and(|attempt| {
+                attempt.generation == generation
+                    && now.saturating_duration_since(attempt.created) >= ATTEMPT_LIFETIME
+            });
+        let code_late = inner.phase == Phase::TwoStep
+            && inner.two_step.as_ref().is_some_and(|turn| {
+                turn.generation == generation
+                    && now.saturating_duration_since(turn.created) >= TWO_STEP_LIFETIME
+            });
+
+        if !(browser_late || code_late) {
+            return false;
+        }
+
+        inner.attempt = None;
+        inner.two_step = None;
+        inner.last_open = None;
+        inner.phase = Phase::Expired;
+        inner.message = None;
         true
     }
 }
@@ -448,12 +601,17 @@ impl From<remote_core::ApiError> for Failure {
     }
 }
 
-/// What a successful redemption produced.
-pub struct Redeemed {
-    /// The device the API enrolled.
-    pub device: remote_core::DeviceResource,
-    /// The portal sign-in, for the workspace page. Memory only.
-    pub auth_token: identity::AuthToken,
+/// What a redemption produced.
+pub enum Redeemed {
+    /// This computer is registered.
+    Enrolled {
+        /// The device the API enrolled.
+        device: remote_core::DeviceResource,
+        /// The portal sign-in, for the workspace page. Memory only.
+        auth_token: AuthToken,
+    },
+    /// Signed in, but the person's two-step code is needed first.
+    TwoStep(TwoStepPending),
 }
 
 /// Exchange the code, mint a `ses_key`, and enrol this computer.
@@ -493,9 +651,91 @@ pub async fn redeem(agent: &Agent, code: &str, verifier: &str) -> Result<Redeeme
     };
 
     let api = remote_core::ApiClient::new(config)?;
-    let device = api.enrol(ses_key.expose(), &request).await?;
+    match api.enrol(ses_key.expose(), &request).await {
+        Ok(device) => Ok(Redeemed::Enrolled { device, auth_token }),
+        Err(error) if error.is_two_step_required() => Ok(Redeemed::TwoStep(TwoStepPending {
+            ses_key,
+            auth_token,
+            request,
+        })),
+        Err(error) => Err(error.into()),
+    }
+}
 
-    Ok(Redeemed { device, auth_token })
+/// What checking a two-step code produced.
+pub enum Verified {
+    /// This computer is registered.
+    Enrolled {
+        /// The device the API enrolled.
+        device: remote_core::DeviceResource,
+        /// The portal sign-in, for the workspace page. Memory only.
+        auth_token: AuthToken,
+    },
+    /// The code was not accepted; ask again with this sentence.
+    Again(TwoStepPending, String),
+}
+
+/// A server sentence a window may show: one short line of plain text.
+fn plain(message: &str) -> Option<String> {
+    let message = message.trim();
+    let ok = !message.is_empty()
+        && message.chars().count() <= 300
+        && !message
+            .chars()
+            .any(|c| c == '<' || c == '>' || c.is_control());
+    ok.then(|| message.to_owned())
+}
+
+/// Check `answer` with AICOUNTLY Remote, then enrol with the verification.
+///
+/// # Errors
+/// A [`Failure`] when the sign-in cannot continue; a wrong code is
+/// [`Verified::Again`] instead.
+pub async fn verify_and_enrol(
+    agent: &Agent,
+    pending: TwoStepPending,
+    answer: &str,
+) -> Result<Verified, Failure> {
+    let api = remote_core::ApiClient::new(agent.config())?;
+
+    let token = match api.verify_two_step(pending.ses_key.expose(), answer).await {
+        Ok(token) => token,
+        // The portal session key itself is no longer accepted.
+        Err(remote_core::ApiError::Refused { status: 401, .. }) => {
+            return Err(Failure {
+                phase: Phase::Expired,
+                message: None,
+                log: "the sign-in expired while waiting for the two-step code",
+            });
+        }
+        Err(remote_core::ApiError::Refused {
+            status, message, ..
+        }) if (400..500).contains(&status) => {
+            tracing::info!(status, "a two-step code was not accepted");
+            let message = plain(&message).unwrap_or_else(|| {
+                "That code didn't work. Enter the current code from your authenticator app.".into()
+            });
+            return Ok(Verified::Again(pending, message));
+        }
+        Err(remote_core::ApiError::Transport(_)) => {
+            tracing::info!("the two-step check could not reach the API");
+            return Ok(Verified::Again(
+                pending,
+                "AICountly Remote couldn't be reached. Check your connection, then try again."
+                    .into(),
+            ));
+        }
+        Err(error) => return Err(error.into()),
+    };
+
+    let device = api
+        .enrol_verified(pending.ses_key.expose(), &token, &pending.request)
+        .await?;
+
+    Ok(Verified::Enrolled {
+        device,
+        auth_token: pending.auth_token,
+    })
 }
 
 pub use glue::*;
@@ -503,16 +743,33 @@ pub use glue::*;
 mod glue {
     //! The Tauri side: commands, the deep-link handler, and the event.
 
-    use super::{Accept, Begin, Flow, Intent, Status, STATUS_EVENT};
+    use super::{
+        Accept, Begin, Flow, Intent, Status, TakeTwoStep, Verified, ATTEMPT_LIFETIME, STATUS_EVENT,
+        TWO_STEP_LIFETIME,
+    };
     use crate::{tray, Agent};
+    use remote_core::identity::AuthToken;
     use std::sync::Arc;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
     use tauri::{Emitter, Manager};
 
     fn emit(app: &tauri::AppHandle, flow: &Flow) -> Status {
         let status = flow.status();
         let _ = app.emit(STATUS_EVENT, status.clone());
         status
+    }
+
+    /// End `generation` as expired once `after` has passed, if it is still
+    /// waiting then — so an attempt nobody answers does not wait forever.
+    fn expire_later(app: &tauri::AppHandle, flow: Arc<Flow>, generation: u64, after: Duration) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(after).await;
+            if flow.expire(generation, Instant::now()) {
+                tracing::info!("a sign-in attempt expired unanswered");
+                emit(&app, &flow);
+            }
+        });
     }
 
     fn open(app: &tauri::AppHandle, flow: &Flow, url: &str, generation: u64) {
@@ -547,6 +804,7 @@ mod glue {
             Begin::Open { url, generation } => {
                 tracing::info!(?intent, "browser sign-in started");
                 open(&app, &flow, &url, generation);
+                expire_later(&app, flow.inner().clone(), generation, ATTEMPT_LIFETIME);
             }
             Begin::Unchanged => {}
         }
@@ -596,6 +854,64 @@ mod glue {
         flow.status()
     }
 
+    /// The code from the person's authenticator app, or a recovery code, for
+    /// a sign-in that needs AICOUNTLY Remote two-step verification. Sent once
+    /// and kept nowhere; never logged.
+    #[tauri::command]
+    pub async fn browser_sign_in_two_step(
+        app: tauri::AppHandle,
+        flow: tauri::State<'_, Arc<Flow>>,
+        code: String,
+    ) -> Result<Status, String> {
+        let flow = flow.inner().clone();
+        let answer = code.trim();
+
+        if answer.is_empty() || answer.chars().count() > 64 {
+            flow.two_step_note(
+                "Enter the 6-digit code from your authenticator app, or one of your recovery codes.",
+            );
+            return Ok(emit(&app, &flow));
+        }
+
+        let turn = match flow.take_two_step(Instant::now()) {
+            TakeTwoStep::Verify(turn) => *turn,
+            TakeTwoStep::Expired => {
+                tracing::info!("a two-step code arrived after the sign-in expired");
+                return Ok(emit(&app, &flow));
+            }
+            TakeTwoStep::Nothing => return Ok(flow.status()),
+        };
+        emit(&app, &flow);
+
+        let agent = app.state::<Arc<Agent>>().inner().clone();
+        let generation = turn.generation;
+        let created = turn.created;
+
+        match super::verify_and_enrol(&agent, turn.pending, answer).await {
+            Ok(Verified::Again(pending, message)) => {
+                let turn = super::TwoStepTurn {
+                    generation,
+                    created,
+                    pending,
+                };
+                if flow.two_step_again(turn, message) {
+                    emit(&app, &flow);
+                }
+            }
+            Ok(Verified::Enrolled { device, auth_token }) => {
+                record(&app, &flow, &agent, generation, &device, auth_token);
+            }
+            Err(failure) => {
+                tracing::warn!(reason = failure.log, "browser sign-in did not complete");
+                if flow.fail(generation, failure.phase, failure.message) {
+                    emit(&app, &flow);
+                }
+            }
+        }
+
+        Ok(flow.status())
+    }
+
     /// A link the operating system handed this application.
     pub fn handle_url(app: &tauri::AppHandle, raw: &str) {
         let Some(callback) = remote_core::identity::parse_callback(raw) else {
@@ -632,28 +948,47 @@ mod glue {
 
     async fn finish(
         app: &tauri::AppHandle,
-        flow: &Flow,
+        flow: &Arc<Flow>,
         code: &str,
         verifier: &str,
         generation: u64,
     ) {
         let agent = app.state::<Arc<Agent>>().inner().clone();
 
-        let redeemed = match super::redeem(&agent, code, verifier).await {
-            Ok(redeemed) => redeemed,
+        match super::redeem(&agent, code, verifier).await {
+            Ok(super::Redeemed::Enrolled { device, auth_token }) => {
+                record(app, flow, &agent, generation, &device, auth_token);
+            }
+            Ok(super::Redeemed::TwoStep(pending)) => {
+                if flow.need_two_step(generation, pending, Instant::now()) {
+                    tracing::info!("signed in; waiting for the two-step code");
+                    emit(app, flow);
+                    tray::show_window(app);
+                    expire_later(app, flow.clone(), generation, TWO_STEP_LIFETIME);
+                }
+            }
             Err(failure) => {
                 tracing::warn!(reason = failure.log, "browser sign-in did not complete");
                 if flow.fail(generation, failure.phase, failure.message) {
                     emit(app, flow);
                 }
-                return;
             }
-        };
+        }
+    }
 
-        let device = redeemed.device;
+    /// Record the enrolment, if `generation` is still current, and open the
+    /// workspace.
+    fn record(
+        app: &tauri::AppHandle,
+        flow: &Flow,
+        agent: &Agent,
+        generation: u64,
+        device: &remote_core::DeviceResource,
+        auth_token: AuthToken,
+    ) {
         let committed = flow.complete(generation, || {
             crate::commands::record_confirmed_enrolment(
-                &agent,
+                agent,
                 crate::commands::EnrolmentConfirmation {
                     device_uuid: device.uuid.clone(),
                     company_id: device.company_id,
@@ -673,7 +1008,7 @@ mod glue {
             }
             Some(Ok(state)) => {
                 tracing::info!(device = %device.uuid, "signed in through the browser");
-                crate::portal::stash_sign_in(redeemed.auth_token.into_inner());
+                crate::portal::stash_sign_in(auth_token.into_inner());
                 tray::refresh(app, &state);
                 let _ = app.emit("aicountly-remote://state", state);
                 emit(app, flow);
@@ -911,6 +1246,138 @@ mod tests {
             flow.begin(&config(), Intent::Register, now).unwrap(),
             Begin::Open { .. }
         ));
+    }
+
+    fn pending() -> TwoStepPending {
+        TwoStepPending {
+            ses_key: SesKey::for_test("ses-key-secret"),
+            auth_token: AuthToken::for_test("auth-token-secret"),
+            request: remote_core::EnrolmentRequest {
+                company_id: None,
+                device_name: "PC".into(),
+                public_key: "key".into(),
+                device_type: "DESKTOP".into(),
+                operating_system: "Windows".into(),
+                os_version: "11".into(),
+                architecture: "x86_64".into(),
+                hostname: "PC".into(),
+                agent_version: "1.0.0".into(),
+                capabilities: remote_device::AgentCapabilities::windows(),
+            },
+        }
+    }
+
+    /// Up to the point the API asked for the two-step code.
+    fn at_two_step(flow: &Flow, now: Instant) -> u64 {
+        let (url, _) = opened(flow, Intent::SignIn, now);
+        let Accept::Redeem { generation, .. } = flow.accept(code(&state_of(&url)), now) else {
+            panic!("expected a redemption");
+        };
+        assert!(flow.need_two_step(generation, pending(), now));
+        generation
+    }
+
+    #[test]
+    fn two_step_holds_the_sign_in_and_takes_one_code_at_a_time() {
+        let flow = Flow::default();
+        let now = Instant::now();
+        let generation = at_two_step(&flow, now);
+        assert_eq!(flow.status().phase, Phase::TwoStep);
+
+        // Nothing new starts while the code is awaited.
+        assert_eq!(
+            flow.begin(&config(), Intent::SignIn, now + DEBOUNCE)
+                .unwrap(),
+            Begin::Unchanged
+        );
+
+        let TakeTwoStep::Verify(turn) = flow.take_two_step(now) else {
+            panic!("expected a turn");
+        };
+        assert_eq!(turn.generation, generation);
+        assert_eq!(flow.status().phase, Phase::Verifying);
+        assert!(matches!(flow.take_two_step(now), TakeTwoStep::Nothing));
+
+        // A wrong code: asked again, with the server's sentence.
+        assert!(flow.two_step_again(*turn, "That code didn't work.".into()));
+        let status = flow.status();
+        assert_eq!(status.phase, Phase::TwoStep);
+        assert_eq!(status.message.as_deref(), Some("That code didn't work."));
+
+        let TakeTwoStep::Verify(_) = flow.take_two_step(now) else {
+            panic!("expected a second turn");
+        };
+        assert_eq!(flow.complete(generation, || Ok(())), Some(Ok(())));
+        assert_eq!(flow.status().phase, Phase::Done);
+    }
+
+    #[test]
+    fn cancelling_during_two_step_drops_the_held_sign_in() {
+        let flow = Flow::default();
+        let now = Instant::now();
+        let generation = at_two_step(&flow, now);
+        let TakeTwoStep::Verify(turn) = flow.take_two_step(now) else {
+            panic!("expected a turn");
+        };
+
+        flow.cancel();
+
+        assert!(!flow.two_step_again(*turn, "again".into()));
+        assert!(flow.complete(generation, || Ok(())).is_none());
+        assert!(matches!(flow.take_two_step(now), TakeTwoStep::Nothing));
+        assert_eq!(flow.status().phase, Phase::Cancelled);
+    }
+
+    #[test]
+    fn a_late_two_step_code_expires_the_sign_in() {
+        let flow = Flow::default();
+        let now = Instant::now();
+        at_two_step(&flow, now);
+
+        assert!(matches!(
+            flow.take_two_step(now + TWO_STEP_LIFETIME),
+            TakeTwoStep::Expired
+        ));
+        assert_eq!(flow.status().phase, Phase::Expired);
+    }
+
+    #[test]
+    fn an_unanswered_attempt_expires_on_its_own() {
+        let flow = Flow::default();
+        let now = Instant::now();
+        let (url, generation) = opened(&flow, Intent::Register, now);
+
+        assert!(!flow.expire(generation, now + ATTEMPT_LIFETIME - DEBOUNCE));
+        assert_eq!(flow.status().phase, Phase::Waiting);
+
+        assert!(flow.expire(generation, now + ATTEMPT_LIFETIME));
+        let status = flow.status();
+        assert_eq!(status.phase, Phase::Expired);
+        assert_eq!(status.intent, Intent::Register);
+        assert_eq!(flow.accept(code(&state_of(&url)), now), Accept::Ignore);
+    }
+
+    #[test]
+    fn an_old_timer_does_not_end_a_newer_attempt() {
+        let flow = Flow::default();
+        let now = Instant::now();
+        let (_, first) = opened(&flow, Intent::SignIn, now);
+        opened(&flow, Intent::SignIn, now + DEBOUNCE);
+
+        assert!(!flow.expire(first, now + ATTEMPT_LIFETIME));
+        assert_eq!(flow.status().phase, Phase::Waiting);
+    }
+
+    #[test]
+    fn an_unanswered_two_step_expires_on_its_own() {
+        let flow = Flow::default();
+        let now = Instant::now();
+        let generation = at_two_step(&flow, now);
+
+        assert!(!flow.expire(generation, now + TWO_STEP_LIFETIME - DEBOUNCE));
+        assert!(flow.expire(generation, now + TWO_STEP_LIFETIME));
+        assert_eq!(flow.status().phase, Phase::Expired);
+        assert!(matches!(flow.take_two_step(now), TakeTwoStep::Nothing));
     }
 
     #[test]

@@ -131,3 +131,4 @@ libc = "0.2"
 # `test-util` for the companion's tests, which run its loop on a paused clock.
 tokio = { workspace = true, features = ["rt", "macros", "test-util"] }
 remote-security = { workspace = true, features = ["test-support"] }
+remote-core = { workspace = true, features = ["test-support"] }

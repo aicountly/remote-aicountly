@@ -11,7 +11,9 @@ window.
 
 The person types their password only into their own default browser. The
 application never shows a credential page, never sees a password, and keeps
-the one-time results in memory only.
+the one-time results in memory only. The one thing typed in the window is the
+AICountly Remote two-step code (authenticator app or recovery code), when the
+account has two-step verification on — see below.
 
 ## Routes and handlers
 
@@ -20,6 +22,7 @@ the one-time results in memory only.
 | Sign in with AICountly | `WelcomeScreen` → `browserSignInStart('sign_in')` | `browser_sign_in::browser_sign_in_start` | `{portal}/login/authentication_jump/remote?returnUrl=aicountlyremote:///auth/callback&response_type=code&code_challenge=<S256>&code_challenge_method=S256&state=<nonce>` in the default browser (`open::that_detached`) | `waiting`, or `launch_failed` |
 | Create an account | `browserSignInStart('register')` | same | `{portal}/login/register?…same parameters…&jumpto=remote` | `waiting`, or `launch_failed` |
 | Reopen browser | `browserSignInReopen()` | `browser_sign_in_reopen` | the same attempt's address again | `waiting`, or `expired` after 15 min |
+| Verify (two-step code) | `browserSignInTwoStep(code)` | `browser_sign_in_two_step` | `POST {api}/v1/remote/me/two-step/verify` `{code}` or `{recoveryCode}` with Bearer `ses_key`, then `devices/enrol` with `X-Remote-Two-Step` | `verifying` → `done`; a refused code → `two_step` with the server's sentence; `expired` after 10 min |
 | Cancel | `browserSignInCancel()` | `browser_sign_in_cancel` | — | `cancelled` (welcome with a note); any result still on its way is dropped |
 | Try again / Back to welcome | `browserSignInStart(retryIntent)` / `browserSignInReset()` | `browser_sign_in_start` / `browser_sign_in_reset` | a fresh attempt / — | as above / `idle` |
 | Portal returns | — | deep link → `browser_sign_in::handle_url` | `aicountlyremote:///auth/callback?sso_code=…&state=…` | checked, then `processing` → `done`, or an error phase |
@@ -61,6 +64,18 @@ never carries the code, `state`, verifier, address or token.
    (memory only), emits the new state and brings the window forward. The
    window opens the workspace (the portal tab).
 
+If `devices/enrol` answers `403 TWO_STEP_REQUIRED` (the person has AICountly
+Remote two-step verification on; the portal's own MFA does not count), the
+signed-in result — `ses_key`, `auth_token` and the enrolment request — is held
+in memory and the window asks for the code (`two_step`). One code is checked at
+a time (`verifying`). A wrong or used code, or a lockout, returns to
+`two_step` with Remote's own sentence; a dead `ses_key` (401) ends as
+`expired`. The held result is dropped on cancel, on sign-out, and after
+10 minutes.
+
+An attempt nobody answers ends on its own: a timer marks it `expired` after
+15 minutes in the browser, or 10 minutes at the code, unless it has moved on.
+
 Clicking the same button again within 2 s does nothing. Nothing new starts
 while a returned sign-in is being processed.
 
@@ -90,7 +105,8 @@ the portal (portal `AICOUNTLY_AUTH_WORKFLOW.md` §18.8.4).
 
 ## Logs
 
-Only phase changes and failure kinds are logged, such as "sign-in code refused
+Only phase changes and failure kinds are logged (the two-step code, its
+verification token and the server's refusal text are not), such as "sign-in code refused
 or expired" or "the API was unreachable". Codes, `state`, verifiers, tokens,
 `ses_key`s and addresses never appear. The device uuid is logged on success,
 as elsewhere.
