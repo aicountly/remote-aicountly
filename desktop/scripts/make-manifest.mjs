@@ -59,11 +59,23 @@
 
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
+import * as zlib from 'node:zlib'
 import { open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
 /** What a person downloads, and what is only ever for an updater. */
 const INSTALLABLE = new Set(['installer', 'disk-image'])
+
+/**
+ * A Windows installer, byte for byte, inside a .zip.
+ *
+ * Not something new to install: the website offers it as a second link under
+ * the installer's button, for a browser that holds back a newly signed .exe as
+ * "not commonly downloaded" while the certificate's reputation builds -- the
+ * owner found the same installer in a zip downloads cleanly. The updater only
+ * ever fetches `installer` and `disk-image`, so this kind is invisible to it.
+ */
+export const ZIPPED_INSTALLER = 'zipped-installer'
 
 /** Names that belong to a release but are not part of it. */
 const NOT_A_BUILD = [
@@ -184,6 +196,9 @@ export function canonicalName({ product, version, build = '', platform, arch, ki
   if (kind === 'archive') {
     return `${stem}.zip`
   }
+  if (kind === ZIPPED_INSTALLER && platform === 'windows') {
+    return `${stem}-Setup.zip`
+  }
 
   throw new Error(`No published naming is defined for a ${platform} ${kind}.`)
 }
@@ -248,6 +263,85 @@ async function sha256(path) {
   return hash.digest('hex')
 }
 
+/** CRC-32 as zip wants it. zlib.crc32 is Node 22.2 and later; the workflow runs 22. */
+export function crc32(bytes) {
+  if (typeof zlib.crc32 !== 'function') {
+    throw new Error(`Node ${process.version} has no zlib.crc32; zipping the installer needs Node 22.2 or later.`)
+  }
+  return zlib.crc32(bytes) >>> 0
+}
+
+/**
+ * A .zip holding one file, stored rather than compressed, and the same bytes
+ * every time it is made from the same file.
+ *
+ * Determinism is the point. The publish workflow makes this zip on every run,
+ * including a manifest-only re-run, and then checks the copy on the host is
+ * the size the manifest claims -- so two runs over one installer must produce
+ * one zip, not two that differ by a timestamp or a zlib version. Stored, with
+ * the timestamp taken from the build number (or a fixed date without one),
+ * leaves nothing that can vary. Compression would save next to nothing: an
+ * NSIS installer is already compressed.
+ *
+ * @param {string} name   the name the file has inside the zip
+ * @param {Buffer} data
+ * @param {string} build  yyyyMMddHHmm, or ''
+ * @returns {Buffer}
+ */
+export function storedZip(name, data, build = '') {
+  if (data.length >= 0xffffffff) {
+    throw new Error(`${name} is too large for a zip without ZIP64.`)
+  }
+
+  const nameBytes = Buffer.from(name, 'utf8')
+  const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(build)
+  const [year, month, day, hour, minute] = match ? match.slice(1).map(Number) : [2020, 1, 1, 0, 0]
+  const dosTime = (hour << 11) | (minute << 5)
+  const dosDate = ((year - 1980) << 9) | (month << 5) | day
+  const crc = crc32(data)
+
+  const local = Buffer.alloc(30)
+  local.writeUInt32LE(0x04034b50, 0)
+  local.writeUInt16LE(20, 4) // version needed
+  local.writeUInt16LE(0x0800, 6) // UTF-8 name
+  local.writeUInt16LE(0, 8) // stored
+  local.writeUInt16LE(dosTime, 10)
+  local.writeUInt16LE(dosDate, 12)
+  local.writeUInt32LE(crc, 14)
+  local.writeUInt32LE(data.length, 18)
+  local.writeUInt32LE(data.length, 22)
+  local.writeUInt16LE(nameBytes.length, 26)
+  local.writeUInt16LE(0, 28)
+
+  const central = Buffer.alloc(46)
+  central.writeUInt32LE(0x02014b50, 0)
+  central.writeUInt16LE(20, 4) // made by: MS-DOS, 2.0
+  central.writeUInt16LE(20, 6)
+  central.writeUInt16LE(0x0800, 8)
+  central.writeUInt16LE(0, 10)
+  central.writeUInt16LE(dosTime, 12)
+  central.writeUInt16LE(dosDate, 14)
+  central.writeUInt32LE(crc, 16)
+  central.writeUInt32LE(data.length, 20)
+  central.writeUInt32LE(data.length, 24)
+  central.writeUInt16LE(nameBytes.length, 28)
+  // extra, comment, disk, internal attributes: 0
+  central.writeUInt32LE(0x20, 38) // external: archive bit
+  central.writeUInt32LE(0, 42) // local header offset
+
+  const centralOffset = local.length + nameBytes.length + data.length
+  const centralSize = central.length + nameBytes.length
+
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(1, 8)
+  end.writeUInt16LE(1, 10)
+  end.writeUInt32LE(centralSize, 12)
+  end.writeUInt32LE(centralOffset, 16)
+
+  return Buffer.concat([local, nameBytes, data, central, nameBytes, end])
+}
+
 /** `SHA256SUMS.txt` as a map of name to hash, or an empty map. */
 export function parseSums(text) {
   const sums = new Map()
@@ -275,7 +369,7 @@ function compare(a, b) {
  * Rename every build in `dir` to its published name, hash it, and return the
  * manifest describing what is now there.
  */
-export async function makeManifest({ dir, product, version, channel, signed }) {
+export async function makeManifest({ dir, product, version, channel, signed, zipWindows = false }) {
   const names = await readdir(dir)
 
   // The platforms whose release said, after verifying it, that they are signed
@@ -392,6 +486,42 @@ export async function makeManifest({ dir, product, version, channel, signed }) {
     throw new Error(`No installer or disk image was found in ${dir}; there is nothing to publish.`)
   }
 
+  // Each Windows installer, also as a .zip (see ZIPPED_INSTALLER). Made from
+  // the renamed, hashed installer, so the zip holds exactly the file the
+  // manifest's installer row describes, under that row's name.
+  if (zipWindows) {
+    for (const installer of files.filter((file) => file.platform === 'windows' && file.kind === 'installer')) {
+      const zipName = canonicalName({
+        product,
+        version,
+        build: installer.build ?? '',
+        platform: 'windows',
+        arch: installer.arch,
+        kind: ZIPPED_INSTALLER,
+      })
+      const data = await readFile(join(dir, installer.file))
+      if (createHash('sha256').update(data).digest('hex') !== installer.sha256) {
+        throw new Error(`${installer.file} changed while it was being described; refusing to zip it.`)
+      }
+      const zip = storedZip(installer.file, data, installer.build ?? '')
+      await writeFile(join(dir, zipName), zip)
+
+      files.push({
+        source: zipName,
+        platform: 'windows',
+        arch: installer.arch,
+        kind: ZIPPED_INSTALLER,
+        label: installer.label,
+        file: zipName,
+        ...(installer.build === undefined ? {} : { build: installer.build }),
+        size: zip.length,
+        sha256: createHash('sha256').update(zip).digest('hex'),
+        // The zip is as signed as the one file in it.
+        signed: installer.signed,
+      })
+    }
+  }
+
   files.sort(compare)
 
   // `source` was only ever for the collision message above; the manifest
@@ -450,7 +580,10 @@ if (process.argv[1] !== undefined && process.argv[1].endsWith('make-manifest.mjs
   // the second lock rather than the first.
   const signed = channel !== 'sandbox'
 
-  const manifest = await makeManifest({ dir, product, version, channel, signed })
+  // Also publish each Windows installer as a .zip (ZIPPED_INSTALLER).
+  const zipWindows = process.argv.includes('--zip-windows')
+
+  const manifest = await makeManifest({ dir, product, version, channel, signed, zipWindows })
 
   await writeFile(out, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
 

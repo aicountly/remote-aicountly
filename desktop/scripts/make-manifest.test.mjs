@@ -17,7 +17,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
 
-import { buildOf, canonicalName, classify, labelFor, makeManifest, parseSums, peIsSigned } from './make-manifest.mjs'
+import {
+  buildOf,
+  canonicalName,
+  classify,
+  crc32,
+  labelFor,
+  makeManifest,
+  parseSums,
+  peIsSigned,
+  storedZip,
+  ZIPPED_INSTALLER,
+} from './make-manifest.mjs'
 
 const made = []
 
@@ -538,5 +549,106 @@ describe('makeManifest', () => {
     })
 
     assert.equal(manifest.files[0].signed, false)
+  })
+})
+
+describe('the Windows installer as a .zip', () => {
+  /** The one file in a zip storedZip wrote: its name, and its bytes. */
+  function unzip(zip) {
+    assert.equal(zip.readUInt32LE(0), 0x04034b50, 'local file header')
+    assert.equal(zip.readUInt16LE(8), 0, 'stored, not compressed')
+    const crc = zip.readUInt32LE(14)
+    const size = zip.readUInt32LE(18)
+    const nameLength = zip.readUInt16LE(26)
+    const name = zip.subarray(30, 30 + nameLength).toString('utf8')
+    const data = zip.subarray(30 + nameLength, 30 + nameLength + size)
+    assert.equal(crc32(data), crc)
+    const end = zip.subarray(zip.length - 22)
+    assert.equal(end.readUInt32LE(0), 0x06054b50, 'end of central directory')
+    assert.equal(end.readUInt16LE(10), 1, 'one entry')
+    const central = zip.subarray(end.readUInt32LE(16))
+    assert.equal(central.readUInt32LE(0), 0x02014b50, 'central directory where the end record says')
+    return { name, data }
+  }
+
+  it('computes the CRC-32 zip expects', () => {
+    assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926)
+    assert.equal(crc32(Buffer.alloc(0)), 0)
+  })
+
+  it('holds the installer byte for byte, and is the same zip every time', () => {
+    const data = Buffer.from('MZ pretend installer \u0000\u00ff', 'latin1')
+    const one = storedZip('Aicountly-Remote-1.0.0-b202612061640-x64-Setup.exe', data, '202612061640')
+    const two = storedZip('Aicountly-Remote-1.0.0-b202612061640-x64-Setup.exe', Buffer.from(data), '202612061640')
+    assert.deepEqual(one, two)
+    const { name, data: inside } = unzip(one)
+    assert.equal(name, 'Aicountly-Remote-1.0.0-b202612061640-x64-Setup.exe')
+    assert.deepEqual(inside, data)
+    // 2026-12-06 16:40, in DOS form.
+    assert.equal(one.readUInt16LE(12), ((2026 - 1980) << 9) | (12 << 5) | 6)
+    assert.equal(one.readUInt16LE(10), (16 << 11) | (40 << 5))
+  })
+
+  it('is named like the installer, as a zip', () => {
+    assert.equal(
+      canonicalName({ product: 'remote', version: '1.0.0', build: '202612061640', platform: 'windows', arch: 'x64', kind: ZIPPED_INSTALLER }),
+      'Aicountly-Remote-1.0.0-b202612061640-x64-Setup.zip',
+    )
+    assert.throws(() =>
+      canonicalName({ product: 'remote', version: '1.0.0', platform: 'macos', arch: 'x64', kind: ZIPPED_INSTALLER }),
+    )
+  })
+
+  it('is only made when asked for', async () => {
+    const dir = await release({ 'Remote_1.0.0-b202612061640-x64-setup.exe': fakePe({ certSize: 9000 }) })
+    const manifest = await makeManifest({ dir, product: 'remote', version: '1.0.0', channel: 'beta', signed: true })
+    assert.deepEqual(manifest.files.map((file) => file.kind), ['installer'])
+    assert.ok(!(await readdir(dir)).some((name) => name.endsWith('.zip')))
+  })
+
+  it('adds a row beside each Windows installer, leaving the installer row as it was', async () => {
+    const exe = fakePe({ certSize: 9000 })
+    const files = {
+      'Remote_1.0.0-b202612061640-x64-setup.exe': exe,
+      'Remote_1.0.0-b202611140155-arm64.dmg': 'disk image',
+    }
+    const without = await makeManifest({ dir: await release(files), product: 'remote', version: '1.0.0', channel: 'beta', signed: true })
+    const dir = await release(files)
+    const manifest = await makeManifest({ dir, product: 'remote', version: '1.0.0', channel: 'beta', signed: true, zipWindows: true })
+
+    assert.deepEqual(
+      manifest.files.map((file) => `${file.platform}-${file.arch}-${file.kind}`),
+      ['windows-x64-installer', `windows-x64-${ZIPPED_INSTALLER}`, 'macos-arm64-disk-image'],
+    )
+    // What the updater reads is untouched.
+    assert.deepEqual(manifest.files[0], without.files[0])
+
+    const zipRow = manifest.files[1]
+    assert.equal(zipRow.file, 'Aicountly-Remote-1.0.0-b202612061640-x64-Setup.zip')
+    assert.equal(zipRow.build, '202612061640')
+    assert.equal(zipRow.label, '64-bit (most PCs)')
+    assert.equal(zipRow.signed, true)
+
+    const zip = await readFile(join(dir, zipRow.file))
+    assert.equal(zipRow.size, zip.length)
+    assert.equal(zipRow.sha256, sha(zip))
+    const { name, data } = unzip(zip)
+    assert.equal(name, manifest.files[0].file)
+    assert.deepEqual(data, exe)
+
+    // And the checksum file a person downloads names both.
+    const sums = await readFile(join(dir, 'SHA256SUMS.txt'), 'utf8')
+    assert.match(sums, new RegExp(`${manifest.files[0].sha256}  ${manifest.files[0].file}`))
+    assert.match(sums, new RegExp(`${zipRow.sha256}  ${zipRow.file}`))
+  })
+
+  it('makes the same zip on a second run, so a manifest-only re-run matches the host', async () => {
+    const exe = fakePe({ certSize: 9000 })
+    const first = await makeManifest({ dir: await release({ 'R-b202612061640-x64-setup.exe': exe }), product: 'remote', version: '1.0.0', channel: 'beta', signed: true, zipWindows: true })
+    const second = await makeManifest({ dir: await release({ 'R-b202612061640-x64-setup.exe': exe }), product: 'remote', version: '1.0.0', channel: 'beta', signed: true, zipWindows: true })
+    assert.deepEqual(
+      first.files.map(({ size, sha256 }) => ({ size, sha256 })),
+      second.files.map(({ size, sha256 }) => ({ size, sha256 })),
+    )
   })
 })

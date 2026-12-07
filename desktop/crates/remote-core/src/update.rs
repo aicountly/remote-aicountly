@@ -830,6 +830,42 @@ mod tests {
         assert_eq!(info.latest_build.as_deref(), Some("202610301030"));
     }
 
+    /// `make-manifest.mjs --zip-windows` adds the Windows installer as a
+    /// `.zip` for the download page. It is never what this fetches and runs,
+    /// even listed first, and on its own it is not an update.
+    #[test]
+    fn a_zipped_installer_is_never_what_the_updater_fetches() {
+        let zipped = |m: &mut ReleaseManifest| {
+            let mut zip = m.files[0].clone();
+            zip.kind = "zipped-installer".into();
+            zip.file = zip.file.replace("-Setup.exe", "-Setup.zip");
+            m.files.insert(0, zip);
+        };
+
+        let mut both = manifest("1.1.0");
+        zipped(&mut both);
+        let info = evaluate(&both, "1.0.0", None, "windows", "x64", DOWNLOADS_BASE_URL).unwrap();
+        assert_eq!(
+            info.installer.unwrap().url,
+            "https://downloads.aicountly.com/remote/1.1.0/Aicountly-Remote-1.1.0-x64-Setup.exe"
+        );
+
+        let mut only_zip = manifest("1.1.0");
+        zipped(&mut only_zip);
+        only_zip.files.retain(|file| file.kind != "installer");
+        assert_eq!(
+            evaluate(
+                &only_zip,
+                "1.0.0",
+                None,
+                "windows",
+                "x64",
+                DOWNLOADS_BASE_URL
+            ),
+            None
+        );
+    }
+
     #[test]
     fn a_newer_release_offers_this_platforms_own_installer() {
         let windows = evaluate(
