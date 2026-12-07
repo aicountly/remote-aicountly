@@ -275,6 +275,11 @@ jobs:
       # Block maps are for differential updates and the macOS .zip is what an
       # updater would consume; there is no updater, and uploading them would
       # put a second copy of every build on the host.
+      #
+      # This does not remove the Windows installer's .zip. That one is not
+      # taken from the release at all: the next step makes it from the signed
+      # installer itself (make-manifest.mjs --zip-windows), byte for byte the
+      # same every run, so it always holds exactly the installer published.
       - name: Keep only what a person downloads
         if: inputs.mode != 'check-access'
         run: rm -f staging/*.zip staging/*.blockmap
@@ -283,6 +288,12 @@ jobs:
       # build, hashes it, cross-checks SHA256SUMS.txt, and writes the
       # manifest beside the workspace rather than into staging -- so the
       # upload below cannot carry it up early.
+      #
+      # --zip-windows also puts each Windows installer in a .zip, as a
+      # `zipped-installer` row of its own. Some browsers hold back a newly
+      # signed .exe as "not commonly downloaded" and let the same installer
+      # through zipped; aicountly.com/remote offers it as a second link under
+      # the .exe. The `installer` row the updater reads is unchanged.
       - name: Describe the release
         if: inputs.mode != 'check-access'
         env:
@@ -295,7 +306,8 @@ jobs:
             --product "${PRODUCT}" \
             --version "${VERSION}" \
             --channel "${CHANNEL}" \
-            --out manifest.json
+            --out manifest.json \
+            --zip-windows
           cat manifest.json
 
       - name: Setup SSH agent
@@ -381,17 +393,25 @@ jobs:
       # answer with the exact size claimed. A failure here leaves the files
       # where they are and the manifest unwritten, so the download page goes
       # on showing nothing rather than showing a broken button.
+      #
+      # One exception, for manifest-only alone: a zipped installer that is not
+      # on the host is left out of the manifest rather than failing the run.
+      # A rollback to a build published before zips existed has no zip to
+      # point at, and the .exe it does have is all the page and the updater
+      # need. A zip that is there but the wrong size still fails.
       - name: Verify every file is really there, over HTTPS
         if: inputs.mode != 'check-access'
         env:
           VERSION: ${{ inputs.version }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
 
           failed=0
           count=0
+          dropped=()
 
-          while IFS=$'\t' read -r file size; do
+          while IFS=$'\t' read -r file size kind; do
             count=$((count + 1))
             url="${BASE_URL}/${PRODUCT}/${VERSION}/${file}"
 
@@ -408,7 +428,10 @@ jobs:
             code=$(printf '%s' "${headers}" | awk 'tolower($1) ~ /^http/ { print $2 }' | tail -1)
             length=$(printf '%s' "${headers}" | awk -F': *' 'tolower($1) == "content-length" { print $2 }' | tr -d '\r' | tail -1)
 
-            if [ "${code}" != "200" ]; then
+            if [ "${code}" = "404" ] && [ "${kind}" = "zipped-installer" ] && [ "${MODE}" = "manifest-only" ]; then
+              echo "::warning title=No zip for this build::${url} is not on the host, so the manifest will not name it. The installer itself is checked separately."
+              dropped+=("${file}")
+            elif [ "${code}" != "200" ]; then
               echo "::error title=HTTP ${code}::${url}"
               failed=1
             elif [ -n "${length}" ] && [ "${length}" != "${size}" ]; then
@@ -417,7 +440,12 @@ jobs:
             else
               echo "ok  ${code}  ${size}  ${url}"
             fi
-          done < <(jq -r '.files[] | [.file, (.size|tostring)] | @tsv' manifest.json)
+          done < <(jq -r '.files[] | [.file, (.size|tostring), .kind] | @tsv' manifest.json)
+
+          for file in "${dropped[@]}"; do
+            jq --arg file "${file}" '.files |= map(select(.file != $file))' manifest.json > manifest.next.json
+            mv manifest.next.json manifest.json
+          done
 
           if [ "${count}" -eq 0 ]; then
             echo "::error::The manifest describes no files."
