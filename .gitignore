@@ -65,3 +65,7 @@ Thumbs.db
 # installers and their checksums before uploading them. An installer is a
 # release artifact; it does not belong in the history.
 /desktop/release/
+
+# Local release evidence (release-local.ps1): hashes and signer details,
+# attached to the Dev Lab PR and release rather than committed.
+release-evidence/
