@@ -297,6 +297,21 @@ impl AuthToken {
     }
 }
 
+/// Headers that ask the portal for JSON, as the web sign-in client does. A
+/// request without them can be answered by a web firewall's HTML challenge
+/// page instead of the portal (docs/auth/SIGN_IN_WAF_INTERCEPTION.md).
+fn json_headers() -> reqwest::header::HeaderMap {
+    use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT};
+
+    let mut headers = HeaderMap::new();
+    headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+    headers.insert(
+        HeaderName::from_static("x-requested-with"),
+        HeaderValue::from_static("XMLHttpRequest"),
+    );
+    headers
+}
+
 /// Talks to the identity portal. No credential is ever kept on it.
 pub struct IdentityClient {
     origin: reqwest::Url,
@@ -311,6 +326,7 @@ impl IdentityClient {
     pub fn new(config: &AgentConfig) -> Result<Self, IdentityError> {
         let origin = portal_origin(config)?;
         let http = reqwest::Client::builder()
+            .default_headers(json_headers())
             .timeout(std::time::Duration::from_secs(30))
             .user_agent(format!(
                 "AicountlyRemote/{} ({})",
@@ -577,6 +593,13 @@ mod tests {
         ] {
             assert_eq!(parse_callback(raw), None, "{raw}");
         }
+    }
+
+    #[test]
+    fn portal_requests_ask_for_json() {
+        let headers = json_headers();
+        assert_eq!(headers["accept"], "application/json");
+        assert_eq!(headers["x-requested-with"], "XMLHttpRequest");
     }
 
     #[test]
