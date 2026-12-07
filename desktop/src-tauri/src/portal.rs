@@ -1,4 +1,4 @@
-//! The AICOUNTLY Remote web portal, inside this window.
+//! The AICountly Remote web portal, inside this window.
 //!
 //! Everything the portal offers — the dashboard, starting and joining a
 //! session, support requests, history, computers, settings and the
@@ -17,10 +17,13 @@
 //! What it may load is narrower than a browser tab:
 //!
 //!   * the portal's own origin, which is the only thing it is ever *told* to
-//!     open;
-//!   * the hosts a sign-in passes through — AICOUNTLY's own and the identity
-//!     providers the AICOUNTLY sign-in page offers — so signing in works here
-//!     the way it does in a browser;
+//!     open, and AICountly's other pages that are not a sign-in;
+//!   * **never a sign-in page.** The AICountly sign-in, its sign-out, and the
+//!     identity providers it offers are not loaded here: the window shows its
+//!     own welcome screen instead ([`PORTAL_SIGN_IN_EVENT`]), and the person
+//!     signs in in their own browser (`browser_sign_in.rs`), which hands the
+//!     result back to the portal ([`stash_sign_in`]). No password is ever
+//!     typed into this application;
 //!   * nothing else. Any other link opens in the person's own browser, and a
 //!     link that asks for a new window does too, unless it is the portal
 //!     itself, which then opens in place.
@@ -55,9 +58,8 @@ impl PortalBounds {
     }
 }
 
-/// Identity providers the AICOUNTLY sign-in page sends people to. A sign-in
-/// that leaves for one of these must stay in the portal, or it would finish
-/// in a browser and the portal would never learn of it.
+/// Identity providers the AICountly sign-in page sends people to. The portal
+/// going to one of these is a sign-in, which happens in the browser instead.
 const IDENTITY_PROVIDERS: &[&str] = &[
     "accounts.google.com",
     "accounts.youtube.com",
@@ -90,42 +92,85 @@ pub fn portal_url(origin: &Url, path: &str) -> Result<Url, String> {
         && !path.chars().any(char::is_control);
 
     if !valid {
-        return Err("That is not a page in AICOUNTLY Remote.".into());
+        return Err("That is not a page in AICountly Remote.".into());
     }
 
     let url = origin
         .join(path)
-        .map_err(|_| "That is not a page in AICOUNTLY Remote.".to_owned())?;
+        .map_err(|_| "That is not a page in AICountly Remote.".to_owned())?;
 
     if url.origin() != origin.origin() {
-        return Err("That is not a page in AICOUNTLY Remote.".into());
+        return Err("That is not a page in AICountly Remote.".into());
     }
 
     Ok(url)
 }
 
-/// Whether the portal may navigate to `url` itself.
+/// The first path segments of AICountly's sign-in pages: the sign-in, its
+/// product jumps, sign-out and registration.
+const SIGN_IN_PATHS: &[&str] = &[
+    "login", "logout", "auth", "register", "signup", "sso", "oauth",
+];
+
+/// The event that tells the window the portal needs somebody signed in.
+pub const PORTAL_SIGN_IN_EVENT: &str = "aicountly-remote://portal-sign-in";
+
+/// What the portal may do with an address it is about to load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Navigation {
+    /// Load it here.
+    Stay,
+    /// A sign-in page: not loaded here; the window shows its own sign-in.
+    SignIn,
+    /// Somewhere else on the web: the person's own browser.
+    Browser,
+    /// Not loaded anywhere.
+    Refuse,
+}
+
+/// Decide what the portal does with `url`.
 #[must_use]
-pub fn may_navigate(url: &Url, origin: &Url) -> bool {
+pub fn navigation_for(url: &Url, origin: &Url) -> Navigation {
     match url.scheme() {
         // What a webview loads before anything else, and the error pages it
         // shows when a load fails.
-        "about" => return true,
+        "about" => return Navigation::Stay,
         "https" => {}
-        _ => return false,
+        _ => return Navigation::Refuse,
     }
 
     if url.origin() == origin.origin() {
-        return true;
+        return Navigation::Stay;
     }
 
     let Some(host) = url.host_str() else {
-        return false;
+        return Navigation::Refuse;
     };
 
-    host == "aicountly.com"
-        || host.ends_with(".aicountly.com")
-        || IDENTITY_PROVIDERS.contains(&host)
+    if IDENTITY_PROVIDERS.contains(&host) {
+        return Navigation::SignIn;
+    }
+
+    if host == "aicountly.com" || host.ends_with(".aicountly.com") {
+        let first = url
+            .path_segments()
+            .and_then(|mut segments| segments.next())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        return if SIGN_IN_PATHS.contains(&first.as_str()) {
+            Navigation::SignIn
+        } else {
+            Navigation::Stay
+        };
+    }
+
+    Navigation::Browser
+}
+
+/// Whether the portal may navigate to `url` itself.
+#[must_use]
+pub fn may_navigate(url: &Url, origin: &Url) -> bool {
+    navigation_for(url, origin) == Navigation::Stay
 }
 
 // ------------------------------------------------------ signing the portal in
@@ -167,6 +212,12 @@ pub fn stash_sign_in(auth_token: String) {
 
 fn take_sign_in() -> Option<String> {
     SIGN_IN.lock().ok()?.take()
+}
+
+/// Drop a held sign-in that turned out not to be needed (a sign-in that was
+/// cancelled before it was recorded).
+pub fn forget_sign_in() {
+    let _ = take_sign_in();
 }
 
 /// What the portal mints: 32 bytes, hex. Checked before the value is put in an
@@ -242,7 +293,7 @@ pub fn marker_script(origin: &Url, nonce: &str) -> String {
 /// Where the portal is, as the window is told after every page it loads.
 ///
 /// The window shows Back, Reload and Open in browser only while the portal is
-/// off its own pages — on the AICOUNTLY sign-in page or an identity
+/// off its own pages — on the AICountly sign-in page or an identity
 /// provider's, which is where somebody can get stuck and need a way back. On
 /// its own pages the portal is signed in and has its own menus, and a second
 /// row of browser buttons above them only made the window look like a browser
@@ -315,7 +366,7 @@ pub fn show(
 
     let window = app
         .get_window("main")
-        .ok_or("The AICOUNTLY Remote window is not open.")?;
+        .ok_or("The AICountly Remote window is not open.")?;
 
     let start = match target {
         Some(target) => target,
@@ -327,19 +378,29 @@ pub fn show(
     let page_origin = origin.clone();
     let handle = app.clone();
     let page_handle = app.clone();
+    let sign_in_handle = app.clone();
 
     let builder =
         tauri::webview::WebviewBuilder::new(PORTAL_LABEL, tauri::WebviewUrl::External(start))
             .initialization_script(marker_script(origin, launch_nonce()))
-            .on_navigation(move |url| {
-                if may_navigate(url, &navigation_origin) {
-                    return true;
+            .on_navigation(move |url| match navigation_for(url, &navigation_origin) {
+                Navigation::Stay => true,
+                Navigation::SignIn => {
+                    // Never the sign-in page in this window: the welcome
+                    // screen, and a sign-in in the person's own browser.
+                    // Handed to the async runtime: this runs inside WebView2's
+                    // own callback, on the main thread.
+                    let handle = sign_in_handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        crate::browser_sign_in::workspace_needs_sign_in(&handle);
+                    });
+                    false
                 }
-
-                if opens_in_browser(url) {
+                Navigation::Browser => {
                     let _ = open::that_detached(url.as_str());
+                    false
                 }
-                false
+                Navigation::Refuse => false,
             })
             .on_new_window(move |url, _features| {
                 // The portal's own pages open in place; everything else in the
@@ -354,6 +415,11 @@ pub fn show(
                         if let Some(portal) = handle.get_webview(PORTAL_LABEL) {
                             let _ = portal.navigate(url);
                         }
+                    });
+                } else if navigation_for(&url, &window_origin) == Navigation::SignIn {
+                    let handle = handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        crate::browser_sign_in::workspace_needs_sign_in(&handle);
                     });
                 } else if opens_in_browser(&url) {
                     let _ = open::that_detached(url.as_str());
@@ -405,7 +471,7 @@ pub fn hide(app: &tauri::AppHandle) -> Result<(), String> {
 pub fn act(app: &tauri::AppHandle, action: &str) -> Result<(), String> {
     let portal = app
         .get_webview(PORTAL_LABEL)
-        .ok_or("AICOUNTLY Remote is not open yet.")?;
+        .ok_or("AICountly Remote is not open yet.")?;
 
     match action {
         "back" => portal
@@ -516,13 +582,12 @@ mod tests {
     }
 
     #[test]
-    fn the_portal_and_its_sign_in_stay_in_the_window() {
+    fn the_portal_stays_in_the_window() {
         for candidate in [
             "https://remote.aicountly.com/sessions",
-            "https://my.aicountly.com/login?returnUrl=x",
+            "https://remote.aicountly.com/login",
             "https://aicountly.com/remote",
-            "https://accounts.google.com/o/oauth2/auth?x=1",
-            "https://login.microsoftonline.com/common/oauth2",
+            "https://aicountly.com/support/",
             "about:blank",
         ] {
             assert!(
@@ -530,6 +595,31 @@ mod tests {
                 "{candidate:?} should stay in the portal"
             );
         }
+    }
+
+    #[test]
+    fn a_sign_in_page_is_never_loaded_in_the_window() {
+        for candidate in [
+            "https://my.aicountly.com/login?returnUrl=x",
+            "https://my.aicountly.com/login/authentication_jump/remote?x=1",
+            "https://my.aicountly.com/Logout",
+            "https://my.aicountly.com/register",
+            "https://accounts.google.com/o/oauth2/auth?x=1",
+            "https://login.microsoftonline.com/common/oauth2",
+            "https://www.linkedin.com/oauth/v2/authorization",
+        ] {
+            assert_eq!(
+                navigation_for(&url(candidate), &origin()),
+                Navigation::SignIn,
+                "{candidate:?} is a sign-in"
+            );
+            assert!(!may_navigate(&url(candidate), &origin()));
+        }
+
+        assert_eq!(
+            navigation_for(&url("https://example.com/login"), &origin()),
+            Navigation::Browser
+        );
     }
 
     #[test]

@@ -79,6 +79,28 @@ An attempt nobody answers ends on its own: a timer marks it `expired` after
 Clicking the same button again within 2 s does nothing. Nothing new starts
 while a returned sign-in is being processed.
 
+## The workspace's sign-in
+
+The workspace is the web portal in a child webview (`portal.rs`). It never
+shows a sign-in page. `portal::navigation_for` refuses the AICountly sign-in
+pages (`/login`, `/logout`, `/auth`, `/register`, `/signup`, `/sso`, `/oauth`
+on `aicountly.com` and its subdomains) and the identity providers. It emits
+`aicountly-remote://portal-sign-in` instead, and the window shows this welcome
+screen in its `workspace` mode ("Welcome back. Sign in to open your
+workspace.", no "Create an account").
+
+For a computer that is registered already, the same browser sign-in skips the
+`ses_key` and enrolment and only exchanges the code for the `auth_token`
+(`Redeemed::Session`). The `auth_token` is held for the portal
+(`portal::stash_sign_in`), and the portal opens on
+`/auth/desktop#desktop_token=…`, which signs it in.
+
+The sign-in is held for the portal **before** the enrolment is recorded.
+Recording it makes the window open the portal straight away. When the token
+was held only after recording (1.0.0), the portal sometimes opened without it
+and showed the AICountly sign-in page inside the window, even though the
+browser sign-in had worked.
+
 ## Registration across devices
 
 The portal keeps `returnUrl`, PKCE and `state` through registration and its

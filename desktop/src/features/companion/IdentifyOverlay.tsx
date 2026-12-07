@@ -25,7 +25,7 @@ export function IdentifyOverlay({ name }: { name: string }) {
       }}
     >
       <div style={{ fontSize: '2.25rem', fontWeight: 700 }}>{name}</div>
-      <div style={{ fontSize: '1rem', opacity: 0.85, marginTop: '0.5rem' }}>AICOUNTLY Remote</div>
+      <div style={{ fontSize: '1rem', opacity: 0.85, marginTop: '0.5rem' }}>AICountly Remote</div>
     </div>
   )
 }

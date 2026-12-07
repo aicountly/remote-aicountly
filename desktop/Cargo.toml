@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# AICOUNTLY Remote — desktop workspace.
+# AICountly Remote — desktop workspace.
 #
 # One workspace for every desktop target. The split between `crates/` and
 # `src-tauri/src/platform/` is the whole design:

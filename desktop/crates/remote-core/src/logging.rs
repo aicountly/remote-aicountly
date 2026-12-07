@@ -139,7 +139,7 @@ pub fn init(component: &str) -> Option<PathBuf> {
             log = %path.display(),
             version = crate::AGENT_VERSION,
             build = crate::AGENT_BUILD.unwrap_or("local"),
-            "AICOUNTLY Remote starting"
+            "AICountly Remote starting"
         );
     }
 
@@ -159,7 +159,7 @@ fn record_panics() {
     let previous = std::panic::take_hook();
 
     std::panic::set_hook(Box::new(move |info| {
-        tracing::error!(panic = %info, "AICOUNTLY Remote stopped because of an unexpected error");
+        tracing::error!(panic = %info, "AICountly Remote stopped because of an unexpected error");
         previous(info);
     }));
 }

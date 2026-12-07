@@ -39,7 +39,7 @@ import type {
  * string, which is what `Result<_, String>` becomes on this side — and not
  * with an `Error`. Asking only for `Error.message` threw every one of those
  * sentences away: "This computer is offline", "That address is not one
- * AICOUNTLY Remote opens" and the rest all reached the person as "Something
+ * AICountly Remote opens" and the rest all reached the person as "Something
  * went wrong." `fallback` is for a failure that carries no words at all.
  */
 export function describeError(caught: unknown, fallback: string): string {
@@ -343,6 +343,14 @@ export interface PortalPage {
   onPortal: boolean
 }
 
+/**
+ * The portal went to a sign-in page, which this window never shows
+ * (`portal.rs`, `PORTAL_SIGN_IN_EVENT`): show the welcome screen instead.
+ */
+export function onPortalSignIn(handler: () => void): Promise<() => void> {
+  return listen<null>('aicountly-remote://portal-sign-in', () => handler())
+}
+
 /** Every page the portal loads (`portal.rs`, `PORTAL_PAGE_EVENT`). */
 export function onPortalPage(handler: (page: PortalPage) => void): Promise<() => void> {
   return listen<PortalPage>('aicountly-remote://portal-page', (event) => handler(event.payload))
@@ -393,7 +401,7 @@ export function browserSignInStart(intent: BrowserSignInIntent): Promise<Browser
 
 /**
  * The authenticator-app code (or a recovery code) for a sign-in that needs
- * AICOUNTLY Remote two-step verification. Sent once to Remote; never stored.
+ * AICountly Remote two-step verification. Sent once to Remote; never stored.
  */
 export function browserSignInTwoStep(code: string): Promise<BrowserSignInStatus> {
   return invoke<BrowserSignInStatus>('browser_sign_in_two_step', { code })

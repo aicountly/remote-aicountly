@@ -15,7 +15,7 @@ worth catching.
 |---|---|
 | A clean Windows 11 (or 10 22H2) virtual machine | one that has never had the agent installed |
 | A second machine, or another browser profile | to be the person connecting |
-| An AICOUNTLY account | a brand-new one is enough — no organisation is needed to register a computer |
+| An AICountly account | a brand-new one is enough — no organisation is needed to register a computer |
 | A second account **without** `remote.control.request` | for the refusal tests |
 | A deployment | sandbox is fine; note which one, results differ by policy |
 
@@ -28,18 +28,18 @@ Record the build under test — the version, the commit and whether it is signed
 
 | # | Do | Expect |
 |---|---|---|
-| 1.1 | Run `AICOUNTLY-Remote-x64-Setup.exe` on the clean VM | One UAC prompt, because it is a per-machine install |
+| 1.1 | Run `AICountly-Remote-x64-Setup.exe` on the clean VM | One UAC prompt, because it is a per-machine install |
 | 1.2 | *(unsigned build)* Read the SmartScreen warning | It appears. **This is correct.** Do not add an exclusion; note it and continue |
 | 1.3 | `sc.exe query AicountlyRemoteService` | `STATE : 4 RUNNING` |
-| 1.4 | `services.msc` | "AICOUNTLY Remote Service", Automatic (Delayed Start), Local System |
+| 1.4 | `services.msc` | "AICountly Remote Service", Automatic (Delayed Start), Local System |
 | 1.5 | `Get-Acl C:\ProgramData\AICOUNTLY\Remote \| Format-List` | SYSTEM and Administrators full; Users **modify**; **no** Everyone entry. Modify, not read — the tray application writes all three files in there as the signed-in person; see docs/desktop/WINDOWS_AGENT.md |
-| 1.6 | Start Menu | An "AICOUNTLY Remote" entry that launches the tray application |
-| 1.7 | Task Manager → Startup apps | "AICOUNTLY Remote", enabled, removable |
+| 1.6 | Start Menu | An "AICountly Remote" entry that launches the tray application |
+| 1.7 | Task Manager → Startup apps | "AICountly Remote", enabled, removable |
 | 1.8 | Check UAC settings before and after | **Unchanged.** `ConsentPromptBehaviorAdmin` and `PromptOnSecureDesktop` untouched |
 | 1.9 | Check Windows Security | No exclusion added; no setting changed |
-| 1.10 | Finish the installer with "Run AICOUNTLY Remote" ticked | The window opens |
+| 1.10 | Finish the installer with "Run AICountly Remote" ticked | The window opens |
 | 1.11 | Sign out and back in (or restart) | The tray icon appears and the window does **not** open: the Run entry passes `--background` |
-| 1.11a | `Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "AICOUNTLY Remote"`, then `Test-Path` the executable in it | The path exists. It names `AicountlyRemote.exe` — the `[[bin]]` name, not the product name. A Run value naming a missing file is not an error Windows reports to anybody, so the tray application simply never started |
+| 1.11a | `Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "AICountly Remote"`, then `Test-Path` the executable in it | The path exists. It names `AicountlyRemote.exe` — the `[[bin]]` name, not the product name. A Run value naming a missing file is not an error Windows reports to anybody, so the tray application simply never started |
 | 1.11b | `Get-ChildItem C:\ProgramData\AICOUNTLY\Remote\logs` | `agent.log` and `service.log`, both with recent lines in them. Neither contains a key, a token, a clipboard payload or a frame |
 | 1.12 | With the agent already running, start `"AicountlyRemote.exe" --background` again | Nothing opens. Start it again without the flag: the existing window comes to the front |
 
@@ -63,7 +63,7 @@ product.
 | # | Do | Expect |
 |---|---|---|
 | 2.1 | Open the agent | "This computer is not registered", and a button to do it |
-| 2.2 | Register | A browser tab opens to AICOUNTLY Remote's sign-in page; the agent shows a short code and waits |
+| 2.2 | Register | A browser tab opens to AICountly Remote's sign-in page; the agent shows a short code and waits |
 | 2.3 | In the browser: sign in if needed, check the code matches, confirm. No organisation is asked for | The agent picks it up on its own within a few seconds — no code to type, nothing else to do at the machine |
 | 2.4 | Compare the fingerprint the agent now shows with the Computers page | **Identical**, character for character |
 | 2.5 | `dir C:\ProgramData\AICOUNTLY\Remote` | `device-signing-key.key` exists |
@@ -73,7 +73,7 @@ product.
 | 2.9 | Try to register a *second* machine with the same key file copied across | Refused — the fingerprint is unique |
 | 2.10 | Register again, but decline the code in the browser instead of confirming | The agent says the sign-in was declined and offers to try again |
 | 2.11 | Register again, close the browser tab, and wait past the code's expiry (see `Config\Remote::$desktopSignInCodeTtlSeconds`) without confirming | The agent says the code expired and offers to start again |
-| 2.12 | Already signed in to AICOUNTLY in the default browser before clicking Register | The browser tab still opens and still needs the code confirmed — this is the case the old loopback sign-in silently failed on; it must not silently fail here |
+| 2.12 | Already signed in to AICountly in the default browser before clicking Register | The browser tab still opens and still needs the code confirmed — this is the case the old loopback sign-in silently failed on; it must not silently fail here |
 
 ## 2a. Settings
 
@@ -97,7 +97,7 @@ product.
 | 3.6 | Turn it back on | It comes back |
 | 3.7 | `sc.exe stop AicountlyRemoteService` while the agent is open | The agent says the background service is not running and does **not** crash. The About panel says so within a few seconds rather than hanging — the IPC round trip has a three-second deadline |
 | 3.8 | `sc.exe start` it | It reconnects |
-| 3.9 | **Quit** the agent from the tray (not just close the window) and wait two presence intervals | The Computers page still shows the machine online. The service holds its own device credential — `service.log` has "this computer authenticated with AICOUNTLY Remote" and an expiry — and reports presence without the window. This is the whole point of the service |
+| 3.9 | **Quit** the agent from the tray (not just close the window) and wait two presence intervals | The Computers page still shows the machine online. The service holds its own device credential — `service.log` has "this computer authenticated with AICountly Remote" and an expiry — and reports presence without the window. This is the whole point of the service |
 | 3.10 | Sign out of Windows entirely, wait two presence intervals | Still online. That is what "reachable before anybody signs in" means, and it is what a machine with no credential in the service could never do |
 | 3.11 | Open the agent again and read the About panel | The background service reports **enrolled**, with this machine's device uuid and the same key fingerprint the window shows — not "not registered" |
 | 3.12 | Revoke the device on the Computers page, then watch `service.log` | It stops reporting and says the computer is no longer accepted. It does **not** keep retrying for ever, and it does **not** stop the service |
@@ -109,7 +109,7 @@ product.
 |---|---|---|
 | 4.1 | From the browser, start a session with the machine | The agent shows a session running, in the window **and** in the tray |
 | 4.2 | Look at the tray tooltip | It names the session and who is connected |
-| 4.3 | Browser: Request control | The agent shows a consent dialog naming **who** (and the organisation, when there is one), a red caution — only allow this if you know them and asked for help; AICOUNTLY never calls to ask for control — what control means, and how to stop it (the button, the tray icon, and the shortcut written out). The keyboard is on the dialog, not on either button: pressing Enter or Space straight away answers nothing. **Esc** is "Not now" |
+| 4.3 | Browser: Request control | The agent shows a consent dialog naming **who** (and the organisation, when there is one), a red caution — only allow this if you know them and asked for help; AICountly never calls to ask for control — what control means, and how to stop it (the button, the tray icon, and the shortcut written out). The keyboard is on the dialog, not on either button: pressing Enter or Space straight away answers nothing. **Esc** is "Not now" |
 | 4.3a | Do 4.3 with the window on the **Remote** tab (where a signed-in computer opens) | The dialog takes the whole window — the embedded site is put away while the question waits — and **both buttons can be reached**. Before, the dialog was drawn under the site with its buttons below the bottom edge of a window that cannot scroll. Answer it: the site comes back |
 | 4.4 | Do nothing for a minute | No input reaches the machine. Move the mouse in the browser: the pointer does not move |
 | 4.5 | Agent: **Not now** | The browser says declined and offers to ask again. Still no input |
@@ -208,7 +208,7 @@ cannot send.
 | 4e.1 | Host a session from the Mac. Person at the Mac: move the pointer around | The helper sees an **arrow** move with it — on a Retina display, the same apparent size as on the Mac. Before, the Mac's picture had no pointer at all |
 | 4e.2 | Helper, with control: move the mouse | The arrow on the Mac's picture follows the helper's own pointer, tip to tip, in all four corners |
 | 4e.3 | With two displays: move the Mac's pointer onto the display that is **not** being shown | The arrow leaves the picture; it does not stick at the edge |
-| 4e.4 | Leave the Mac completely alone for a minute and watch Activity Monitor | AICOUNTLY Remote's CPU use falls to a few per cent — a still desktop is no longer converted and encoded for every frame. Move the pointer: the picture follows at once |
+| 4e.4 | Leave the Mac completely alone for a minute and watch Activity Monitor | AICountly Remote's CPU use falls to a few per cent — a still desktop is no longer converted and encoded for every frame. Move the pointer: the picture follows at once |
 | 4e.5 | While the desktop is still, join from a second browser profile after the first has left | The picture appears at once, not when something next moves |
 | 4e.6 | Double-click a file in Finder, ⌘-click two files, ⇧-click a range, ⌥-drag a file to copy it | Each does what it does at the Mac |
 | 4e.7 | Helper, controlling the Mac: open **Keys** | A Mac's list — Force Quit…, Spotlight search, Switch app, Mission Control, Close window, Quit app, Interrupt, Esc — not the Windows one (whose "Run…" was ⌘R on a Mac, which reloads the page in front). Try each: it does on the Mac what it says |
@@ -253,7 +253,7 @@ cannot send.
 | 7.8 | Agent → **Turn off unattended access** | It goes off, server-side, with no permission needed |
 | 7.9 | Try to connect unattended again | Refused |
 | 7.10 | Turn `allow_unattended_access` off for the company, with a device switched on | Connecting is refused. The company switch wins |
-| 7.11 | Quit the agent's UI while unattended access is on | The tray menu distinguishes **Close window**, **Quit AICOUNTLY Remote** and **Disable unattended access**. Quitting does not silently remove an administrator's setting |
+| 7.11 | Quit the agent's UI while unattended access is on | The tray menu distinguishes **Close window**, **Quit AICountly Remote** and **Disable unattended access**. Quitting does not silently remove an administrator's setting |
 
 ## 8. Restart
 
@@ -261,7 +261,7 @@ cannot send.
 |---|---|---|
 | 8.1 | With `allow_device_reboot` **off**, ask for a restart | Refused |
 | 8.2 | Turn it on, no active session, ask | Refused — there is no session to authorise it |
-| 8.3 | With control granted, ask | Windows shows its own 30-second notice naming AICOUNTLY Remote and who asked |
+| 8.3 | With control granted, ask | Windows shows its own 30-second notice naming AICountly Remote and who asked |
 | 8.4 | Leave an unsaved document open | It is **not** force-closed |
 | 8.5 | Ask twice in a minute | The second is refused: the cooldown |
 | 8.6 | After the restart | The session is over. Nothing claims it will resume. The device comes back Online on its own |
@@ -296,17 +296,17 @@ let through, and is checked both ways.
 | 10.6 | Send a frame claiming 4 GB of payload | Refused before anything is allocated; the service does not grow |
 | 10.7 | Connect nine times at once, hold them all open, then close them and connect again | The ninth is dropped and the service **stays responsive** — including afterwards. A busy pipe is not a broken one, and the accept loop used to treat "every instance in use" as fatal and stop serving altogether |
 | 10.8 | Connect and go silent | Dropped after the idle timeout |
-| 10.9 | `netstat -ano \| findstr LISTENING` | **No** listening TCP port belongs to either AICOUNTLY process |
+| 10.9 | `netstat -ano \| findstr LISTENING` | **No** listening TCP port belongs to either AICountly process |
 
 ## 11. Uninstalling
 
 | # | Do | Expect |
 |---|---|---|
-| 11.1 | Apps → AICOUNTLY Remote → Uninstall | It completes without a reboot |
+| 11.1 | Apps → AICountly Remote → Uninstall | It completes without a reboot |
 | 11.2 | `sc.exe query AicountlyRemoteService` | "does not exist" — not "marked for deletion" |
 | 11.3 | `dir C:\ProgramData\AICOUNTLY` | Gone, including `device-signing-key.key` |
 | 11.4 | The `Run` registry value | Gone |
-| 11.5 | `%ProgramFiles%\AICOUNTLY Remote` | Gone |
+| 11.5 | `%ProgramFiles%\AICountly Remote` | Gone |
 | 11.6 | Computers page | The device is still listed. **Correct** — the server is the authority, and an administrator removes it |
 | 11.7 | Reinstall and open the agent | Not registered. Unattended access has **not** silently come back |
 | 11.8 | Before uninstalling, create `C:\ProgramData\AICOUNTLY\Remote\device-signing-key.key.new` by hand (what a crash mid-write leaves) | After uninstall, `C:\ProgramData\AICOUNTLY` is gone, including that file |

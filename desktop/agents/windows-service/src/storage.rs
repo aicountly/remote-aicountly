@@ -48,7 +48,7 @@ use remote_security::{SecureStorageProvider, StorageError, StorageScope};
 // stays here rather than inside the Windows half so it sits beside the
 // documentation that explains it.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-const ENTROPY: &[u8] = b"AICOUNTLY-REMOTE-DEVICE-KEY-v1";
+const ENTROPY: &[u8] = b"AICountly-REMOTE-DEVICE-KEY-v1";
 
 /// Where machine-scoped secrets live, under `%ProgramData%`.
 const DIRECTORY: &str = r"AICOUNTLY\Remote";
@@ -108,8 +108,8 @@ impl DpapiStorage {
 fn not_written(error: std::io::Error) -> StorageError {
     if error.kind() == std::io::ErrorKind::PermissionDenied {
         return StorageError::Platform(
-            "this computer's AICOUNTLY Remote data folder is not writable, so the device key \
-             could not be saved. Reinstalling AICOUNTLY Remote repairs its permissions."
+            "this computer's AICountly Remote data folder is not writable, so the device key \
+             could not be saved. Reinstalling AICountly Remote repairs its permissions."
                 .into(),
         );
     }
@@ -255,7 +255,7 @@ mod imp {
         unsafe {
             CryptProtectData(
                 &input,
-                windows::core::w!("AICOUNTLY Remote device key"),
+                windows::core::w!("AICountly Remote device key"),
                 Some(&entropy),
                 None,
                 None,

@@ -9,7 +9,7 @@ import { useCodec } from './useCodec'
 /**
  * Video codec: Cisco's OpenH264, which this computer's screen is encoded with.
  *
- * AICOUNTLY Remote ships no H.264 encoder of its own. It downloads Cisco's
+ * AICountly Remote ships no H.264 encoder of its own. It downloads Cisco's
  * binary from Cisco onto this computer, because Cisco's patent licence covers
  * that binary and only on conditions this section exists to meet
  * (docs/legal/OPENH264.md):

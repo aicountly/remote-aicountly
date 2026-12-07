@@ -67,7 +67,7 @@ async function request<T>(baseUrl: string, path: string, options: RequestOptions
     // sign-in screen here sends them looking for something that is not there.
     throw new RemoteApiError(
       'UNAUTHENTICATED',
-      'This has to be done in the AICOUNTLY Remote console, signed in as yourself.',
+      'This has to be done in the AICountly Remote console, signed in as yourself.',
       401,
     )
   }
@@ -90,7 +90,7 @@ async function request<T>(baseUrl: string, path: string, options: RequestOptions
   } catch (error) {
     throw new RemoteApiError(
       'NETWORK',
-      'AICOUNTLY Remote could not be reached. Check this computer’s network connection.',
+      'AICountly Remote could not be reached. Check this computer’s network connection.',
       0,
     )
   }
@@ -102,7 +102,7 @@ async function request<T>(baseUrl: string, path: string, options: RequestOptions
   if (!response.ok) {
     throw new RemoteApiError(
       payload?.error?.code ?? 'UNEXPECTED',
-      payload?.error?.message ?? 'AICOUNTLY Remote returned something unexpected.',
+      payload?.error?.message ?? 'AICountly Remote returned something unexpected.',
       response.status,
     )
   }

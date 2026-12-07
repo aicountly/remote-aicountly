@@ -53,7 +53,7 @@ export function PermissionsCard({
     <section className="card">
       <h2 className="card__title">What this computer can do</h2>
       <p className="card__subtitle">
-        Each of these works only when both this computer and your AICOUNTLY account allow it.
+        Each of these works only when both this computer and your AICountly account allow it.
       </p>
 
       <div className="card__rows">

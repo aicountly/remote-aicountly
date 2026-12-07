@@ -260,7 +260,7 @@ export interface About {
    */
   logFile: string | null
   service: ServiceStatus
-  /** AICOUNTLY's privacy policy, opened in the browser from the About panel. */
+  /** AICountly's privacy policy, opened in the browser from the About panel. */
   privacyPolicyUrl: string
 }
 
@@ -289,7 +289,7 @@ export interface EnrolmentConfirmation {
 }
 
 /**
- * A newer AICOUNTLY Remote, published for this computer
+ * A newer AICountly Remote, published for this computer
  * (`remote_core::update`). Absent when this is the latest version, and when
  * the check could not be made at all.
  */

@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Continuous integration for AICOUNTLY Remote.
+# Continuous integration for AICountly Remote.
 #
 # Runs on every push and pull request. Deployment remains manual.
 #

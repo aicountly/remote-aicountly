@@ -1,7 +1,7 @@
 //! Signing in — and creating an account — in the person's own browser.
 //!
 //! The welcome screen's "Sign in with AICountly" and "Create an account" open
-//! the AICOUNTLY portal in the operating system's default browser, never in a
+//! the AICountly portal in the operating system's default browser, never in a
 //! window of this application, so the person types their password only into a
 //! browser they recognise, with their password manager and their existing
 //! session. The portal hands the result back on
@@ -17,7 +17,7 @@
 //!   a `ses_key`, and that enrols this computer with its own key
 //!   (`POST /v1/remote/devices/enrol`) — the same server-side checks as every
 //!   other enrolment;
-//! * when the person has AICOUNTLY Remote two-step verification on, the API
+//! * when the person has AICountly Remote two-step verification on, the API
 //!   answers the enrolment `TWO_STEP_REQUIRED`; the signed-in result is held
 //!   in memory for [`TWO_STEP_LIFETIME`] while the window asks for the code
 //!   from their authenticator app (or a recovery code), which is checked with
@@ -66,7 +66,7 @@ pub enum Phase {
     Waiting,
     /// The browser came back; signing in and registering this computer.
     Processing,
-    /// Signed in, but AICOUNTLY Remote two-step verification is on: waiting
+    /// Signed in, but AICountly Remote two-step verification is on: waiting
     /// for the code from the person's authenticator app.
     TwoStep,
     /// Checking the two-step code and registering this computer.
@@ -80,7 +80,7 @@ pub enum Phase {
     Denied,
     /// The attempt, or its one-time code, ran out of time.
     Expired,
-    /// AICOUNTLY could not be reached, or was temporarily unavailable.
+    /// AICountly could not be reached, or was temporarily unavailable.
     Unavailable,
     /// Anything else that stopped the sign-in.
     Failed,
@@ -325,6 +325,16 @@ impl Flow {
         inner.phase = Phase::Cancelled;
     }
 
+    /// A finished sign-in is history: back to idle, so the welcome screen
+    /// starts fresh when the workspace asks for a sign-in again.
+    pub fn clear_done(&self) {
+        let mut inner = self.lock();
+        if inner.phase == Phase::Done {
+            inner.phase = Phase::Idle;
+            inner.message = None;
+        }
+    }
+
     /// Back to the welcome screen, quietly (after signing out, or "Back").
     pub fn reset(&self) {
         let mut inner = self.lock();
@@ -536,7 +546,7 @@ fn phase_for_portal_error(error: &str) -> (Phase, Option<String>) {
         "expired_token" | "invalid_grant" => (Phase::Expired, None),
         _ => (
             Phase::Failed,
-            Some("AICOUNTLY could not complete the sign-in. Start again to try once more.".into()),
+            Some("AICountly could not complete the sign-in. Start again to try once more.".into()),
         ),
     }
 }
@@ -612,6 +622,12 @@ pub enum Redeemed {
     },
     /// Signed in, but the person's two-step code is needed first.
     TwoStep(TwoStepPending),
+    /// This computer was registered already: the sign-in is for the
+    /// workspace (the portal) only.
+    Session {
+        /// The portal sign-in, for the workspace page. Memory only.
+        auth_token: AuthToken,
+    },
 }
 
 /// Exchange the code, mint a `ses_key`, and enrol this computer.
@@ -623,6 +639,13 @@ pub async fn redeem(agent: &Agent, code: &str, verifier: &str) -> Result<Redeeme
     let identity = IdentityClient::new(&config)?;
 
     let auth_token = identity.exchange(code, verifier).await?;
+
+    // Registered already — the workspace asked for a sign-in, not this
+    // computer. Nothing to enrol.
+    if agent.state().device_uuid.is_some() {
+        return Ok(Redeemed::Session { auth_token });
+    }
+
     let ses_key = identity.ses_key(&auth_token).await?;
 
     let failed = |log: &'static str| Failure {
@@ -686,7 +709,7 @@ fn plain(message: &str) -> Option<String> {
     ok.then(|| message.to_owned())
 }
 
-/// Check `answer` with AICOUNTLY Remote, then enrol with the verification.
+/// Check `answer` with AICountly Remote, then enrol with the verification.
 ///
 /// # Errors
 /// A [`Failure`] when the sign-in cannot continue; a wrong code is
@@ -793,10 +816,8 @@ mod glue {
         flow: tauri::State<'_, Arc<Flow>>,
         intent: Intent,
     ) -> Result<Status, String> {
-        if agent.state().device_uuid.is_some() {
-            return Err("This computer is already signed in.".into());
-        }
-
+        // A computer that is registered already can still be asked to sign in:
+        // the workspace (the portal) needs its own sign-in, which this gives it.
         match flow
             .begin(&agent.config(), intent, Instant::now())
             .map_err(|error| error.to_string())?
@@ -855,7 +876,7 @@ mod glue {
     }
 
     /// The code from the person's authenticator app, or a recovery code, for
-    /// a sign-in that needs AICOUNTLY Remote two-step verification. Sent once
+    /// a sign-in that needs AICountly Remote two-step verification. Sent once
     /// and kept nowhere; never logged.
     #[tauri::command]
     pub async fn browser_sign_in_two_step(
@@ -959,6 +980,9 @@ mod glue {
             Ok(super::Redeemed::Enrolled { device, auth_token }) => {
                 record(app, flow, &agent, generation, &device, auth_token);
             }
+            Ok(super::Redeemed::Session { auth_token }) => {
+                record_session(app, flow, generation, auth_token);
+            }
             Ok(super::Redeemed::TwoStep(pending)) => {
                 if flow.need_two_step(generation, pending, Instant::now()) {
                     tracing::info!("signed in; waiting for the two-step code");
@@ -976,6 +1000,37 @@ mod glue {
         }
     }
 
+    /// The portal went to a sign-in page, which this window never shows: the
+    /// window shows its own welcome screen instead (`PORTAL_SIGN_IN_EVENT`).
+    pub fn workspace_needs_sign_in(app: &tauri::AppHandle) {
+        let flow = app.state::<Arc<Flow>>().inner().clone();
+        flow.clear_done();
+        emit(app, &flow);
+        tracing::info!("the workspace needs a sign-in; showing the welcome screen");
+        let _ = app.emit(crate::portal::PORTAL_SIGN_IN_EVENT, ());
+        tray::show_window(app);
+    }
+
+    /// A sign-in for the workspace of a computer registered already: hand it
+    /// to the portal, if `generation` is still current.
+    fn record_session(app: &tauri::AppHandle, flow: &Flow, generation: u64, auth_token: AuthToken) {
+        // Held for the portal *before* the window hears of it, so the portal
+        // it opens finds the sign-in waiting.
+        crate::portal::stash_sign_in(auth_token.into_inner());
+
+        match flow.complete(generation, || Ok::<(), String>(())) {
+            Some(Ok(())) => {
+                tracing::info!("signed the workspace in through the browser");
+                emit(app, flow);
+                tray::show_window(app);
+            }
+            _ => {
+                crate::portal::forget_sign_in();
+                tracing::info!("a workspace sign-in finished after it was cancelled; not used");
+            }
+        }
+    }
+
     /// Record the enrolment, if `generation` is still current, and open the
     /// workspace.
     fn record(
@@ -986,6 +1041,13 @@ mod glue {
         device: &remote_core::DeviceResource,
         auth_token: AuthToken,
     ) {
+        // Held for the portal *before* the enrolment is recorded. Recording it
+        // tells the window this computer is signed in, and the window opens
+        // the portal at once — before this function got as far as stashing
+        // it, the portal opened without the sign-in and went to the AICountly
+        // sign-in page instead.
+        crate::portal::stash_sign_in(auth_token.into_inner());
+
         let committed = flow.complete(generation, || {
             crate::commands::record_confirmed_enrolment(
                 agent,
@@ -1000,15 +1062,16 @@ mod glue {
 
         match committed {
             None => {
+                crate::portal::forget_sign_in();
                 tracing::info!("a browser sign-in finished after it was cancelled; not recorded");
             }
             Some(Err(_)) => {
+                crate::portal::forget_sign_in();
                 tracing::warn!("the enrolment could not be recorded on this computer");
                 emit(app, flow);
             }
             Some(Ok(state)) => {
                 tracing::info!(device = %device.uuid, "signed in through the browser");
-                crate::portal::stash_sign_in(auth_token.into_inner());
                 tray::refresh(app, &state);
                 let _ = app.emit("aicountly-remote://state", state);
                 emit(app, flow);

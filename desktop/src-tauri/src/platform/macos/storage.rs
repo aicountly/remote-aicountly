@@ -152,7 +152,7 @@ mod imp {
 
         let mut options = protected(entry);
         options.set_access_control(access);
-        options.set_label("AICOUNTLY Remote device key");
+        options.set_label("AICountly Remote device key");
 
         match set_generic_password_options(secret, options) {
             Ok(()) => Ok(()),

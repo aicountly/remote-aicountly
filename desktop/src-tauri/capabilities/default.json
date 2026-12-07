@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the AICOUNTLY Remote window may call. An allowlist: a permission that is not named here is not reachable from the web layer, whatever the Rust side exposes.",
+  "description": "What the AICountly Remote window may call. An allowlist: a permission that is not named here is not reachable from the web layer, whatever the Rust side exposes.",
   "windows": ["main"],
   "permissions": [
     "core:default",

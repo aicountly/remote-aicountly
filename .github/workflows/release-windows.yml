@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Release AICOUNTLY Remote for Windows.
+# Release AICountly Remote for Windows.
 #
 # MANUAL ONLY. The single trigger is workflow_dispatch — merging or pushing
 # never releases. Add no push/pull_request/schedule triggers to this file.
@@ -43,7 +43,7 @@
 #     keys that would be needed to bring it back are a different thing from
 #     the Authenticode certificate and are not interchangeable with it.
 # ---------------------------------------------------------------------------
-name: Release AICOUNTLY Remote for Windows
+name: Release AICountly Remote for Windows
 
 on:
   workflow_dispatch:
@@ -379,7 +379,7 @@ jobs:
               'warning is correct: nothing in this installer vouches for who produced it, and',
               'nothing stops somebody else shipping an installer that claims the same name.',
               '',
-              'AICOUNTLY Remote installs a service that runs as the machine and can be used to',
+              'AICountly Remote installs a service that runs as the machine and can be used to',
               'control it remotely, so check the SHA-256 in SHA256SUMS.txt against the one',
               'published beside the download before running this.',
               '',
@@ -413,7 +413,7 @@ jobs:
         with:
           tag_name: ${{ steps.stamp.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: AICOUNTLY Remote ${{ inputs.version }} (build ${{ steps.stamp.outputs.build }})
+          name: AICountly Remote ${{ inputs.version }} (build ${{ steps.stamp.outputs.build }})
           prerelease: ${{ inputs.channel == 'beta' }}
           draft: false
           files: desktop/release/*
@@ -424,7 +424,7 @@ jobs:
           # carried the unsigned Windows installer.
           append_body: true
           body: |
-            AICOUNTLY Remote for Windows ${{ inputs.version }}, build ${{ steps.stamp.outputs.build }} (${{ inputs.channel }}).
+            AICountly Remote for Windows ${{ inputs.version }}, build ${{ steps.stamp.outputs.build }} (${{ inputs.channel }}).
 
             ${{ inputs.allow_unsigned && '**This build is NOT code-signed.** Windows will show "Windows protected your PC" on first run, and that warning is correct. See UNSIGNED.txt in the assets. Replace it with a signed build as soon as one exists.' || 'Signed and timestamped.' }} Verify a download against `SHA256SUMS.txt`,
             and check the signature with:

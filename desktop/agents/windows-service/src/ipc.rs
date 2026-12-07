@@ -340,7 +340,7 @@ pub enum IpcError {
     },
 
     /// The pipe is not there — the service is not running.
-    #[error("the AICOUNTLY Remote background service is not running")]
+    #[error("the AICountly Remote background service is not running")]
     NotRunning,
 
     /// The operating system refused.

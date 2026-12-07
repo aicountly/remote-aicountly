@@ -41,7 +41,7 @@ pub use storage::{SecureStorageProvider, StorageError, StorageScope};
 ///
 /// A signature over these bytes can only ever be a device authentication. It
 /// cannot be replayed as anything else, and nothing else can be replayed as it.
-const CHALLENGE_DOMAIN: &str = "AICOUNTLY-REMOTE-DEVICE-AUTH-v1";
+const CHALLENGE_DOMAIN: &str = "AICountly-REMOTE-DEVICE-AUTH-v1";
 
 /// Who the assertion is for. A signature for one deployment is not one for
 /// another.
@@ -412,7 +412,7 @@ pub enum KeyError {
     #[error(transparent)]
     Storage(#[from] StorageError),
     /// The device is not enrolled on this machine.
-    #[error("this device is not registered with AICOUNTLY Remote")]
+    #[error("this device is not registered with AICountly Remote")]
     NotEnrolled,
 }
 
@@ -435,7 +435,7 @@ mod tests {
         assert_eq!(
             payload,
             format!(
-                "AICOUNTLY-REMOTE-DEVICE-AUTH-v1\n{UUID}\n{}\n1770000000\naicountly-remote-api\n",
+                "AICountly-REMOTE-DEVICE-AUTH-v1\n{UUID}\n{}\n1770000000\naicountly-remote-api\n",
                 nonce()
             )
         );

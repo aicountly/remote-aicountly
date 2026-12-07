@@ -1,9 +1,10 @@
 # Icons
 
-The real AICOUNTLY Remote application icon, not a placeholder.
+The real AICountly Remote application icon, not a placeholder.
 
-`source.png` (1254×1254, provided directly rather than drawn here) is the
-master. Every other file is generated from it with the Tauri CLI's own icon
+`source.png` (1024×1024) is the master: the approved Remote logo
+(`src/features/welcome/assets/remote-logo.webp`, from the 2026-12 brand
+handoff) with its corners rounded for the Windows tile. Every other file is generated from it with the Tauri CLI's own icon
 command, run from `desktop/`:
 
 ```

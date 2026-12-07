@@ -113,7 +113,7 @@ pub struct Challenge {
 /// The header a two-step verification travels in.
 const TWO_STEP_HEADER: &str = "X-Remote-Two-Step";
 
-/// Proof that the person passed AICOUNTLY Remote's two-step verification a
+/// Proof that the person passed AICountly Remote's two-step verification a
 /// moment ago ([`ApiClient::verify_two_step`]). Memory only; never printed.
 pub struct TwoStepToken(String);
 
@@ -240,7 +240,7 @@ pub struct DesktopSignInOutcome {
     /// Which organisation it was enrolled into.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub company_name: Option<String>,
-    /// A one-time code for the confirming person's AICOUNTLY sign-in, which
+    /// A one-time code for the confirming person's AICountly sign-in, which
     /// the embedded portal redeems so it is signed in too
     /// (docs/desktop/PORTAL.md). Only on the poll that claimed the sign-in,
     /// and only when the confirming page sent one. Kept on the Rust side —
@@ -946,7 +946,7 @@ impl ApiClient {
     /// headers at all — correctly, since `corsAllowedOrigins` exists for
     /// `npm run dev` and the deployed app shares an origin with the API. The
     /// browser then blocked the response, `fetch` rejected, and the window
-    /// reported "AICOUNTLY Remote could not be reached. Check this computer's
+    /// reported "AICountly Remote could not be reached. Check this computer's
     /// network connection" on a machine whose network was fine.
     ///
     /// Here there is no origin, no preflight and no content security policy —
@@ -1031,7 +1031,7 @@ impl ApiClient {
         self.enrol_with(ses_key, None, request).await
     }
 
-    /// [`ApiClient::enrol`] for a person whose AICOUNTLY Remote account has
+    /// [`ApiClient::enrol`] for a person whose AICountly Remote account has
     /// two-step verification on: the same call, carrying the verification
     /// [`TwoStepToken`] from [`ApiClient::verify_two_step`] as
     /// `X-Remote-Two-Step`. Without it the API answers `403 TWO_STEP_REQUIRED`
@@ -1073,7 +1073,7 @@ impl ApiClient {
         Ok(body.device)
     }
 
-    /// Pass AICOUNTLY Remote's two-step verification while signing in to
+    /// Pass AICountly Remote's two-step verification while signing in to
     /// register this machine: `POST /v1/remote/me/two-step/verify` with the
     /// same `ses_key`, and the code the person typed.
     ///
@@ -1542,7 +1542,7 @@ impl ApiClient {
             None => ApiError::Refused {
                 status: status.as_u16(),
                 code: "UNEXPECTED_RESPONSE".into(),
-                message: "AICOUNTLY Remote returned something unexpected.".into(),
+                message: "AICountly Remote returned something unexpected.".into(),
             },
         })
     }
@@ -1552,7 +1552,7 @@ impl ApiClient {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ApiError {
     /// The network, TLS, or a timeout.
-    #[error("could not reach AICOUNTLY Remote: {0}")]
+    #[error("could not reach AICountly Remote: {0}")]
     Transport(String),
 
     /// The API answered, and said no.
@@ -1567,7 +1567,7 @@ pub enum ApiError {
     },
 
     /// The answer was not the shape this build expects.
-    #[error("AICOUNTLY Remote returned something this version does not understand: {0}")]
+    #[error("AICountly Remote returned something this version does not understand: {0}")]
     Malformed(String),
 
     /// A device-authenticated call with no credential held.
@@ -1596,7 +1596,7 @@ impl ApiError {
     }
 
     /// Whether a signed-in call was refused only because the person has
-    /// AICOUNTLY Remote two-step verification on and has not passed it yet
+    /// AICountly Remote two-step verification on and has not passed it yet
     /// (`403 TWO_STEP_REQUIRED`). The sign-in is still good; ask for the code.
     #[must_use]
     pub fn is_two_step_required(&self) -> bool {
@@ -1625,7 +1625,7 @@ impl ApiError {
         )
     }
 
-    /// Whether the organisation is read-only in AICOUNTLY Remote: its subscription lapsed, so Manage's
+    /// Whether the organisation is read-only in AICountly Remote: its subscription lapsed, so Manage's
     /// company lifecycle answers its writes `423 COMPANY_RESTRICTED`. Not this machine's fault and not
     /// final — renewing lifts it — so it is retried with back-off and its own sentence is shown.
     #[must_use]
@@ -1816,7 +1816,7 @@ mod tests {
         assert!(!ApiError::Transport("down".into()).is_credential_refused());
     }
 
-    /// A read-only organisation (AICOUNTLY company lifecycle) is the server's to explain, and renewing
+    /// A read-only organisation (AICountly company lifecycle) is the server's to explain, and renewing
     /// lifts it: its sentence is shown and the agent keeps trying.
     #[test]
     fn a_read_only_organisation_keeps_the_servers_sentence_and_is_retried() {

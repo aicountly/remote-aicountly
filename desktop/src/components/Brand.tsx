@@ -1,11 +1,9 @@
+import logo from '../features/welcome/assets/remote-logo.webp'
+
 /**
- * The product mark.
- *
- * **No AICOUNTLY logo is drawn here**, for the reason `docs/BRANDING.md`
- * gives: the real asset is not in this repository, and inventing one would be
- * inventing it. What this renders is the same typographic wordmark the web
- * app falls back to, beside the Remote product mark — a screen outline with a
- * signal arc, which *is* ours and carries no text.
+ * The product mark: the approved AICountly Remote logo (the 2026-12 brand
+ * handoff — the same file the welcome screen and the application icon are
+ * made from) beside the name.
  *
  * The name and nothing else. A "for Windows" pill and the version number used
  * to sit beside it, and with them the header needed more width than the
@@ -16,10 +14,8 @@
 export function Brand() {
   return (
     <div className="app__brand">
-      <span className="app__brand-mark" aria-hidden="true">
-        <RemoteMark />
-      </span>
-      <span>AICOUNTLY Remote</span>
+      <img className="app__brand-logo" src={logo} width={28} height={28} alt="" />
+      <span>AICountly Remote</span>
     </div>
   )
 }

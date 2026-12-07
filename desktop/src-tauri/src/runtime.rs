@@ -1,11 +1,11 @@
-//! The agent's connection to AICOUNTLY.
+//! The agent's connection to AICountly.
 //!
 //! One background task, started once at launch, that keeps four things true
 //! for as long as the application is running:
 //!
 //! ```text
 //!   1. the machine holds a valid device credential      authenticate, renew
-//!   2. AICOUNTLY knows the machine is reachable         presence
+//!   2. AICountly knows the machine is reachable         presence
 //!   3. the agent knows what it is currently permitted   GET /devices/me
 //!   4. an unattended connection request is noticed      pending sessions
 //!   5. a control-companion link is put to the person    pending companions
@@ -205,7 +205,7 @@ where
             offline(
                 &agent,
                 &sink,
-                "This computer's AICOUNTLY address is not usable.",
+                "This computer's AICountly address is not usable.",
                 false,
             );
             sleep_interruptibly(&stopping, IDLE_POLL).await;
@@ -814,21 +814,21 @@ fn credential_expiring(client: &ApiClient) -> bool {
 /// a WAF, and none of those is something to render in a product's window.
 fn describe(error: &ApiError) -> String {
     match error {
-        ApiError::Transport(_) => "AICOUNTLY could not be reached from this computer.".into(),
-        ApiError::NoCredential => "This computer is not signed in to AICOUNTLY.".into(),
+        ApiError::Transport(_) => "AICountly could not be reached from this computer.".into(),
+        ApiError::NoCredential => "This computer is not signed in to AICountly.".into(),
         ApiError::Refused { status, .. } if *status >= 500 => {
-            "AICOUNTLY is not answering at the moment.".into()
+            "AICountly is not answering at the moment.".into()
         }
         // Manage's company lifecycle: the organisation is read-only in Remote. The server's sentence says
         // until when and what to do; it is shown rather than a refusal that sounds like this machine's fault.
         ApiError::Refused { .. } if error.is_company_restricted() => error
             .company_restricted_message()
             .map_or_else(
-                || "This organisation is read-only in AICOUNTLY Remote because its subscription ended. Renew it to start sessions again.".into(),
+                || "This organisation is read-only in AICountly Remote because its subscription ended. Renew it to start sessions again.".into(),
                 str::to_owned,
             ),
-        ApiError::Refused { .. } => "AICOUNTLY refused this computer's request.".into(),
-        _ => "This computer could not reach AICOUNTLY.".into(),
+        ApiError::Refused { .. } => "AICountly refused this computer's request.".into(),
+        _ => "This computer could not reach AICountly.".into(),
     }
 }
 
@@ -1057,7 +1057,7 @@ mod tests {
 
         assert!(!described.contains("internal.example.invalid"));
         assert!(!described.contains("connection refused"));
-        assert!(described.contains("AICOUNTLY"));
+        assert!(described.contains("AICountly"));
     }
 
     #[test]

@@ -4,7 +4,7 @@ import { OPENH264_ATTRIBUTION } from '../../types/agent'
 /**
  * No picture: this computer has no H.264 codec to encode its screen with.
  *
- * AICOUNTLY Remote ships no encoder of its own; it uses Cisco's OpenH264,
+ * AICountly Remote ships no encoder of its own; it uses Cisco's OpenH264,
  * downloaded from Cisco onto this computer, which the person here can switch
  * off. Without it a session still connects — chat, control and the rest work
  * — but the person helping sees nothing, and the agent does not pretend

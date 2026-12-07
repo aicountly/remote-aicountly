@@ -18,7 +18,7 @@
 //! 1. **Separately downloaded to the end user's device.** [`CodecManager`]
 //!    downloads the binary from Cisco's own server, [`CISCO_BASE_URLS`], onto
 //!    this computer, for this user ([`CodecOptions::directory`]). Nothing in
-//!    the installer contains it, and AICOUNTLY never hosts or forwards it.
+//!    the installer contains it, and AICountly never hosts or forwards it.
 //! 2. **The end user can enable, disable and re-enable it.**
 //!    [`CodecManager::set_enabled`]: off stops every encoder using it at its
 //!    next frame and deletes the file; on downloads it again. The switch is in
@@ -282,7 +282,7 @@ pub enum CodecError {
     #[error("Cisco does not publish OpenH264 for this computer ({0}).")]
     Unsupported(String),
     /// No per-user folder to keep it in.
-    #[error("This computer has no folder for AICOUNTLY Remote to keep the codec in.")]
+    #[error("This computer has no folder for AICountly Remote to keep the codec in.")]
     NoDirectory,
     /// The server could not be reached, or the transfer broke off.
     #[error("Cisco's server could not be reached: {0}.")]

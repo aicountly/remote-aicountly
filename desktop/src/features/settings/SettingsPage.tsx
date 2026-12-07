@@ -51,7 +51,7 @@ export function SettingsPage({
     <>
       <section className="card">
         <h2 className="card__title">Settings</h2>
-        <p className="card__subtitle">How AICOUNTLY Remote behaves on this computer.</p>
+        <p className="card__subtitle">How AICountly Remote behaves on this computer.</p>
 
         <div className="field">
           <label className="field__label" htmlFor="quality">
@@ -141,7 +141,7 @@ export function SettingsPage({
 
         {about?.platform === 'Windows' ? (
           <p className="field__hint" style={{ marginBottom: 'var(--space-4)' }}>
-            AICOUNTLY Remote starts quietly in the tray when anyone signs in to Windows. To stop that,
+            AICountly Remote starts quietly in the tray when anyone signs in to Windows. To stop that,
             turn it off in Task Manager under Startup apps.
           </p>
         ) : null}
@@ -150,7 +150,7 @@ export function SettingsPage({
           <summary className="details__summary">Advanced</summary>
           <div className="field" style={{ marginBottom: 0 }}>
             <label className="field__label" htmlFor="api">
-              AICOUNTLY Remote address
+              AICountly Remote address
             </label>
             <input
               id="api"
@@ -160,7 +160,7 @@ export function SettingsPage({
               disabled={busy}
             />
             <span className="field__hint">
-              Leave this as it is unless AICOUNTLY support asks you to change it. It must be an https
+              Leave this as it is unless AICountly support asks you to change it. It must be an https
               address, and changing it signs this computer out until it is signed in again.
             </span>
           </div>
@@ -285,7 +285,7 @@ function sentenceCase(text: string): string {
 }
 
 /**
- * Licences of software this application uses that is not AICOUNTLY's — where
+ * Licences of software this application uses that is not AICountly's — where
  * "licensing information is presented to the end user". Cisco's licence for
  * its OpenH264 binary asks for its whole text to be reproduced here, the
  * condition that asks for that included, so it is shown in full, as Cisco
@@ -297,7 +297,7 @@ function ThirdPartyLicences() {
       <summary className="licences__summary">Third-party licences</summary>
       <h3 className="licences__title">{OPENH264_ATTRIBUTION}</h3>
       <p className="field__hint">
-        Cisco&rsquo;s OpenH264 binary is downloaded from Cisco onto this computer, not supplied with AICOUNTLY Remote,
+        Cisco&rsquo;s OpenH264 binary is downloaded from Cisco onto this computer, not supplied with AICountly Remote,
         and Cisco licenses it on these terms.
       </p>
       <pre className="licences__text" aria-label="OpenH264 binary licence">

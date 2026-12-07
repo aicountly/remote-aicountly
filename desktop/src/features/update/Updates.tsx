@@ -4,7 +4,7 @@ import * as bridge from '../../services/tauri'
 import type { UpdateInfo, UpdateStarted } from '../../types/agent'
 
 /**
- * Telling somebody a newer AICOUNTLY Remote is published, and installing it
+ * Telling somebody a newer AICountly Remote is published, and installing it
  * if they say so.
  *
  * Checked once, when the window opens (`check_for_update`, which reads the
@@ -134,7 +134,7 @@ export function Updates({
             Update available
           </h2>
           <p className="card__subtitle">
-            AICOUNTLY Remote {versionLabel(update.latestVersion, update.latestBuild)} is available. You have{' '}
+            AICountly Remote {versionLabel(update.latestVersion, update.latestBuild)} is available. You have{' '}
             {versionLabel(update.currentVersion, update.currentBuild)}.
           </p>
 
@@ -164,7 +164,7 @@ export function Updates({
   return (
     <div className="notice notice--info update-banner" role="status">
       <div className="update-banner__text">
-        <p className="notice__title">A new version of AICOUNTLY Remote is available</p>
+        <p className="notice__title">A new version of AICountly Remote is available</p>
         <p>
           Version {versionLabel(update.latestVersion, update.latestBuild)} is ready to install. You have{' '}
           {versionLabel(update.currentVersion, update.currentBuild)}.
@@ -218,8 +218,8 @@ function UpdateProgress({
     return (
       <p className="update-progress" role="status">
         {started.platform === 'macos'
-          ? `The installer is open in Finder. Drag AICOUNTLY Remote into Applications and replace the old version. This window closes in ${started.closesInSeconds} seconds.`
-          : `The installer is starting. AICOUNTLY Remote closes in ${started.closesInSeconds} seconds so it can be updated, and the installer can open it again when it finishes.`}
+          ? `The installer is open in Finder. Drag AICountly Remote into Applications and replace the old version. This window closes in ${started.closesInSeconds} seconds.`
+          : `The installer is starting. AICountly Remote closes in ${started.closesInSeconds} seconds so it can be updated, and the installer can open it again when it finishes.`}
       </p>
     )
   }
@@ -227,7 +227,7 @@ function UpdateProgress({
   if (installing) {
     return (
       <p className="update-progress" role="status">
-        Downloading AICOUNTLY Remote {versionLabel(update.latestVersion, update.latestBuild)}. This can take a minute.
+        Downloading AICountly Remote {versionLabel(update.latestVersion, update.latestBuild)}. This can take a minute.
       </p>
     )
   }

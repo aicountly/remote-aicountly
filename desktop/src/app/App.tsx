@@ -65,6 +65,10 @@ export default function App() {
   // or to a page this window chose: a computer to connect to, a code to join.
   const [portalHome, setPortalHome] = useState(0)
   const [portalPath, setPortalPath] = useState('/')
+  // The workspace (the web portal) went to a sign-in page, which this window
+  // never shows: the welcome screen stands in until the browser sign-in
+  // hands the portal its sign-in (`portal.rs`, `browser_sign_in.rs`).
+  const [workspaceSignIn, setWorkspaceSignIn] = useState(false)
   // The help session started here ("Get help"), and who is waiting for it.
   const [help, setHelp] = useState<HelpSession | null>(null)
   const [participants, setParticipants] = useState<HostedParticipants | null>(null)
@@ -271,7 +275,7 @@ export default function App() {
     const timer = setTimeout(() => {
       void bridge.endHelpSession(helpUuid).catch(() => undefined)
       forgetHelp()
-      setError('The help session could not start on this computer. Check that AICOUNTLY Remote may show your screen, then try again.')
+      setError('The help session could not start on this computer. Check that AICountly Remote may show your screen, then try again.')
     }, HELP_START_TIMEOUT_MS)
 
     return () => clearTimeout(timer)
@@ -451,6 +455,29 @@ export default function App() {
     wasSignedOut.current = signedOut
   }, [state, signedOut])
 
+  useEffect(() => {
+    let live = true
+    const stops: Array<() => void> = []
+    const keep = (stop: () => void) => (live ? stops.push(stop) : stop())
+
+    void bridge.onPortalSignIn(() => setWorkspaceSignIn(true)).then(keep)
+    void bridge
+      .onBrowserSignIn((status) => {
+        if (status.phase !== 'done') return
+        // Signed in: back to the workspace, which picks the sign-in up.
+        setWorkspaceSignIn((waiting) => {
+          if (waiting) setScreen('portal')
+          return false
+        })
+      })
+      .then(keep)
+
+    return () => {
+      live = false
+      stops.forEach((stop) => stop())
+    }
+  }, [])
+
   // The portal is only for a signed-in computer; signing out leaves it.
   useEffect(() => {
     if (signedOut && screen === 'portal') setScreen('home')
@@ -499,7 +526,7 @@ export default function App() {
     return (
       <div className="app">
         <main className="app__main">
-          <p className="empty">Starting AICOUNTLY Remote…</p>
+          <p className="empty">Starting AICountly Remote…</p>
         </main>
       </div>
     )
@@ -509,6 +536,11 @@ export default function App() {
   // stay reachable from the tray menu, in the ordinary frame.
   if (signedOut && screen !== 'settings') {
     return <WelcomeScreen revoked={revoked} />
+  }
+
+  // Registered, but the workspace needs somebody signed in.
+  if (workspaceSignIn && screen !== 'settings') {
+    return <WelcomeScreen revoked={false} mode="workspace" />
   }
 
   return (
@@ -598,7 +630,7 @@ export default function App() {
          */}
         {!signedOut && offline ? (
           <div className="notice notice--warning" role="status">
-            <p className="notice__title">This {computerName} is not connected to AICOUNTLY Remote</p>
+            <p className="notice__title">This {computerName} is not connected to AICountly Remote</p>
             <p>
               {offline.reason ? `${sentence(offline.reason)} ` : ''}
               Nobody can connect to it, and it cannot start a help session, until it is back.{' '}
@@ -675,7 +707,7 @@ export default function App() {
           <div className="notice notice--warning">
             <p className="notice__title">Not supported on this operating system</p>
             <p>
-              AICOUNTLY Remote for desktop supports Windows 10 22H2 and Windows 11. This build is
+              AICountly Remote for desktop supports Windows 10 22H2 and Windows 11. This build is
               running on {about.platform}, where screen sharing and remote control are not
               available.
             </p>

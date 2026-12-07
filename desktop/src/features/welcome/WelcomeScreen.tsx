@@ -135,7 +135,14 @@ const IDLE: BrowserSignInStatus = { phase: 'idle', intent: 'sign_in', message: n
 /** How long a finished sign-in may stay on this screen before it is treated as left over. */
 export const STALE_DONE_MS = 3000
 
-export function WelcomeScreen({ revoked }: { revoked: boolean }) {
+/**
+ * `device`: this computer is not signed in — signing in registers it.
+ * `workspace`: it is, but the workspace (the web portal) needs somebody signed
+ * in; the portal's own sign-in page is never shown in this window.
+ */
+export type WelcomeMode = 'device' | 'workspace'
+
+export function WelcomeScreen({ revoked, mode = 'device' }: { revoked: boolean; mode?: WelcomeMode }) {
   const [theme, setTheme] = useState<ThemePreference>(() => readTheme())
   const [status, setStatus] = useState<BrowserSignInStatus>(IDLE)
   const [pending, setPending] = useState(false)
@@ -314,9 +321,9 @@ export function WelcomeScreen({ revoked }: { revoked: boolean }) {
                 </p>
               ) : null}
               <h2 tabIndex={-1} ref={heading}>
-                Welcome to Remote.
+                {mode === 'workspace' ? 'Welcome back.' : 'Welcome to Remote.'}
               </h2>
-              <p>Sign in to access your remote devices.</p>
+              <p>{mode === 'workspace' ? 'Sign in to open your workspace.' : 'Sign in to access your remote devices.'}</p>
               <button
                 className="primary"
                 type="button"
@@ -327,7 +334,7 @@ export function WelcomeScreen({ revoked }: { revoked: boolean }) {
                 Sign in with AICountly <span aria-hidden="true">↗</span>
               </button>
               <small className="browser-hint">Opens in your default browser</small>
-              <p className="account">
+              <p className="account" hidden={mode === 'workspace'}>
                 New to AICountly?{' '}
                 <button
                   type="button"

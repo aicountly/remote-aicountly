@@ -234,7 +234,7 @@ where
     F: PeerSessionFactory,
 {
     let Some(client) = agent.device_client() else {
-        return Ended::Refused("This computer is not signed in to AICOUNTLY.".into());
+        return Ended::Refused("This computer is not signed in to AICountly.".into());
     };
 
     let joined = match client.join_session(&session_uuid).await {
@@ -583,7 +583,7 @@ where
                     )
                     .await;
 
-                    return Ended::Refused("This computer was removed from AICOUNTLY.".into());
+                    return Ended::Refused("This computer was removed from AICountly.".into());
                 }
                 Some(Err(error)) => {
                     tracing::debug!(%error, "the control state could not be read");
@@ -1660,7 +1660,7 @@ async fn renew_signalling(client: &ApiClient, session_uuid: &str, epoch: &str) -
         Ok(body) => body,
         Err(error) if error.is_device_rejected() => {
             return Renewal::Over(Ended::Refused(
-                "This computer was removed from AICOUNTLY.".into(),
+                "This computer was removed from AICountly.".into(),
             ));
         }
         Err(ApiError::Refused {

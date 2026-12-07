@@ -78,7 +78,7 @@ export function ControlRequest({
 
       <div className="notice notice--danger consent__caution">
         <p>
-          <strong>Only allow this if you know {requesterName} and asked them for help.</strong> AICOUNTLY never calls or
+          <strong>Only allow this if you know {requesterName} and asked them for help.</strong> AICountly never calls or
           messages anybody to ask for control of their {computerName}. If you were not expecting this, choose{' '}
           <strong>Not now</strong>.
         </p>
@@ -96,7 +96,7 @@ export function ControlRequest({
         </p>
         <p>
           You can stop it at any moment with <strong>Stop control</strong> — at the top of this window, from the
-          AICOUNTLY Remote icon {computerName === 'Mac' ? 'in the menu bar' : 'beside the clock'}
+          AICountly Remote icon {computerName === 'Mac' ? 'in the menu bar' : 'beside the clock'}
           {stopShortcut ? (
             <>
               , or by pressing <kbd>{stopShortcut}</kbd>

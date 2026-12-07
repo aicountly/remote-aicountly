@@ -65,7 +65,7 @@ export function CompanionConfirm({
       <div className="notice notice--danger consent__caution">
         <p>
           <strong>Only allow this if you started this session yourself, to get help from somebody you know.</strong>{' '}
-          AICOUNTLY never calls or messages anybody to ask for control of their {computerName}. If you were not
+          AICountly never calls or messages anybody to ask for control of their {computerName}. If you were not
           expecting this, choose <strong>Not now</strong>.
         </p>
       </div>

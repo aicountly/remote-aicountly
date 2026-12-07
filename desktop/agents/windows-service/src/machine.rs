@@ -184,7 +184,7 @@ pub fn handle(
                     IpcResponse::Error {
                         code: "VERSION_MISMATCH".into(),
                         message: format!(
-                            "AICOUNTLY Remote needs restarting to finish updating \
+                            "AICountly Remote needs restarting to finish updating \
                              (this service speaks protocol {IPC_PROTOCOL_VERSION}, \
                              the application speaks {protocol_version})."
                         ),
@@ -197,7 +197,7 @@ pub fn handle(
                 return (
                     IpcResponse::Error {
                         code: "UNEXPECTED_ROLE".into(),
-                        message: "Only the AICOUNTLY Remote application connects here.".into(),
+                        message: "Only the AICountly Remote application connects here.".into(),
                     },
                     None,
                 );

@@ -194,7 +194,7 @@ windows_service::define_windows_service!(ffi_service_main, service_main);
 fn service_main(_arguments: Vec<OsString>) {
     if let Err(error) = serve() {
         // There is no console. The event log is where an administrator looks.
-        tracing::error!(%error, "the AICOUNTLY Remote service stopped");
+        tracing::error!(%error, "the AICountly Remote service stopped");
     }
 }
 
@@ -1039,7 +1039,7 @@ fn presence_loop(
                     tracing::info!(
                         device = %identity.device_uuid,
                         expires_at = %credential.expires_at,
-                        "this computer authenticated with AICOUNTLY Remote"
+                        "this computer authenticated with AICountly Remote"
                     );
 
                     // Once per credential, not once per presence report: the

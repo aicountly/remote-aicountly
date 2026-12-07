@@ -58,7 +58,7 @@ export function GetHelp({
    * menu and not the place the menu is.
    */
   remoteAddress?: string | null
-  /** This computer cannot reach AICOUNTLY Remote right now, so no code can be made. */
+  /** This computer cannot reach AICountly Remote right now, so no code can be made. */
   offline?: boolean
   busy?: boolean
 }) {
@@ -67,7 +67,7 @@ export function GetHelp({
       <section className="card">
         <h2 className="card__title">Get help</h2>
         <div className="notice notice--info">
-          This version of AICOUNTLY Remote cannot show this {computerName}&rsquo;s screen. Update it from App settings,
+          This version of AICountly Remote cannot show this {computerName}&rsquo;s screen. Update it from App settings,
           or start a session in <strong>Remote</strong> and share your screen from there.
         </div>
       </section>
@@ -92,7 +92,7 @@ export function GetHelp({
         <>
           <ol className="how-it-works__steps">
             <li>Get a code and read it to the person helping you.</li>
-            <li>They type it in AICOUNTLY Remote. You let them in here, and they see your screen.</li>
+            <li>They type it in AICountly Remote. You let them in here, and they see your screen.</li>
             <li>If they ask to use your mouse and keyboard, you decide. Stop them at any time.</li>
           </ol>
           <div className="how-it-works__actions">
@@ -102,12 +102,12 @@ export function GetHelp({
           </div>
           {offline ? (
             <p className="help__caution" role="status">
-              This {computerName} is not connected to AICOUNTLY Remote at the moment, so it cannot make a code. It
+              This {computerName} is not connected to AICountly Remote at the moment, so it cannot make a code. It
               keeps trying by itself.
             </p>
           ) : null}
           <p className="help__caution">
-            <strong>Only give the code to somebody you know and asked for help.</strong> AICOUNTLY never calls or
+            <strong>Only give the code to somebody you know and asked for help.</strong> AICountly never calls or
             messages anybody to ask for it.
           </p>
         </>
@@ -133,7 +133,7 @@ export function GetHelp({
                       at <strong>{remoteAddress}</strong>
                     </>
                   ) : null}
-                  , or under <strong>Connect → Help someone</strong> in AICOUNTLY Remote on their own computer. The
+                  , or under <strong>Connect → Help someone</strong> in AICountly Remote on their own computer. The
                   code stops working when you end the session.
                 </>
               ) : (

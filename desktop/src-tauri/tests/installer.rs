@@ -75,7 +75,7 @@ fn nsis_define(hooks: &str, name: &str) -> String {
     panic!("the installer hooks define no {name}");
 }
 
-/// The sign-in `Run` entry pointed at `"$INSTDIR\AICOUNTLY Remote.exe"` while
+/// The sign-in `Run` entry pointed at `"$INSTDIR\AICountly Remote.exe"` while
 /// the installed file was `AicountlyRemote.exe`, so the tray application never
 /// started with Windows — on every machine, silently, because a `Run` value
 /// naming a missing file is not an error Windows reports to anybody.

@@ -403,8 +403,8 @@ pub enum ConfigError {
     /// change a setting. Seeing this means the directory's permissions are
     /// not the ones the installer sets.
     #[error(
-        "the settings could not be saved: this computer's AICOUNTLY Remote data folder is not \
-         writable. Reinstalling AICOUNTLY Remote repairs its permissions."
+        "the settings could not be saved: this computer's AICountly Remote data folder is not \
+         writable. Reinstalling AICountly Remote repairs its permissions."
     )]
     NotPermitted,
 

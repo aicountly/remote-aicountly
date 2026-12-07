@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Build and sign an AICOUNTLY Remote release on the owner's Windows PC, in two
+    Build and sign an AICountly Remote release on the owner's Windows PC, in two
     reviewed phases.
 
 .DESCRIPTION
@@ -205,7 +205,7 @@ if ($Phase -eq 'unsigned') {
 
     $installer = Find-Installer
     $summary = @(
-        "AICOUNTLY Remote $version build $build -- UNSIGNED candidate"
+        "AICountly Remote $version build $build -- UNSIGNED candidate"
         "commit   $Commit"
         "built    $(Get-Date -Format o) on $env:COMPUTERNAME"
         ''
@@ -315,7 +315,7 @@ $lines = foreach ($path in $checked) {
     "    status $($sig.Status); signer $($sig.SignerCertificate.Thumbprint); timestamp $($sig.TimeStamperCertificate.Subject)"
 }
 @(
-    "AICOUNTLY Remote $version build $build -- SIGNED"
+    "AICountly Remote $version build $build -- SIGNED"
     "commit       $Commit"
     "approved by  $ApprovedBy"
     "signed       $(Get-Date -Format o) on $env:COMPUTERNAME"

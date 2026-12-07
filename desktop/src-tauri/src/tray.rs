@@ -13,7 +13,7 @@
 //!
 //! * **Close window** — the window goes away, the agent keeps running, the
 //!   machine stays reachable. What clicking the X does.
-//! * **Quit AICOUNTLY Remote** — this process exits. The background service
+//! * **Quit AICountly Remote** — this process exits. The background service
 //!   keeps running, so an administrator-enabled unattended device is *still*
 //!   reachable, and the menu says so rather than letting somebody believe
 //!   quitting the UI made their machine private.
@@ -83,7 +83,7 @@ impl MenuLine {
 /// controlling the machine.
 #[must_use]
 pub fn menu_for(state: &AgentState) -> Vec<MenuLine> {
-    let mut lines = vec![MenuLine::action(ids::OPEN, "Open AICOUNTLY Remote")];
+    let mut lines = vec![MenuLine::action(ids::OPEN, "Open AICountly Remote")];
 
     lines.push(MenuLine::info(
         ids::STATUS,
@@ -179,9 +179,9 @@ pub fn menu_for(state: &AgentState) -> Vec<MenuLine> {
     lines.push(MenuLine::action(
         ids::QUIT,
         if state.unattended.enabled {
-            "Quit AICOUNTLY Remote (this device stays reachable)"
+            "Quit AICountly Remote (this device stays reachable)"
         } else {
-            "Quit AICOUNTLY Remote"
+            "Quit AICountly Remote"
         },
     ));
 
@@ -489,7 +489,7 @@ mod tests {
             .find(|line| line.id == ids::QUIT)
             .expect("has a quit item");
 
-        assert_eq!(quit.label, "Quit AICOUNTLY Remote");
+        assert_eq!(quit.label, "Quit AICountly Remote");
     }
 
     #[test]

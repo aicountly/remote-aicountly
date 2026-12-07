@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AICOUNTLY Remote",
+  "productName": "AICountly Remote",
   "identifier": "com.aicountly.remote",
   "version": "1.0.0",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "AICOUNTLY Remote",
+        "title": "AICountly Remote",
         "width": 960,
         "height": 720,
         "minWidth": 720,
@@ -44,8 +44,8 @@
     ],
     "copyright": "© 2026 Aicountly Interactive Services Private Limited. All rights reserved.",
     "category": "Utility",
-    "shortDescription": "Secure remote assistance for AICOUNTLY",
-    "longDescription": "AICOUNTLY Remote lets someone you invite see and, with your permission, control this computer during a support session. A session is always visible while it is running and can be stopped from this application or its tray icon at any time.",
+    "shortDescription": "Secure remote assistance for AICountly",
+    "longDescription": "AICountly Remote lets someone you invite see and, with your permission, control this computer during a support session. A session is always visible while it is running and can be stopped from this application or its tray icon at any time.",
     "publisher": "Aicountly Interactive Services Private Limited",
     "homepage": "https://remote.aicountly.com",
     "windows": {

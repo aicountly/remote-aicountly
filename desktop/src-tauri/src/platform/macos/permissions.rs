@@ -44,9 +44,9 @@ pub const SCREEN_RECORDING_SETTINGS: &str =
 /// place. The quit-and-reopen is not optional: macOS applies a new Screen
 /// Recording grant to an application the next time it starts.
 pub const SCREEN_RECORDING_REFUSAL: &str =
-    "macOS has not allowed AICOUNTLY Remote to record this Mac's screen, so the session cannot \
-     show it. Turn on AICOUNTLY Remote in System Settings → Privacy & Security → Screen Recording \
-     (Screen & System Audio Recording on macOS 15), then quit and reopen AICOUNTLY Remote.";
+    "macOS has not allowed AICountly Remote to record this Mac's screen, so the session cannot \
+     show it. Turn on AICountly Remote in System Settings → Privacy & Security → Screen Recording \
+     (Screen & System Audio Recording on macOS 15), then quit and reopen AICountly Remote.";
 
 /// The summary, given whether this process is trusted for Accessibility and
 /// whether it may record the screen.

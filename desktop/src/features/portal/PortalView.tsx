@@ -4,7 +4,7 @@ import * as bridge from '../../services/tauri'
 import type { PortalBounds } from '../../services/tauri'
 
 /**
- * The AICOUNTLY Remote web portal, inside this window (`src-tauri/src/portal.rs`).
+ * The AICountly Remote web portal, inside this window (`src-tauri/src/portal.rs`).
  *
  * The portal is drawn by the operating system's web view as a layer **over**
  * this window, not inside its page — so this component's whole job is to keep
@@ -19,7 +19,7 @@ import type { PortalBounds } from '../../services/tauri'
  * permissions.
  *
  * Back, Reload and Open in browser are shown only while the portal is on a
- * sign-in page (`signInPage`): the AICOUNTLY sign-in, or an identity
+ * sign-in page (`signInPage`): the AICountly sign-in, or an identity
  * provider's, which is where somebody can get stuck. On the portal's own
  * pages they are signed in, the portal has its own menus, and the window's
  * header carries Reload and Open in browser as two small buttons instead.
@@ -111,7 +111,7 @@ export function PortalView({
 
     bridge.portalShow(open, bounds).then(
       () => setError(null),
-      (caught: unknown) => setError(typeof caught === 'string' ? caught : 'AICOUNTLY Remote could not be opened here.'),
+      (caught: unknown) => setError(typeof caught === 'string' ? caught : 'AICountly Remote could not be opened here.'),
     )
   }, [path, navigateKey, hidden, measure])
 
@@ -148,7 +148,7 @@ export function PortalView({
   )
 
   return (
-    <section className={hidden ? 'portal portal--hidden' : 'portal'} aria-label="AICOUNTLY Remote">
+    <section className={hidden ? 'portal portal--hidden' : 'portal'} aria-label="AICountly Remote">
       {signInPage ? (
         <div className="portal__toolbar">
           <button type="button" className="portal__tool" onClick={() => void bridge.portalAction('back').catch(() => undefined)}>

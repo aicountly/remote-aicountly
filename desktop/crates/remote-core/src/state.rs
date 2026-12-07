@@ -355,29 +355,29 @@ impl AgentState {
     #[must_use]
     pub fn tray_summary(&self) -> String {
         match &self.status {
-            AgentStatus::NotEnrolled => "AICOUNTLY Remote — not registered".into(),
-            AgentStatus::Authenticating { .. } => "AICOUNTLY Remote — connecting".into(),
-            AgentStatus::Offline { reason, .. } => format!("AICOUNTLY Remote — offline: {reason}"),
-            AgentStatus::Online => "AICOUNTLY Remote — online".into(),
-            AgentStatus::Revoked => "AICOUNTLY Remote — this device was removed".into(),
+            AgentStatus::NotEnrolled => "AICountly Remote — not registered".into(),
+            AgentStatus::Authenticating { .. } => "AICountly Remote — connecting".into(),
+            AgentStatus::Offline { reason, .. } => format!("AICountly Remote — offline: {reason}"),
+            AgentStatus::Online => "AICountly Remote — online".into(),
+            AgentStatus::Revoked => "AICountly Remote — this device was removed".into(),
             AgentStatus::Companion(companion) => match companion.phase {
                 CompanionPhase::AwaitingConfirmation => {
-                    "AICOUNTLY Remote — waiting for you to allow control".into()
+                    "AICountly Remote — waiting for you to allow control".into()
                 }
                 CompanionPhase::ChoosingMonitor | CompanionPhase::Ready => format!(
-                    "AICOUNTLY Remote — ready to be controlled in session {}",
+                    "AICountly Remote — ready to be controlled in session {}",
                     companion.display_id
                 ),
                 CompanionPhase::Controlled => format!(
-                    "AICOUNTLY Remote — {} is controlling this computer",
+                    "AICountly Remote — {} is controlling this computer",
                     companion.controller_name.as_deref().unwrap_or("someone")
                 ),
                 CompanionPhase::Paused => {
-                    "AICOUNTLY Remote — control paused while you use this computer".into()
+                    "AICountly Remote — control paused while you use this computer".into()
                 }
             },
             AgentStatus::InSession(session) => format!(
-                "AICOUNTLY Remote — session active with {}{}",
+                "AICountly Remote — session active with {}{}",
                 session.connected_name,
                 if session.control.state == ControlStateView::Granted {
                     " (controlling)"

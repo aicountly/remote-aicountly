@@ -1,4 +1,4 @@
-//! The AICOUNTLY Remote control channel.
+//! The AICountly Remote control channel.
 //!
 //! Everything that travels between a controller and a desktop agent over the
 //! `RTCDataChannel`, defined once so the browser, the agent and any future

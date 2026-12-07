@@ -18,7 +18,7 @@
 //!
 //! What a Mac does not do, in either role: share its clipboard (off in this
 //! version), restart, or run a launch daemon — so "unattended" on a Mac means
-//! a Mac left signed in with AICOUNTLY Remote running. One at the login
+//! a Mac left signed in with AICountly Remote running. One at the login
 //! window, or restarted and not signed back in to, cannot be reached, and says
 //! so by not being online.
 //!

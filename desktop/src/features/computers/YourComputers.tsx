@@ -23,7 +23,7 @@ export function describeComputers(list: OwnComputers): string {
  *
  * The reason for a computer with unattended access off used to read "Turn it
  * on at that computer, or in Remote → Computers" — and the first half of that
- * is somewhere that does not exist. No AICOUNTLY Remote window can switch
+ * is somewhere that does not exist. No AICountly Remote window can switch
  * unattended access on, at that machine or any other: the app holds no
  * credential of a person's, so the decision is deliberately kept in Remote,
  * signed in as the person whose computer it is (`UnattendedCard`, whose own
@@ -146,7 +146,7 @@ export function YourComputers({
         </ul>
       ) : list ? (
         <p className="empty">
-          Sign in to AICOUNTLY Remote on another computer you own, and turn on unattended access there, to connect to
+          Sign in to AICountly Remote on another computer you own, and turn on unattended access there, to connect to
           it from here.
         </p>
       ) : null}

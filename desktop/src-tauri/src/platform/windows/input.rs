@@ -779,7 +779,7 @@ mod imp {
             }
             other => virtual_key(other).ok_or(PlatformError::Os {
                 operation: "sending a key",
-                detail: "that key is not one AICOUNTLY Remote sends".into(),
+                detail: "that key is not one AICountly Remote sends".into(),
             })?,
         };
 

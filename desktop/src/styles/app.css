@@ -79,6 +79,13 @@ body {
   white-space: nowrap;
 }
 
+.app__brand-logo {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
 .app__brand-mark {
   color: var(--aicountly-green);
   display: inline-flex;

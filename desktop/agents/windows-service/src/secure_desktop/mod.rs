@@ -111,7 +111,7 @@ pub struct ClientFacts {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum SecureDesktopRefusal {
     /// The request did not come from the installed app image.
-    #[error("the request did not come from AICOUNTLY Remote")]
+    #[error("the request did not come from AICountly Remote")]
     WrongImage,
     /// The request did not come from the machine's console session.
     #[error("the Secure Desktop can only be reached for the session at this computer")]
@@ -291,10 +291,10 @@ mod tests {
     /// identically named binary run from anywhere else does not pass.
     #[test]
     fn an_image_matches_only_in_the_install_directory() {
-        let install = r"C:\Program Files\AICOUNTLY Remote";
+        let install = r"C:\Program Files\AICountly Remote";
 
         assert!(image_in_install_dir(
-            r"C:\Program Files\AICOUNTLY Remote\AicountlyRemote.exe",
+            r"C:\Program Files\AICountly Remote\AicountlyRemote.exe",
             install,
         ));
         // Case differences on a case-insensitive filesystem still match.
@@ -304,8 +304,8 @@ mod tests {
         ));
         // A trailing separator on the install directory does not spoil it.
         assert!(image_in_install_dir(
-            r"C:\Program Files\AICOUNTLY Remote\AicountlyRemoteService.exe",
-            r"C:\Program Files\AICOUNTLY Remote\",
+            r"C:\Program Files\AICountly Remote\AicountlyRemoteService.exe",
+            r"C:\Program Files\AICountly Remote\",
         ));
         // A look-alike in another directory does not match.
         assert!(!image_in_install_dir(
@@ -315,7 +315,7 @@ mod tests {
         // Nor a path with no directory part, nor an empty install directory.
         assert!(!image_in_install_dir("AicountlyRemote.exe", install));
         assert!(!image_in_install_dir(
-            r"C:\Program Files\AICOUNTLY Remote\AicountlyRemote.exe",
+            r"C:\Program Files\AICountly Remote\AicountlyRemote.exe",
             "",
         ));
     }

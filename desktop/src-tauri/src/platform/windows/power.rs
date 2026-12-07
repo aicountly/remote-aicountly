@@ -74,9 +74,9 @@ pub fn restart_message(reason: &str, requested_by: &str) -> String {
     let requested_by = clean(requested_by);
 
     if reason.is_empty() {
-        format!("AICOUNTLY Remote: {requested_by} is restarting this computer.")
+        format!("AICountly Remote: {requested_by} is restarting this computer.")
     } else {
-        format!("AICOUNTLY Remote: {requested_by} is restarting this computer. {reason}")
+        format!("AICountly Remote: {requested_by} is restarting this computer. {reason}")
     }
 }
 
@@ -119,7 +119,7 @@ mod tests {
         assert!(!message.contains('\u{7}'));
         assert!(message.len() < 500);
         assert!(message.contains("Sam in support"));
-        assert!(message.starts_with("AICOUNTLY Remote:"));
+        assert!(message.starts_with("AICountly Remote:"));
     }
 
     #[test]
