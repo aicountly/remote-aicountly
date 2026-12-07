@@ -21,6 +21,7 @@
 #![deny(missing_docs)]
 
 pub mod agent;
+pub mod browser_sign_in;
 pub mod commands;
 pub mod companion;
 pub mod ipc;
@@ -212,7 +213,11 @@ pub fn run() {
             if !is_background_launch(argv) {
                 tray::show_window(app);
             }
-        }));
+        }))
+        // The browser sign-in's way back (`browser_sign_in`). After
+        // single-instance, whose `deep-link` feature hands the running copy
+        // the link a second launch was started with.
+        .plugin(tauri_plugin_deep_link::init());
 
     // Stop control from anywhere: the plugin here, the shortcut itself in
     // `setup` (`register_stop_control_shortcut`). Given to the plugin's
@@ -227,6 +232,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(agent)
         .manage(codec)
+        .manage(std::sync::Arc::new(browser_sign_in::Flow::default()))
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
             commands::get_permissions,
@@ -237,6 +243,14 @@ pub fn run() {
             commands::start_desktop_sign_in,
             commands::poll_desktop_sign_in,
             commands::confirm_enrolment,
+            browser_sign_in::browser_sign_in_start,
+            browser_sign_in::browser_sign_in_reopen,
+            browser_sign_in::browser_sign_in_cancel,
+            browser_sign_in::browser_sign_in_reset,
+            browser_sign_in::browser_sign_in_status,
+            browser_sign_in::browser_sign_in_two_step,
+            commands::open_public_support,
+            commands::email_support,
             commands::unregister_device,
             commands::enable_unattended,
             commands::disable_unattended,
@@ -277,6 +291,8 @@ pub fn run() {
 
             #[cfg(any(target_os = "windows", target_os = "macos"))]
             register_stop_control_shortcut(app.handle());
+
+            browser_sign_in::install(app.handle());
 
             // The main window is created hidden (tauri.conf.json). The sign-in
             // `Run` entry passes `--background`, and that start belongs in the

@@ -110,6 +110,32 @@ pub struct Challenge {
     pub audience: String,
 }
 
+/// The header a two-step verification travels in.
+const TWO_STEP_HEADER: &str = "X-Remote-Two-Step";
+
+/// Proof that the person passed AICOUNTLY Remote's two-step verification a
+/// moment ago ([`ApiClient::verify_two_step`]). Memory only; never printed.
+pub struct TwoStepToken(String);
+
+impl std::fmt::Debug for TwoStepToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TwoStepToken(<redacted>)")
+    }
+}
+
+/// The verify call's body: six digits are an authenticator code, anything
+/// else a recovery code.
+fn two_step_body(answer: &str) -> serde_json::Value {
+    let answer = answer.trim();
+    let digits: String = answer.chars().filter(|c| !c.is_whitespace()).collect();
+
+    if digits.len() == 6 && digits.chars().all(|c| c.is_ascii_digit()) {
+        serde_json::json!({ "code": digits })
+    } else {
+        serde_json::json!({ "recoveryCode": answer })
+    }
+}
+
 /// What the agent sends to `POST /devices/enrol`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1002,6 +1028,29 @@ impl ApiClient {
         ses_key: &str,
         request: &EnrolmentRequest,
     ) -> Result<DeviceResource, ApiError> {
+        self.enrol_with(ses_key, None, request).await
+    }
+
+    /// [`ApiClient::enrol`] for a person whose AICOUNTLY Remote account has
+    /// two-step verification on: the same call, carrying the verification
+    /// [`TwoStepToken`] from [`ApiClient::verify_two_step`] as
+    /// `X-Remote-Two-Step`. Without it the API answers `403 TWO_STEP_REQUIRED`
+    /// ([`ApiError::is_two_step_required`]).
+    pub async fn enrol_verified(
+        &self,
+        ses_key: &str,
+        two_step: &TwoStepToken,
+        request: &EnrolmentRequest,
+    ) -> Result<DeviceResource, ApiError> {
+        self.enrol_with(ses_key, Some(two_step), request).await
+    }
+
+    async fn enrol_with(
+        &self,
+        ses_key: &str,
+        two_step: Option<&TwoStepToken>,
+        request: &EnrolmentRequest,
+    ) -> Result<DeviceResource, ApiError> {
         #[derive(Deserialize)]
         struct Body {
             device: DeviceResource,
@@ -1009,11 +1058,12 @@ impl ApiClient {
 
         let url = self.config.endpoint("/v1/remote/devices/enrol")?;
 
-        let response = self
-            .http
-            .post(url)
-            .bearer_auth(ses_key)
-            .json(request)
+        let mut call = self.http.post(url).bearer_auth(ses_key).json(request);
+        if let Some(token) = two_step {
+            call = call.header(TWO_STEP_HEADER, token.0.as_str());
+        }
+
+        let response = call
             .send()
             .await
             .map_err(|error| ApiError::Transport(error.to_string()))?;
@@ -1021,6 +1071,40 @@ impl ApiClient {
         let body: Body = Self::read(response).await?;
 
         Ok(body.device)
+    }
+
+    /// Pass AICOUNTLY Remote's two-step verification while signing in to
+    /// register this machine: `POST /v1/remote/me/two-step/verify` with the
+    /// same `ses_key`, and the code the person typed.
+    ///
+    /// A six-digit answer (spaces ignored) is sent as the authenticator
+    /// `code`; anything else as a `recoveryCode`. The answer and the token are
+    /// never logged.
+    pub async fn verify_two_step(
+        &self,
+        ses_key: &str,
+        answer: &str,
+    ) -> Result<TwoStepToken, ApiError> {
+        #[derive(Deserialize)]
+        struct Body {
+            #[serde(rename = "verificationToken")]
+            verification_token: String,
+        }
+
+        let url = self.config.endpoint("/v1/remote/me/two-step/verify")?;
+
+        let response = self
+            .http
+            .post(url)
+            .bearer_auth(ses_key)
+            .json(&two_step_body(answer))
+            .send()
+            .await
+            .map_err(|error| ApiError::Transport(error.to_string()))?;
+
+        let body: Body = Self::read(response).await?;
+
+        Ok(TwoStepToken(body.verification_token))
     }
 
     /// Ask for a challenge and answer it, obtaining a device credential.
@@ -1511,6 +1595,14 @@ impl ApiError {
         )
     }
 
+    /// Whether a signed-in call was refused only because the person has
+    /// AICOUNTLY Remote two-step verification on and has not passed it yet
+    /// (`403 TWO_STEP_REQUIRED`). The sign-in is still good; ask for the code.
+    #[must_use]
+    pub fn is_two_step_required(&self) -> bool {
+        matches!(self, Self::Refused { status: 403, code, .. } if code == "TWO_STEP_REQUIRED")
+    }
+
     /// Whether this device has been revoked or has stopped being accepted.
     ///
     /// The agent stops rather than retrying, and says so — a revoked device
@@ -1576,6 +1668,41 @@ impl ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn six_digits_are_an_authenticator_code_and_anything_else_a_recovery_code() {
+        assert_eq!(
+            two_step_body(" 012 345 "),
+            serde_json::json!({ "code": "012345" })
+        );
+        assert_eq!(
+            two_step_body("ABCD-EFGH-1234"),
+            serde_json::json!({ "recoveryCode": "ABCD-EFGH-1234" })
+        );
+        assert_eq!(
+            two_step_body("12345"),
+            serde_json::json!({ "recoveryCode": "12345" })
+        );
+    }
+
+    #[test]
+    fn two_step_required_is_recognised_and_the_token_never_prints() {
+        let refused = ApiError::Refused {
+            status: 403,
+            code: "TWO_STEP_REQUIRED".into(),
+            message: "Enter the code.".into(),
+        };
+        assert!(refused.is_two_step_required());
+        assert!(!ApiError::Refused {
+            status: 403,
+            code: "FORBIDDEN".into(),
+            message: String::new(),
+        }
+        .is_two_step_required());
+
+        let token = TwoStepToken("secret-verification".into());
+        assert!(!format!("{token:?}").contains("secret"));
+    }
 
     fn credential() -> DeviceCredential {
         DeviceCredential {

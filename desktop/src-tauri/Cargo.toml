@@ -54,7 +54,11 @@ tauri-plugin-dialog = "2"
 # off, is not a trade worth making. Re-adding the plugin is one line here,
 # one in `lib.rs`, one in `capabilities/default.json` and the `plugins.updater`
 # block in `tauri.conf.json` — see docs/desktop/WINDOWS_RELEASE.md.
-tauri-plugin-single-instance = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# The browser sign-in returns to this application on `aicountlyremote:///auth/callback`
+# (`src/browser_sign_in.rs`). With single-instance's `deep-link` feature the
+# running copy receives the link a second launch was started with.
+tauri-plugin-deep-link = "2"
 # Stop control from anywhere, without finding the window: one system-wide
 # shortcut, registered by the Rust side only (the window cannot reach it).
 tauri-plugin-global-shortcut = "~2.3"
@@ -127,3 +131,4 @@ libc = "0.2"
 # `test-util` for the companion's tests, which run its loop on a paused clock.
 tokio = { workspace = true, features = ["rt", "macros", "test-util"] }
 remote-security = { workspace = true, features = ["test-support"] }
+remote-core = { workspace = true, features = ["test-support"] }

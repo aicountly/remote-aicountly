@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Constructors for the sign-in secrets, so other crates' tests can hold them.
+test-support = []
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
@@ -22,6 +26,9 @@ webpki-roots.workspace = true
 futures-util.workspace = true
 time.workspace = true
 sha2.workspace = true
+# Browser sign-in (`identity`): PKCE verifier/state and base64url.
+rand.workspace = true
+base64.workspace = true
 hex.workspace = true
 semver.workspace = true
 remote-protocol.workspace = true

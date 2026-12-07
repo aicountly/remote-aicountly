@@ -357,3 +357,74 @@ export function onNavigate(handler: (screen: string) => void): Promise<() => voi
 export function isDesktop(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
+
+// ---------------------------------------------------------------------------
+// Browser sign-in (src-tauri/src/browser_sign_in.rs). The attempt's secrets
+// never cross this bridge: the window sees only where the attempt stands.
+
+/** Sign in with an existing account, or create one. */
+export type BrowserSignInIntent = 'sign_in' | 'register'
+
+/** Where a browser sign-in stands. */
+export type BrowserSignInPhase =
+  | 'idle'
+  | 'waiting'
+  | 'processing'
+  | 'two_step'
+  | 'verifying'
+  | 'cancelled'
+  | 'launch_failed'
+  | 'denied'
+  | 'expired'
+  | 'unavailable'
+  | 'failed'
+  | 'done'
+
+export interface BrowserSignInStatus {
+  phase: BrowserSignInPhase
+  intent: BrowserSignInIntent
+  /** A sentence for the person, when the phase alone is not enough. */
+  message: string | null
+}
+
+export function browserSignInStart(intent: BrowserSignInIntent): Promise<BrowserSignInStatus> {
+  return invoke<BrowserSignInStatus>('browser_sign_in_start', { intent })
+}
+
+/**
+ * The authenticator-app code (or a recovery code) for a sign-in that needs
+ * AICOUNTLY Remote two-step verification. Sent once to Remote; never stored.
+ */
+export function browserSignInTwoStep(code: string): Promise<BrowserSignInStatus> {
+  return invoke<BrowserSignInStatus>('browser_sign_in_two_step', { code })
+}
+
+export function browserSignInReopen(): Promise<BrowserSignInStatus> {
+  return invoke<BrowserSignInStatus>('browser_sign_in_reopen')
+}
+
+export function browserSignInCancel(): Promise<BrowserSignInStatus> {
+  return invoke<BrowserSignInStatus>('browser_sign_in_cancel')
+}
+
+export function browserSignInReset(): Promise<BrowserSignInStatus> {
+  return invoke<BrowserSignInStatus>('browser_sign_in_reset')
+}
+
+export function browserSignInStatus(): Promise<BrowserSignInStatus> {
+  return invoke<BrowserSignInStatus>('browser_sign_in_status')
+}
+
+export function onBrowserSignIn(handler: (status: BrowserSignInStatus) => void): Promise<() => void> {
+  return listen<BrowserSignInStatus>('aicountly-remote://browser-sign-in', (event) => handler(event.payload))
+}
+
+/** The public support page — no sign-in, starts nothing. Rejects if no browser opened. */
+export function openPublicSupport(): Promise<void> {
+  return invoke<void>('open_public_support')
+}
+
+/** An email to support@aicountly.com. Rejects if no mail application opened. */
+export function emailSupport(): Promise<void> {
+  return invoke<void>('email_support')
+}
