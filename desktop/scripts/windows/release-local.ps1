@@ -85,6 +85,7 @@ param(
 
     [string] $Username,
 
+    [ValidateSet('x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc')]
     [string] $Target = 'x86_64-pc-windows-msvc'
 )
 
@@ -94,6 +95,15 @@ Set-StrictMode -Version Latest
 $desktopRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 $repoRoot = (Resolve-Path (Join-Path $desktopRoot '..')).Path
 $release = Join-Path $desktopRoot "target/$Target/release"
+# Tauri names the NSIS installer after the target's architecture.
+$installerArch = @{ 'x86_64-pc-windows-msvc' = 'x64'; 'aarch64-pc-windows-msvc' = 'arm64' }[$Target]
+
+function Find-Installer {
+    $pattern = Join-Path $release "bundle/nsis/*_$($version)_$($installerArch)-setup.exe"
+    $found = Get-ChildItem $pattern -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $found) { throw "No installer matching $pattern. Did the $Target build produce one?" }
+    $found
+}
 
 function Write-Step { param([string] $Text) Write-Host ''; Write-Host "== $Text" -ForegroundColor Cyan }
 
@@ -193,7 +203,7 @@ if ($Phase -eq 'unsigned') {
         Sort-Object -Unique |
         Set-Content -Path $approved -Encoding utf8
 
-    $installer = Get-ChildItem (Join-Path $release "bundle/nsis/*_$($version)_x64-setup.exe") | Select-Object -First 1
+    $installer = Find-Installer
     $summary = @(
         "AICOUNTLY Remote $version build $build -- UNSIGNED candidate"
         "commit   $Commit"
@@ -283,7 +293,7 @@ if ($failures.Count -gt 0) {
     throw 'At least one file was not signed (see the signing log above). Nothing here is fit to publish.'
 }
 
-$installer = Get-ChildItem (Join-Path $release "bundle/nsis/*_$($version)_x64-setup.exe") | Select-Object -First 1
+$installer = Find-Installer
 $checked = @(Get-ChildItem $signedFiles -File | Sort-Object Name | ForEach-Object { $_.FullName })
 foreach ($required in @('AicountlyRemote.exe', "AicountlyRemoteService-$Target.exe", 'uninstall.exe', $installer.Name)) {
     if (-not (Test-Path (Join-Path $signedFiles $required))) {
