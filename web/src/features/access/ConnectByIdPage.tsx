@@ -136,7 +136,7 @@ export default function ConnectByIdPage() {
               </p>
             </div>
 
-            <fieldset className="field">
+            <fieldset className="field" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
               <legend className="field__label">What you need</legend>
               <label className="checkbox-row">
                 <input type="radio" name="mode" checked={mode === 'CONTROL'} onChange={() => setMode('CONTROL')} />
@@ -253,8 +253,9 @@ export default function ConnectByIdPage() {
                       </form>
                     ) : (
                       <span className="stack stack--sm">
-                        <strong>
-                          {favourite.pinned ? <Pin size={12} aria-label="Pinned" /> : null} {favourite.label}
+                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          {favourite.pinned ? <Pin size={12} aria-label="Pinned" /> : null}
+                          {favourite.label}
                         </strong>
                         <span className="tiny muted mono">
                           {favourite.remoteId}

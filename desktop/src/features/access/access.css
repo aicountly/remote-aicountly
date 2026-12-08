@@ -368,8 +368,13 @@
 }
 
 .r2-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
   color: var(--r2-ok);
   font-weight: 650;
+  white-space: nowrap;
 }
 
 .r2-check {
