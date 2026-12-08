@@ -1005,9 +1005,27 @@ mod glue {
 
     /// The portal went to a sign-in page, which this window never shows: the
     /// window shows its own welcome screen instead (`PORTAL_SIGN_IN_EVENT`).
-    pub fn workspace_needs_sign_in(app: &tauri::AppHandle) {
+    ///
+    /// An account-menu action — choosing, switching or adding an account —
+    /// was something the person just clicked, so its browser step starts
+    /// straight away, with the portal's chooser or add-account page.
+    pub fn workspace_needs_sign_in(app: &tauri::AppHandle, intent: Intent) {
         let flow = app.state::<Arc<Flow>>().inner().clone();
         flow.clear_done();
+
+        if intent != Intent::SignIn {
+            let agent = app.state::<Arc<Agent>>().inner().clone();
+            match flow.begin(&agent.config(), intent, Instant::now()) {
+                Ok(Begin::Open { url, generation }) => {
+                    tracing::info!(?intent, "the workspace asked for an account choice");
+                    open(app, &flow, &url, generation);
+                    expire_later(app, flow.clone(), generation, ATTEMPT_LIFETIME);
+                }
+                Ok(Begin::Unchanged) => {}
+                Err(_) => tracing::warn!("the portal address is not usable for sign-in"),
+            }
+        }
+
         emit(app, &flow);
         tracing::info!("the workspace needs a sign-in; showing the welcome screen");
         let _ = app.emit(crate::portal::PORTAL_SIGN_IN_EVENT, ());

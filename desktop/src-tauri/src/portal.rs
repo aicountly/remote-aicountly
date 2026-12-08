@@ -30,6 +30,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
+use remote_core::identity::Intent;
 use tauri::{Manager, Url};
 
 /// The child webview's label.
@@ -120,8 +121,10 @@ pub const PORTAL_SIGN_IN_EVENT: &str = "aicountly-remote://portal-sign-in";
 pub enum Navigation {
     /// Load it here.
     Stay,
-    /// A sign-in page: not loaded here; the window shows its own sign-in.
-    SignIn,
+    /// A sign-in page: not loaded here; the window shows its own sign-in,
+    /// for what the page was for — a plain sign-in, or choosing or adding an
+    /// account from the workspace's account menu.
+    SignIn(Intent),
     /// Somewhere else on the web: the person's own browser.
     Browser,
     /// Not loaded anywhere.
@@ -148,7 +151,7 @@ pub fn navigation_for(url: &Url, origin: &Url) -> Navigation {
     };
 
     if IDENTITY_PROVIDERS.contains(&host) {
-        return Navigation::SignIn;
+        return Navigation::SignIn(Intent::SignIn);
     }
 
     if host == "aicountly.com" || host.ends_with(".aicountly.com") {
@@ -158,13 +161,33 @@ pub fn navigation_for(url: &Url, origin: &Url) -> Navigation {
             .unwrap_or("")
             .to_ascii_lowercase();
         return if SIGN_IN_PATHS.contains(&first.as_str()) {
-            Navigation::SignIn
+            Navigation::SignIn(account_intent(url))
         } else {
             Navigation::Stay
         };
     }
 
     Navigation::Browser
+}
+
+/// What a sign-in page was for: the account menu's "Switch account" and
+/// "Choose an account" (`/login/switch_account`, `/login/select_account`,
+/// `prompt=select_account`) and "Add account" (`/login/add_account`,
+/// `add=1`) keep their meaning in the browser; anything else is a sign-in.
+fn account_intent(url: &Url) -> Intent {
+    let path = url.path().to_ascii_lowercase();
+    let query = |key: &str, value: &str| url.query_pairs().any(|(k, v)| k == key && v == value);
+
+    if path.starts_with("/login/add_account") || query("add", "1") {
+        Intent::AddAccount
+    } else if path.starts_with("/login/switch_account")
+        || path.starts_with("/login/select_account")
+        || query("prompt", "select_account")
+    {
+        Intent::ChooseAccount
+    } else {
+        Intent::SignIn
+    }
 }
 
 /// Whether the portal may navigate to `url` itself.
@@ -385,14 +408,14 @@ pub fn show(
             .initialization_script(marker_script(origin, launch_nonce()))
             .on_navigation(move |url| match navigation_for(url, &navigation_origin) {
                 Navigation::Stay => true,
-                Navigation::SignIn => {
+                Navigation::SignIn(intent) => {
                     // Never the sign-in page in this window: the welcome
                     // screen, and a sign-in in the person's own browser.
                     // Handed to the async runtime: this runs inside WebView2's
                     // own callback, on the main thread.
                     let handle = sign_in_handle.clone();
                     tauri::async_runtime::spawn(async move {
-                        crate::browser_sign_in::workspace_needs_sign_in(&handle);
+                        crate::browser_sign_in::workspace_needs_sign_in(&handle, intent);
                     });
                     false
                 }
@@ -416,10 +439,10 @@ pub fn show(
                             let _ = portal.navigate(url);
                         }
                     });
-                } else if navigation_for(&url, &window_origin) == Navigation::SignIn {
+                } else if let Navigation::SignIn(intent) = navigation_for(&url, &window_origin) {
                     let handle = handle.clone();
                     tauri::async_runtime::spawn(async move {
-                        crate::browser_sign_in::workspace_needs_sign_in(&handle);
+                        crate::browser_sign_in::workspace_needs_sign_in(&handle, intent);
                     });
                 } else if opens_in_browser(&url) {
                     let _ = open::that_detached(url.as_str());
@@ -610,7 +633,7 @@ mod tests {
         ] {
             assert_eq!(
                 navigation_for(&url(candidate), &origin()),
-                Navigation::SignIn,
+                Navigation::SignIn(Intent::SignIn),
                 "{candidate:?} is a sign-in"
             );
             assert!(!may_navigate(&url(candidate), &origin()));
@@ -620,6 +643,42 @@ mod tests {
             navigation_for(&url("https://example.com/login"), &origin()),
             Navigation::Browser
         );
+    }
+
+    #[test]
+    fn the_account_menu_keeps_its_meaning() {
+        for (candidate, intent) in [
+            (
+                "https://my.aicountly.com/login/switch_account/remote?uuid=42",
+                Intent::ChooseAccount,
+            ),
+            (
+                "https://my.aicountly.com/login/select_account",
+                Intent::ChooseAccount,
+            ),
+            (
+                "https://my.aicountly.com/login/authentication_jump/remote?prompt=select_account",
+                Intent::ChooseAccount,
+            ),
+            (
+                "https://my.aicountly.com/login/add_account",
+                Intent::AddAccount,
+            ),
+            (
+                "https://my.aicountly.com/login/authentication_jump/remote?add=1",
+                Intent::AddAccount,
+            ),
+            (
+                "https://my.aicountly.com/login/authentication_jump/remote",
+                Intent::SignIn,
+            ),
+        ] {
+            assert_eq!(
+                navigation_for(&url(candidate), &origin()),
+                Navigation::SignIn(intent),
+                "{candidate}"
+            );
+        }
     }
 
     #[test]

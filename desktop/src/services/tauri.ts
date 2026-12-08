@@ -371,7 +371,7 @@ export function isDesktop(): boolean {
 // never cross this bridge: the window sees only where the attempt stands.
 
 /** Sign in with an existing account, or create one. */
-export type BrowserSignInIntent = 'sign_in' | 'register'
+export type BrowserSignInIntent = 'sign_in' | 'register' | 'choose_account' | 'add_account'
 
 /** Where a browser sign-in stands. */
 export type BrowserSignInPhase =

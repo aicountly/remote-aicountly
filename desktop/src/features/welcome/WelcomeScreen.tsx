@@ -364,7 +364,11 @@ export function WelcomeScreen({ revoked, mode = 'device' }: { revoked: boolean; 
                   ? 'You’re signed in. Setting up this computer…'
                   : registering
                     ? 'Create your account there and verify your email. Your workspace will open here when you finish.'
-                    : 'Complete sign-in there. Your workspace will open here when you finish.'}
+                    : status.intent === 'choose_account'
+                      ? 'Choose the account to use there. Your workspace will open here with it.'
+                      : status.intent === 'add_account'
+                        ? 'Sign in to the other account there. Your workspace will open here with it.'
+                        : 'Complete sign-in there. Your workspace will open here when you finish.'}
               </p>
               <p className="status" role="status" data-field="auth-status">
                 {status.phase === 'processing' ? 'Finishing sign-in…' : ''}

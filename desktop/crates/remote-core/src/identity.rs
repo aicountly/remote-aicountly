@@ -53,6 +53,13 @@ pub enum Intent {
     SignIn,
     /// Create an account, then come back signed in.
     Register,
+    /// Pick which of the accounts signed in on the browser to use — the
+    /// portal's account chooser (`prompt=select_account`). The workspace's
+    /// "Switch account" and "Choose an account".
+    ChooseAccount,
+    /// Sign one more account in on the browser, then use it (`add=1`). The
+    /// workspace's "Add account".
+    AddAccount,
 }
 
 /// One attempt's secrets: the PKCE verifier and the `state` nonce.
@@ -177,7 +184,9 @@ pub fn authorize_url(
     let challenge = secrets.challenge();
 
     match intent {
-        Intent::SignIn => url.set_path(&format!("/login/authentication_jump/{PRODUCT_KEY}")),
+        Intent::SignIn | Intent::ChooseAccount | Intent::AddAccount => {
+            url.set_path(&format!("/login/authentication_jump/{PRODUCT_KEY}"));
+        }
         Intent::Register => url.set_path("/login/register"),
     }
 
@@ -189,8 +198,17 @@ pub fn authorize_url(
             .append_pair("code_challenge", &challenge)
             .append_pair("code_challenge_method", "S256")
             .append_pair("state", secrets.state());
-        if intent == Intent::Register {
-            query.append_pair("jumpto", PRODUCT_KEY);
+        match intent {
+            Intent::Register => {
+                query.append_pair("jumpto", PRODUCT_KEY);
+            }
+            Intent::ChooseAccount => {
+                query.append_pair("prompt", "select_account");
+            }
+            Intent::AddAccount => {
+                query.append_pair("add", "1");
+            }
+            Intent::SignIn => {}
         }
     }
 
@@ -593,6 +611,22 @@ mod tests {
         ] {
             assert_eq!(parse_callback(raw), None, "{raw}");
         }
+    }
+
+    #[test]
+    fn account_choices_carry_their_prompt_and_the_same_hand_off() {
+        let secrets = AttemptSecrets::generate();
+        let choose =
+            authorize_url(&AgentConfig::default(), Intent::ChooseAccount, &secrets).unwrap();
+        let add = authorize_url(&AgentConfig::default(), Intent::AddAccount, &secrets).unwrap();
+
+        for url in [&choose, &add] {
+            assert!(url.contains("/login/authentication_jump/remote?"), "{url}");
+            assert!(url.contains("code_challenge_method=S256"), "{url}");
+            assert!(url.contains(&format!("state={}", secrets.state())), "{url}");
+        }
+        assert!(choose.contains("prompt=select_account"));
+        assert!(add.contains("add=1"));
     }
 
     #[test]
