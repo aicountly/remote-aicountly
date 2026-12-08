@@ -22,11 +22,12 @@ pub mod tls;
 pub mod update;
 
 pub use api::{
-    companion_monitor_body, ApiClient, ApiError, CompanionView, ControlDecision,
-    DesktopSignInOutcome, DesktopSignInRequest, DesktopSignInStart, DesktopSignInStatus,
-    DeviceCredential, DeviceHistory, DeviceResource, EnrolmentRequest, HelpSession, HistoryEvent,
-    HistorySession, HostedParticipant, HostedParticipants, MonitorMatch, OwnComputer, OwnComputers,
-    PendingCompanion, PendingControlRequest, SessionControlView, SharedSurface, SurfaceKind,
+    companion_monitor_body, AccessState, AccessUpdate, ApiClient, ApiError, CompanionView,
+    ControlDecision, DesktopSignInOutcome, DesktopSignInRequest, DesktopSignInStart,
+    DesktopSignInStatus, DeviceCredential, DeviceHistory, DeviceResource, EnrolmentRequest,
+    HelpSession, HistoryEvent, HistorySession, HostedParticipant, HostedParticipants,
+    IncomingRequest, IssuedPassword, MonitorMatch, OwnComputer, OwnComputers, PendingCompanion,
+    PendingControlRequest, SessionControlView, SharedSurface, SurfaceKind, TemporaryPasswordState,
     TwoStepToken,
 };
 pub use backoff::Backoff;

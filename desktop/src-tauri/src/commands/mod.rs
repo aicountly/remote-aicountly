@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ipc, platform, Agent};
 
+pub mod access;
 pub mod codec;
 pub mod computers;
 

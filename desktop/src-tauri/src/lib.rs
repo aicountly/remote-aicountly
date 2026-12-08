@@ -101,7 +101,14 @@ pub fn needs_attention(state: &remote_core::AgentState, last: &mut Option<String
         })
         .map(|companion| format!("{}:{:?}", companion.companion_uuid, companion.phase));
 
-    let key = control.or(companion);
+    // Remote 2.0: somebody asking for this computer by its Remote ID. Their
+    // request lapses in a minute, so it must not wait behind a closed window.
+    let request = state
+        .incoming_requests
+        .first()
+        .map(|request| format!("request:{}", request.session_uuid));
+
+    let key = control.or(companion).or(request);
 
     let raise = key.is_some() && key != *last;
     *last = key;
@@ -274,6 +281,12 @@ pub fn run() {
             commands::portal_sign_out,
             commands::about,
             commands::show_log_folder,
+            commands::access::reveal_temporary_password,
+            commands::access::regenerate_temporary_password,
+            commands::access::update_access,
+            commands::access::stop_all_incoming,
+            commands::access::answer_request,
+            commands::access::rename_this_computer,
             commands::computers::list_computers,
             commands::computers::computer_history,
             commands::computers::start_help_session,

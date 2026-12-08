@@ -83,6 +83,14 @@ pub struct Agent {
     /// A help session the person at the machine started from the window
     /// ("give your code"), until the connection loop hosts it.
     help_request: Mutex<Option<String>>,
+    /// Remote 2.0: this computer's temporary password, as the server last
+    /// issued it. In memory only — never written to disk, never in the state
+    /// the window renders from, never logged. The window asks for it with an
+    /// explicit Reveal.
+    temporary_password: Mutex<Option<remote_core::IssuedPassword>>,
+    /// Remote 2.0: something changed here (a request answered, a setting
+    /// changed) and the connection loop should read the API now.
+    access_nudge: AtomicBool,
     /// The Secure Desktop helper connection, while one is live. `None` when no
     /// helper is running — which is the usual state, since a helper exists only
     /// while a Windows administrator prompt may be answered from this session.
@@ -250,6 +258,8 @@ impl Agent {
             monitor_request: Mutex::new(None),
             last_injection: Mutex::new(None),
             help_request: Mutex::new(None),
+            temporary_password: Mutex::new(None),
+            access_nudge: AtomicBool::new(false),
             secure_desktop: Mutex::new(None),
             secure_desktop_consent: AtomicBool::new(false),
             refused_injections: AtomicU64::new(0),
@@ -1157,6 +1167,34 @@ impl Agent {
         if let Ok(mut request) = self.help_request.lock() {
             *request = Some(session_uuid.to_owned());
         }
+    }
+
+    // -------------------------------------------------- Remote 2.0 access
+
+    /// Hold a freshly issued temporary password.
+    pub fn hold_temporary_password(&self, issued: Option<remote_core::IssuedPassword>) {
+        if let Ok(mut held) = self.temporary_password.lock() {
+            *held = issued;
+        }
+    }
+
+    /// The temporary password held here, if any — for an explicit Reveal or Copy.
+    #[must_use]
+    pub fn temporary_password(&self) -> Option<remote_core::IssuedPassword> {
+        self.temporary_password
+            .lock()
+            .ok()
+            .and_then(|held| held.clone())
+    }
+
+    /// Ask the connection loop to read the API now.
+    pub fn nudge_access(&self) {
+        self.access_nudge.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether a nudge is waiting, taking it.
+    pub fn take_access_nudge(&self) -> bool {
+        self.access_nudge.swap(false, Ordering::SeqCst)
     }
 
     /// Whether a help session is waiting to be hosted.

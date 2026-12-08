@@ -119,6 +119,53 @@ export interface AgentState {
   allowedCapabilities: AgentCapabilities | null
   agentVersion: string
   recentSessions: SessionSummary[]
+  /** Remote 2.0: this computer's permanent Remote ID, `482 719 603`. An address, not a secret. */
+  remoteId?: string | null
+  /** Remote 2.0: sent back with a rename, so a newer name set elsewhere is not overwritten. */
+  nameVersion?: number
+  /** Remote 2.0: what the person here allows; `null` until the server has said. */
+  access?: AccessState | null
+  /** Remote 2.0: requests by Remote ID waiting for an answer here. */
+  incomingRequests?: IncomingRequest[]
+}
+
+/** Remote 2.0: what the person at this computer allows. Never carries the password itself. */
+export interface AccessState {
+  incomingRequestsEnabled: boolean
+  incomingStoppedAt: string | null
+  temporaryPassword: {
+    enabled: boolean
+    autoAccept: boolean
+    allowControl: boolean
+    live: boolean
+    expiresAt: string | null
+  }
+}
+
+export interface AccessUpdate {
+  incomingRequestsEnabled?: boolean
+  temporaryPasswordEnabled?: boolean
+  temporaryPasswordAutoAccept?: boolean
+  temporaryPasswordAllowControl?: boolean
+}
+
+/** Remote 2.0: somebody asking for this computer by its Remote ID. */
+export interface IncomingRequest {
+  sessionUuid: string
+  participantUuid: string
+  /** The name on their AICountly account, as the portal vouched for it. */
+  requesterName: string
+  requesterVerified: boolean
+  companyName: string | null
+  method: 'APPROVAL' | 'TEMPORARY_PASSWORD'
+  requestedControl: boolean
+  expiresAt: string | null
+}
+
+/** The temporary password, only ever fetched for an explicit Reveal or Copy. */
+export interface RevealedPassword {
+  formatted: string
+  expiresAt: string
 }
 
 export type PermissionState =

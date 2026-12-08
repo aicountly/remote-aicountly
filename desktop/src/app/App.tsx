@@ -19,6 +19,8 @@ import { SettingsPage } from '../features/settings/SettingsPage'
 import { useCodec } from '../features/settings/useCodec'
 import { UnattendedCard } from '../features/unattended/UnattendedCard'
 import { Updates } from '../features/update/Updates'
+import { IncomingRequestDialog } from '../features/access/IncomingRequestDialog'
+import { ReceiveCard } from '../features/access/ReceiveCard'
 import * as bridge from '../services/tauri'
 import type {
   About,
@@ -64,6 +66,8 @@ export default function App() {
   // Bumped to send the portal back to its dashboard (choosing "Remote" again),
   // or to a page this window chose: a computer to connect to, a code to join.
   const [portalHome, setPortalHome] = useState(0)
+  // Requests this window has answered, hidden until the next poll drops them.
+  const [answeredRequests, setAnsweredRequests] = useState<string[]>([])
   const [portalPath, setPortalPath] = useState('/')
   // The workspace (the web portal) went to a sign-in page, which this window
   // never shows: the welcome screen stands in until the browser sign-in
@@ -525,7 +529,11 @@ export default function App() {
   // reach them. While one of them is waiting the portal steps aside and the
   // window is an ordinary scrolling page; it comes back, on the page it was
   // on, the moment the question is answered.
+  const incomingRequest =
+    state?.incomingRequests?.find((request) => !answeredRequests.includes(request.sessionUuid)) ?? null
+
   const decisionWaiting =
+    incomingRequest !== null ||
     session?.control.state === 'requested' ||
     (hostingHelp && (participants?.waiting.length ?? 0) > 0) ||
     companion?.phase === 'awaiting_confirmation' ||
@@ -713,6 +721,19 @@ export default function App() {
           />
         ) : null}
 
+        {/*
+         * Somebody entered this computer's Remote ID (Remote 2.0): asked on
+         * every screen. Accepting is the authorisation — the session is
+         * hosted here and the screen is shared without another step.
+         */}
+        {incomingRequest ? (
+          <IncomingRequestDialog
+            request={incomingRequest}
+            stopShortcut={about?.stopShortcut ?? null}
+            onDone={() => setAnsweredRequests((done) => [...done.slice(-20), incomingRequest.sessionUuid])}
+          />
+        ) : null}
+
         {/* Somebody typed this computer's code: asked on every screen. */}
         {hostingHelp ? (
           <HelpAdmission waiting={participants?.waiting ?? []} onAnswer={answerHelp} busy={busy} />
@@ -749,6 +770,7 @@ export default function App() {
         ) : screen === 'connect' ? (
           <ConnectScreen
             onConnect={(computer) => openPortal(`/connect/${encodeURIComponent(computer.uuid)}`)}
+            onConnectById={(remoteId) => openPortal(`/connect?remoteId=${remoteId}`)}
             onJoin={(code) => openPortal(`/join?code=${code}`)}
             onManage={() => openPortal('/devices')}
           />
@@ -807,6 +829,21 @@ export default function App() {
 
             {needsScreenRecording && about?.supportsHosting ? (
               <ScreenRecordingNotice computerName={computerName} onOpen={openScreenRecording} busy={busy} />
+            ) : null}
+
+            {/*
+             * Remote 2.0: this computer's permanent Remote ID and temporary
+             * password, so somebody can ask to connect without a code being
+             * read out each time.
+             */}
+            {!signedOut && about?.supportsHosting && state.remoteId ? (
+              <ReceiveCard
+                state={state}
+                canHost={about.supported}
+                needsPermission={needsScreenRecording}
+                onOpenPermissions={openScreenRecording}
+                onStateChange={setState}
+              />
             ) : null}
 
             {/*

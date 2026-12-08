@@ -31,3 +31,19 @@ describe('HelpSomeone', () => {
     expect(onJoin).toHaveBeenCalledWith('123456789')
   })
 })
+
+describe('ConnectById', () => {
+  it('opens the request with the nine digits, and only then', async () => {
+    const { ConnectById } = await import('./ConnectScreen')
+    const onConnect = vi.fn()
+    render(<ConnectById onConnect={onConnect} />)
+
+    const button = screen.getByRole('button', { name: 'Connect' })
+    expect(button).toBeDisabled()
+
+    await userEvent.type(screen.getByLabelText('Remote ID'), '482-719-603')
+    await userEvent.click(button)
+
+    expect(onConnect).toHaveBeenCalledWith('482719603')
+  })
+})
