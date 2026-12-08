@@ -34,6 +34,8 @@ abstract class RemoteTestCase extends CIUnitTestCase
 
     /** Tables emptied before each test, children first so the FKs are happy. */
     private const TABLES = [
+        'remote_favourites',
+        'remote_device_access_credentials',
         'remote_session_feedback',
         'remote_control_companions',
         'remote_recordings',

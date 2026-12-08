@@ -141,6 +141,11 @@ final class Presenter
             'createdAt'  => Clock::iso($row['created_at'] ?? null),
             'durationSeconds' => $duration,
             'endReason'  => $row['end_reason'] ?? null,
+            // Remote 2.0: how the session came about, and — for a request by Remote ID — the computer's answer.
+            'accessMode'       => (string) ($row['access_mode'] ?? 'ATTENDED'),
+            'hostDecision'     => $row['host_decision'] ?? null,
+            'requestMethod'    => $row['request_method'] ?? null,
+            'requestExpiresAt' => Clock::iso($row['request_expires_at'] ?? null),
         ];
 
         if ($includeAudit) {
@@ -474,7 +479,9 @@ final class Presenter
 
         $resource = [
             'uuid'             => (string) $row['uuid'],
+            'remoteId'         => \App\Domain\Access\RemoteIds::format($row['remote_id'] ?? null),
             'deviceName'       => (string) $row['device_name'],
+            'nameVersion'      => (int) ($row['name_version'] ?? 1),
             'deviceType'       => (string) $row['device_type'],
             'companyId'        => $row['company_id'] !== null ? (int) $row['company_id'] : null,
             'operatingSystem'  => $row['operating_system'] ?? null,
@@ -523,6 +530,7 @@ final class Presenter
     {
         return [
             'uuid'                    => (string) $row['uuid'],
+            'remoteId'                => \App\Domain\Access\RemoteIds::format($row['remote_id'] ?? null),
             'deviceName'              => (string) $row['device_name'],
             'operatingSystem'         => $row['operating_system'] ?? null,
             'osVersion'               => $row['os_version'] ?? null,

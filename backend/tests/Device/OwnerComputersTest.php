@@ -46,6 +46,8 @@ final class OwnerComputersTest extends RemoteTestCase
 
         $this->assertSame([
             'uuid'                    => (string) $laptop['device']['uuid'],
+            // Remote 2.0: the permanent Remote ID, an address the owner's own app may show.
+            'remoteId'                => \App\Domain\Access\RemoteIds::format((string) $laptop['device']['remote_id']),
             'deviceName'              => 'Meera laptop',
             'operatingSystem'         => 'macOS',
             'osVersion'               => '14.5',

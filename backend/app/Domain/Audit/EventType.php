@@ -123,6 +123,24 @@ final class EventType
 
     public const DEVICE_REBOOT_REQUESTED = 'DEVICE_REBOOT_REQUESTED';
 
+    /**
+     * Remote 2.0 access by Remote ID (docs/remote-2.0/CONTRACTS.md). A request is made, then the computer
+     * accepts it, declines it or lets it expire, or the sender withdraws it. A temporary password that does
+     * not match is recorded against the computer — never the password.
+     */
+    public const REMOTE_ACCESS_REQUESTED  = 'REMOTE_ACCESS_REQUESTED';
+    public const REMOTE_ACCESS_ACCEPTED   = 'REMOTE_ACCESS_ACCEPTED';
+    public const REMOTE_ACCESS_DECLINED   = 'REMOTE_ACCESS_DECLINED';
+    public const REMOTE_ACCESS_EXPIRED    = 'REMOTE_ACCESS_EXPIRED';
+    public const REMOTE_ACCESS_CANCELLED  = 'REMOTE_ACCESS_CANCELLED';
+    public const TEMPORARY_PASSWORD_ROTATED  = 'TEMPORARY_PASSWORD_ROTATED';
+    public const TEMPORARY_PASSWORD_REJECTED = 'TEMPORARY_PASSWORD_REJECTED';
+    public const DEVICE_ACCESS_SETTINGS_CHANGED = 'DEVICE_ACCESS_SETTINGS_CHANGED';
+    /** "Stop all incoming access" at the computer: requests off, password revoked, unattended off, sessions ended. */
+    public const INCOMING_ACCESS_STOPPED  = 'INCOMING_ACCESS_STOPPED';
+    /** A session closed because its computer was unlinked. */
+    public const SESSION_ENDED_DEVICE_REVOKED = 'SESSION_ENDED_DEVICE_REVOKED';
+
     /** A person, in their browser, confirming or declining a desktop agent's sign-in code. */
     public const DESKTOP_SIGNIN_CONFIRMED = 'DESKTOP_SIGNIN_CONFIRMED';
     public const DESKTOP_SIGNIN_DENIED    = 'DESKTOP_SIGNIN_DENIED';

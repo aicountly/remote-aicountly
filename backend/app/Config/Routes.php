@@ -301,6 +301,25 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
     $routes->post('devices/me/sessions/(:segment)/end', 'DeviceAgentController::endSession/$1', [
         'filter' => ['device-auth:device.self', 'rate-limit:device-session-end,30,60'],
     ]);
+    // Remote 2.0 (docs/remote-2.0/CONTRACTS.md): the person at this computer answering requests made by its
+    // Remote ID, issuing its temporary password, choosing what it allows, stopping everything, renaming it.
+    $routes->post('devices/me/requests/(:segment)/accept', 'DeviceAgentController::acceptRequest/$1', [
+        'filter' => ['device-auth:device.self', 'rate-limit:device-request-answer,30,60'],
+    ]);
+    $routes->post('devices/me/requests/(:segment)/decline', 'DeviceAgentController::declineRequest/$1', [
+        'filter' => ['device-auth:device.self', 'rate-limit:device-request-answer,30,60'],
+    ]);
+    $routes->post('devices/me/temporary-password', 'DeviceAgentController::rotateTemporaryPassword', [
+        'filter' => ['device-auth:device.self', 'rate-limit:device-temporary-password,20,60'],
+    ]);
+    $routes->patch('devices/me/access', 'DeviceAgentController::updateAccess', [
+        'filter' => ['device-auth:device.self', 'rate-limit:device-access,30,60'],
+    ]);
+    $routes->post('devices/me/stop-all', 'DeviceAgentController::stopAll', ['filter' => 'device-auth:device.self']);
+    $routes->patch('devices/me', 'DeviceAgentController::rename', [
+        'filter' => ['device-auth:device.self', 'rate-limit:device-rename,20,60'],
+    ]);
+
     // "Sign this computer out": the machine revoking its own row with its own
     // credential, through the same revocation as `devices/(:segment)/revoke`.
     // It takes no device uuid — the credential names the device — so it can
@@ -379,6 +398,27 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
     ]);
     $routes->post('devices/(:segment)/reboot', 'DeviceController::reboot/$1', [
         'filter' => ['api-auth', 'rate-limit:device-reboot,5,60'],
+    ]);
+
+    // --- Remote 2.0: connect by Remote ID, favourites (docs/remote-2.0/CONTRACTS.md) ---
+    //
+    // A Remote ID is an address. Asking is rate-limited per person here and per computer in the service; what
+    // an unauthorised caller learns is the same flat COMPUTER_UNAVAILABLE / INVALID_CREDENTIAL either way.
+    $routes->post('connect', 'AccessController::connect', [
+        'filter' => ['api-auth', 'rate-limit:remote-connect,20,60'],
+    ]);
+    $routes->post('connect/(:segment)/cancel', 'AccessController::cancel/$1', [
+        'filter' => ['api-auth', 'rate-limit:remote-connect-cancel,30,60'],
+    ]);
+    $routes->get('favourites', 'AccessController::favourites', ['filter' => 'api-auth']);
+    $routes->post('favourites', 'AccessController::saveFavourite', [
+        'filter' => ['api-auth', 'rate-limit:favourites,60,60'],
+    ]);
+    $routes->patch('favourites/(:segment)', 'AccessController::updateFavourite/$1', [
+        'filter' => ['api-auth', 'rate-limit:favourites,60,60'],
+    ]);
+    $routes->delete('favourites/(:segment)', 'AccessController::removeFavourite/$1', [
+        'filter' => ['api-auth', 'rate-limit:favourites,60,60'],
     ]);
 
     // --- Invitations -------------------------------------------------------

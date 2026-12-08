@@ -125,10 +125,20 @@ class DeviceAgentController extends BaseApiController
                 'updateFeedUrl'     => $description['updateFeedUrl'],
                 'clipboardMaxBytes' => $description['clipboardMaxBytes'],
             ],
+            // Sessions this computer should host now: unattended connections, and (Remote 2.0) requests the
+            // person at it accepted. `accessMode` tells them apart. An agent from before 2.0 hosts only what
+            // it hosted before — it never accepts a request, so none reaches it accepted.
             'pendingSessions' => array_map(
                 static fn (array $row) => Presenter::session($row),
-                Services::deviceSessionService()->pendingFor($principal),
+                array_merge(
+                    Services::deviceSessionService()->pendingFor($principal),
+                    Services::remoteAccess()->hostableFor((int) $device['id']),
+                ),
             ),
+            // Remote 2.0: requests waiting for the person at this computer to Accept or Decline, and what this
+            // computer currently allows. Nothing here starts anything on its own.
+            'incomingRequests' => Services::remoteAccess()->incomingFor($principal),
+            'access'           => Services::remoteAccess()->accessState($device),
             // Control-companion links waiting for somebody at this machine to confirm them
             // (docs/desktop/CONTROL_COMPANION.md). Nothing here joins anything on its own.
             'pendingCompanions' => Services::companionService()->pendingFor($principal),
@@ -494,6 +504,75 @@ class DeviceAgentController extends BaseApiController
         $device = Services::deviceService()->disableUnattendedByDevice(
             $this->context()->requireDevice(),
         );
+
+        return $this->ok(['device' => Presenter::device($device, true)]);
+    }
+
+    /**
+     * `POST /devices/me/requests/{sessionUuid}/accept` — the person at the computer accepts a request.
+     * `allowControl` grants control only if control was asked for; anything else stays view-only.
+     */
+    public function acceptRequest(string $sessionUuid): ResponseInterface
+    {
+        $principal = $this->context()->requireDevice();
+        $principal->assertScope(DevicePrincipal::SCOPE_MANAGE);
+
+        $session = Services::remoteAccess()->answer($principal, $sessionUuid, true, $this->boolean($this->body(), 'allowControl'));
+
+        return $this->ok(['session' => Presenter::session($session)]);
+    }
+
+    /** `POST /devices/me/requests/{sessionUuid}/decline` */
+    public function declineRequest(string $sessionUuid): ResponseInterface
+    {
+        $principal = $this->context()->requireDevice();
+        $principal->assertScope(DevicePrincipal::SCOPE_MANAGE);
+
+        $session = Services::remoteAccess()->answer($principal, $sessionUuid, false, false);
+
+        return $this->ok(['session' => Presenter::session($session)]);
+    }
+
+    /**
+     * `POST /devices/me/temporary-password` — a new temporary password, replacing the old one. The response
+     * is the only place it exists in clear; the server keeps a keyed hash.
+     */
+    public function rotateTemporaryPassword(): ResponseInterface
+    {
+        $principal = $this->context()->requireDevice();
+        $principal->assertScope(DevicePrincipal::SCOPE_MANAGE);
+
+        return $this->ok(['temporaryPassword' => Services::remoteAccess()->rotatePassword($principal)]);
+    }
+
+    /** `PATCH /devices/me/access` — what the person at the computer allows. */
+    public function updateAccess(): ResponseInterface
+    {
+        $principal = $this->context()->requireDevice();
+        $principal->assertScope(DevicePrincipal::SCOPE_MANAGE);
+
+        return $this->ok(['access' => Services::remoteAccess()->updateAccess($principal, $this->body())]);
+    }
+
+    /** `POST /devices/me/stop-all` — "Stop all incoming access". */
+    public function stopAll(): ResponseInterface
+    {
+        $principal = $this->context()->requireDevice();
+        $principal->assertScope(DevicePrincipal::SCOPE_MANAGE);
+
+        return $this->ok(Services::remoteAccess()->stopAll($principal));
+    }
+
+    /** `PATCH /devices/me` — rename this computer from the desktop app. */
+    public function rename(): ResponseInterface
+    {
+        $principal = $this->context()->requireDevice();
+        $principal->assertScope(DevicePrincipal::SCOPE_MANAGE);
+
+        $body    = $this->body();
+        $name    = $this->requiredString($body, 'deviceName', 160);
+        $version = $this->optionalInt($body, 'expectedNameVersion');
+        $device  = Services::deviceService()->renameByDevice($principal, $name, $version);
 
         return $this->ok(['device' => Presenter::device($device, true)]);
     }

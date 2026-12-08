@@ -86,9 +86,14 @@ class DeviceController extends BaseApiController
         $limit   = (int) ($this->request->getGet('limit') ?? 50);
         $offset  = (int) ($this->request->getGet('offset') ?? 0);
 
+        // Remote 2.0: `q` searches name or Remote ID; `linked=1` leaves unlinked computers out.
+        $search = $this->request->getGet('q');
+        $search = is_string($search) ? $search : null;
+        $linked = $this->request->getGet('linked') === '1';
+
         $page = $companyId === null
-            ? $devices->forPerson($this->identity(), $limit, $offset)
-            : $devices->forCompany($this->identity(), $companyId, $limit, $offset);
+            ? $devices->forPerson($this->identity(), $limit, $offset, $search, ! $linked)
+            : $devices->forCompany($this->identity(), $companyId, $limit, $offset, $search, ! $linked);
 
         $includeAudit = $policy->can(PermissionCatalog::AUDIT_VIEW);
 
@@ -171,10 +176,19 @@ class DeviceController extends BaseApiController
         // invalid status ("Revoking is a separate action") and a suspension as
         // a missing name, so the console's Rename and Suspend — each of which
         // sends its one field — were both refused.
-        $device = Services::deviceService()->update($this->identity(), $uuid, array_filter([
+        $input = array_filter([
             'deviceName' => $this->optionalString($body, 'deviceName', 160),
             'status'     => $this->optionalString($body, 'status', 16),
-        ], static fn (?string $value): bool => $value !== null));
+        ], static fn (?string $value): bool => $value !== null);
+
+        // Remote 2.0: the name version the page read, so a rename made elsewhere in the meantime is not
+        // silently overwritten (DEVICE_NAME_CHANGED).
+        $version = $this->optionalInt($body, 'expectedNameVersion');
+        if ($version !== null) {
+            $input['expectedNameVersion'] = $version;
+        }
+
+        $device = Services::deviceService()->update($this->identity(), $uuid, $input);
 
         return $this->ok(['device' => Presenter::device($device, Services::deviceService()->isOnline($device))]);
     }
