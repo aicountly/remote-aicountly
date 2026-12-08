@@ -54,6 +54,29 @@
 !define /ifndef SHCNE_ASSOCCHANGED 0x08000000
 !define /ifndef SHCNF_IDLIST       0x0000
 
+; ---------------------------------------------------------------------------
+; The directory page shows the product's own spelling.
+;
+; An upgrade restores the previous location from the registry before any page
+; shows, and a machine that had "AICOUNTLY Remote" gets that spelling back
+; even though the folder is the same one to Windows. Corrected here, after
+; .onInit restored it and before the directory page draws: only the default
+; location, only a difference of case. NSIS_HOOK_PREINSTALL renames the folder
+; itself to match. MUI2 calls this from its own .onGUIInit; Tauri's template
+; defines neither, and this file is included before its pages are declared.
+; Not run for a silent install (no GUI) — PREINSTALL still re-cases then.
+; ---------------------------------------------------------------------------
+Function AicountlyShowNewFolderName
+  Push $0
+  StrCpy $0 "$PROGRAMFILES64\${PRODUCTNAME}"
+  ; LogicLib's == ignores case: the same folder, perhaps spelt differently.
+  ${If} $INSTDIR == $0
+    StrCpy $INSTDIR $0
+  ${EndIf}
+  Pop $0
+FunctionEnd
+!define MUI_CUSTOMFUNCTION_GUIINIT AicountlyShowNewFolderName
+
 !macro NSIS_HOOK_PREINSTALL
   ; An upgrade must not write over a running service's binary. Stopping it
   ; first turns "file in use, reboot required" into an ordinary install.
@@ -84,27 +107,46 @@
 
   ; The product was renamed from "AICOUNTLY Remote" to "AICountly Remote".
   ; Windows treats the two as the same folder, so an upgrade finds the old
-  ; one (from the registry) and would keep its old spelling forever. With the
-  ; service stopped, re-case the folder and the shortcuts to the new name.
-  ; StrCmp ignores case and StrCmpS does not: equal but differently cased.
+  ; one and would keep its old spelling forever. AicountlyShowNewFolderName
+  ; (above) already put the new spelling in $INSTDIR for the directory page;
+  ; this renames the folder on disk to match, now the service is stopped.
+  ;
+  ; The disk is asked for the folder's real name (FindFirst on the exact
+  ; path returns it as stored), because $INSTDIR's spelling no longer says
+  ; how the folder is spelt. StrCmpS is case-sensitive: equal means there is
+  ; nothing to do. Only the default location is touched — a folder somebody
+  ; chose themselves is left exactly as they named it.
+  Push $2
+  Push $3
   StrCpy $0 "$PROGRAMFILES64\${PRODUCTNAME}"
   ${If} $INSTDIR == $0
-    StrCmpS $INSTDIR $0 recase_done
-    DetailPrint "Renaming the installation folder to ${PRODUCTNAME}..."
-    SetOutPath "$TEMP"
+    StrCpy $3 ""
     ClearErrors
-    Rename "$INSTDIR" "$INSTDIR.recase"
+    FindFirst $2 $3 "$0"
     ${IfNot} ${Errors}
-      Rename "$INSTDIR.recase" "$0"
-      ${If} ${Errors}
-        Rename "$INSTDIR.recase" "$INSTDIR"
-      ${Else}
-        StrCpy $INSTDIR $0
-      ${EndIf}
+      FindClose $2
     ${EndIf}
-    SetOutPath "$INSTDIR"
-    recase_done:
+    ${If} $3 != ""
+      StrCmpS $3 "${PRODUCTNAME}" recase_done
+      DetailPrint "Renaming the installation folder to ${PRODUCTNAME}..."
+      ; Section Install has just made the folder the working directory,
+      ; which holds it open; step out of it so it can be renamed.
+      SetOutPath "$TEMP"
+      ClearErrors
+      Rename "$PROGRAMFILES64\$3" "$PROGRAMFILES64\$3.recase"
+      ${IfNot} ${Errors}
+        Rename "$PROGRAMFILES64\$3.recase" "$0"
+        ${If} ${Errors}
+          Rename "$PROGRAMFILES64\$3.recase" "$PROGRAMFILES64\$3"
+        ${EndIf}
+      ${EndIf}
+      SetOutPath "$INSTDIR"
+      recase_done:
+    ${EndIf}
+    StrCpy $INSTDIR $0
   ${EndIf}
+  Pop $3
+  Pop $2
 
   ${If} ${FileExists} "$SMPROGRAMS\${PRODUCTNAME}.lnk"
     Rename "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$SMPROGRAMS\${PRODUCTNAME}.lnk.recase"
