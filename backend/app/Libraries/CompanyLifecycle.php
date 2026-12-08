@@ -220,7 +220,7 @@ final class CompanyLifecycle
      * participants, messages, events, transfers, recordings, invitations and feedback cascade), their
      * personal devices (challenges cascade), desktop sign-in codes and two-step verification (the sealed
      * authenticator secret, the recovery-code hashes and the verified browsers — a person's, never a
-     * company's), and anonymises the identity projection (name, e-mail, platform user id). Company
+     * company's), their saved Remote IDs (Remote 2.0), and anonymises the identity projection (name, e-mail, platform user id). Company
      * sessions and devices stay with their companies.
      *
      * Kit 1.1: every row it deletes or changes — the cascaded children, the rows whose device_id /
@@ -257,6 +257,8 @@ final class CompanyLifecycle
             $ctx->archiveRows('remote_participants', "session_id IN ({$sessions}) OR device_id IN ({$devices})");
             $ctx->archiveRows('remote_invitations', "session_id IN ({$sessions})");
             $ctx->archiveRows('remote_support_requests', "session_id IN ({$sessions})");
+            // Remote 2.0: temporary passwords cascade with the device and are set NULL with the session.
+            $ctx->archiveRows('remote_device_access_credentials', "device_id IN ({$devices}) OR used_session_id IN ({$sessions})");
             $ctx->archiveRows('remote_sessions', "id IN ({$sessions}) OR device_id IN ({$devices})");
             $ctx->archiveRows('remote_device_challenges', "device_id IN ({$devices})");
             $ctx->archiveRows('remote_devices', "id IN ({$devices})");
@@ -265,6 +267,8 @@ final class CompanyLifecycle
             $ctx->archiveRows('remote_two_step_verifications', "user_id IN ({$in})");
             $ctx->archiveRows('remote_user_recovery_codes', "user_id IN ({$in})");
             $ctx->archiveRows('remote_user_two_step', "user_id IN ({$in})");
+            // Remote 2.0: the person's saved Remote IDs and the names they gave them.
+            $ctx->archiveRows('remote_favourites', "user_id IN ({$in})");
             $ctx->archiveRows('remote_identities', "id IN ({$in})");
 
             $counts = [];
@@ -272,6 +276,7 @@ final class CompanyLifecycle
             $counts['personal devices'] = $pdo->exec("DELETE FROM remote_devices WHERE id IN ({$devices})");
             $counts['desktop sign-in codes'] = $pdo->exec("DELETE FROM remote_desktop_signin_codes WHERE identity_id IN ({$in})");
             $counts['two-step verification settings'] = $pdo->exec("DELETE FROM remote_user_two_step WHERE user_id IN ({$in})");
+            $counts['saved computers'] = $pdo->exec("DELETE FROM remote_favourites WHERE user_id IN ({$in})");
             $pdo->exec("UPDATE remote_identities SET display_name = 'Former AICOUNTLY user', email = NULL, platform_user_id = NULL, updated_at = now() WHERE id IN ({$in})");
             $pdo->commit();
         } catch (\Throwable $e) {
