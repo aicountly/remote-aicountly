@@ -1,0 +1,328 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { MonitorUp, Pencil, Pin, PinOff, Star, Trash2 } from 'lucide-react'
+
+import {
+  connectByRemoteId,
+  fetchFavourites,
+  removeFavourite,
+  saveFavourite,
+  updateFavourite,
+} from '../../services/api/remote'
+import { RemoteApiError } from '../../services/api/client'
+import { nudgeDevice } from '../../services/signalling/deviceNudge'
+import RestrictionNotice from '../../components/ui/RestrictionNotice'
+import type { RemoteAccessMode, RemoteFavourite } from '../../types/remote'
+
+/**
+ * `/connect` — Remote 2.0: connect to a computer by its Remote ID
+ * (docs/remote-2.0/CONTRACTS.md, handoff CLAUDE-PROMPT.md §3.4).
+ *
+ * The person at that computer is asked on its own screen, and the session
+ * opens the moment they accept — they do not then have to press "Share
+ * screen", because the AICountly Remote app shares it natively. A temporary
+ * password from them does the same thing in one step only when they set it to
+ * connect without asking; otherwise it is proof the request is expected.
+ *
+ * `?remoteId=` and `?mode=` prefill the form (the desktop app's "Connect"
+ * screen opens this page). A password is never taken from the address.
+ */
+export default function ConnectByIdPage() {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [digits, setDigits] = useState(() => onlyDigits(params.get('remoteId') ?? ''))
+  const [mode, setMode] = useState<RemoteAccessMode>(() => (params.get('mode') === 'VIEW' ? 'VIEW' : 'CONTROL'))
+  const [withPassword, setWithPassword] = useState(false)
+  const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [error, setError] = useState<RemoteApiError | null>(null)
+
+  const [favourites, setFavourites] = useState<RemoteFavourite[] | null>(null)
+  const [favouritesError, setFavouritesError] = useState<string | null>(null)
+  const [editing, setEditing] = useState<{ uuid: string; label: string } | null>(null)
+
+  const complete = digits.length === 9
+  const passwordComplete = !withPassword || normalisePassword(password).length === 12
+
+  const loadFavourites = useCallback(async () => {
+    try {
+      const { favourites: list } = await fetchFavourites()
+      setFavourites(list)
+      setFavouritesError(null)
+    } catch (err) {
+      setFavouritesError(err instanceof RemoteApiError ? err.message : 'Saved computers could not be loaded.')
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadFavourites()
+  }, [loadFavourites])
+
+  const alreadySaved = favourites?.some((favourite) => onlyDigits(favourite.remoteId) === digits) ?? false
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (!complete || !passwordComplete || connecting) return
+
+    setConnecting(true)
+    setError(null)
+
+    try {
+      const result = await connectByRemoteId({
+        remoteId: digits,
+        mode,
+        temporaryPassword: withPassword ? normalisePassword(password) : undefined,
+      })
+      // Best effort: the computer's own poll finds the request anyway.
+      if (result.deviceInvite) void nudgeDevice(result.deviceInvite)
+      if (remember && !alreadySaved) {
+        await saveFavourite(digits).catch(() => undefined)
+      }
+      setPassword('')
+      navigate(`/room/${result.session.uuid}`)
+    } catch (err) {
+      setError(
+        err instanceof RemoteApiError ? err : new RemoteApiError('UNKNOWN', 'That computer could not be asked.', 0),
+      )
+      setConnecting(false)
+    }
+  }
+
+  async function changeFavourite(work: () => Promise<unknown>) {
+    try {
+      await work()
+      await loadFavourites()
+    } catch (err) {
+      setFavouritesError(err instanceof RemoteApiError ? err.message : 'That could not be saved.')
+    }
+  }
+
+  return (
+    <div className="page page--narrow">
+      <div className="stack stack--lg">
+        <header className="stack stack--sm">
+          <h1>Connect to a computer</h1>
+          <p className="muted">
+            Enter the Remote ID shown in the AICountly Remote app on the other computer. The person there is asked
+            first, and you see their screen as soon as they accept.
+          </p>
+        </header>
+
+        {error ? <RestrictionNotice error={error} /> : null}
+
+        <section className="card">
+          <form className="card__body stack" onSubmit={submit}>
+            <div className="field">
+              <label className="field__label" htmlFor="remote-id">
+                Remote ID
+              </label>
+              <input
+                id="remote-id"
+                className="input code-input mono"
+                inputMode="numeric"
+                autoComplete="off"
+                value={groupDigits(digits)}
+                onChange={(event) => {
+                  setError(null)
+                  setDigits(onlyDigits(event.target.value))
+                }}
+                placeholder="482 719 603"
+                aria-describedby="remote-id-hint"
+                autoFocus
+              />
+              <p id="remote-id-hint" className="field__hint">
+                Nine digits. A Remote ID stays the same for as long as the computer is registered.
+              </p>
+            </div>
+
+            <fieldset className="field">
+              <legend className="field__label">What you need</legend>
+              <label className="checkbox-row">
+                <input type="radio" name="mode" checked={mode === 'CONTROL'} onChange={() => setMode('CONTROL')} />
+                <span>
+                  See the screen and use the mouse and keyboard
+                  <span className="checkbox-row__hint">They choose whether to allow control when they accept.</span>
+                </span>
+              </label>
+              <label className="checkbox-row">
+                <input type="radio" name="mode" checked={mode === 'VIEW'} onChange={() => setMode('VIEW')} />
+                <span>See the screen only</span>
+              </label>
+            </fieldset>
+
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={withPassword}
+                onChange={(event) => {
+                  setWithPassword(event.target.checked)
+                  if (!event.target.checked) setPassword('')
+                }}
+              />
+              <span>
+                They gave me a temporary password
+                <span className="checkbox-row__hint">It works once, and only for a few minutes.</span>
+              </span>
+            </label>
+
+            {withPassword ? (
+              <div className="field">
+                <label className="field__label" htmlFor="temporary-password">
+                  Temporary password
+                </label>
+                <input
+                  id="temporary-password"
+                  className="input mono"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={password}
+                  onChange={(event) => {
+                    setError(null)
+                    setPassword(event.target.value.toUpperCase().slice(0, 16))
+                  }}
+                  placeholder="XXXX-XXXX-XXXX"
+                />
+              </div>
+            ) : null}
+
+            {!alreadySaved ? (
+              <label className="checkbox-row">
+                <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+                <span>Save this Remote ID to my computers list</span>
+              </label>
+            ) : null}
+
+            <button
+              type="submit"
+              className="btn btn--primary btn--lg btn--block"
+              disabled={!complete || !passwordComplete || connecting}
+            >
+              <MonitorUp size={16} aria-hidden="true" />
+              {connecting ? 'Asking…' : 'Connect'}
+            </button>
+          </form>
+        </section>
+
+        <section className="card" aria-labelledby="saved-computers-title">
+          <div className="card__header">
+            <div>
+              <h2 className="card__title" id="saved-computers-title">
+                Saved computers
+              </h2>
+              <p className="card__subtitle">Saved to your account, on the web and in the desktop app.</p>
+            </div>
+          </div>
+          <div className="card__body stack">
+            {favouritesError ? <p className="tiny muted">{favouritesError}</p> : null}
+            {favourites === null ? (
+              favouritesError ? null : <p className="muted">Loading…</p>
+            ) : favourites.length === 0 ? (
+              <p className="muted">
+                <Star size={14} aria-hidden="true" /> None yet. Tick “Save this Remote ID” when you connect.
+              </p>
+            ) : (
+              <ul className="stack stack--sm" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                {favourites.map((favourite) => (
+                  <li key={favourite.uuid} className="row row--between row--wrap">
+                    {editing?.uuid === favourite.uuid ? (
+                      <form
+                        className="row"
+                        onSubmit={(event) => {
+                          event.preventDefault()
+                          const label = editing.label
+                          setEditing(null)
+                          void changeFavourite(() => updateFavourite(favourite.uuid, { label }))
+                        }}
+                      >
+                        <input
+                          className="input"
+                          aria-label={`Name for ${favourite.remoteId}`}
+                          maxLength={80}
+                          value={editing.label}
+                          onChange={(event) => setEditing({ uuid: favourite.uuid, label: event.target.value })}
+                          autoFocus
+                        />
+                        <button type="submit" className="btn btn--secondary btn--sm">
+                          Save
+                        </button>
+                        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEditing(null)}>
+                          Cancel
+                        </button>
+                      </form>
+                    ) : (
+                      <span className="stack stack--sm">
+                        <strong>
+                          {favourite.pinned ? <Pin size={12} aria-label="Pinned" /> : null} {favourite.label}
+                        </strong>
+                        <span className="tiny muted mono">
+                          {favourite.remoteId}
+                          {favourite.ownComputer
+                            ? ` · ${favourite.presence === 'ONLINE' ? 'Online' : 'Offline'}${favourite.deviceName ? ` · ${favourite.deviceName}` : ''}`
+                            : ''}
+                        </span>
+                      </span>
+                    )}
+                    <span className="row">
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        onClick={() => {
+                          setError(null)
+                          setDigits(onlyDigits(favourite.remoteId))
+                          document.getElementById('remote-id')?.focus()
+                        }}
+                      >
+                        Use
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        aria-label={`Rename ${favourite.label ?? favourite.remoteId}`}
+                        onClick={() => setEditing({ uuid: favourite.uuid, label: favourite.label ?? '' })}
+                      >
+                        <Pencil size={14} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        aria-label={favourite.pinned ? `Unpin ${favourite.label}` : `Pin ${favourite.label}`}
+                        onClick={() =>
+                          void changeFavourite(() => updateFavourite(favourite.uuid, { pinned: !favourite.pinned }))
+                        }
+                      >
+                        {favourite.pinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        aria-label={`Remove ${favourite.label} from saved computers`}
+                        onClick={() => void changeFavourite(() => removeFavourite(favourite.uuid))}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function onlyDigits(value: string): string {
+  return value.replace(/\D/g, '').slice(0, 9)
+}
+
+function groupDigits(digits: string): string {
+  return digits.replace(/(\d{3})(?=\d)/g, '$1 ').trim()
+}
+
+/** What the API compares: twelve letters and digits, without the dashes. */
+export function normalisePassword(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+}

@@ -12,6 +12,7 @@ import {
   Menu,
   MonitorSmartphone,
   MonitorUp,
+  ScreenShare,
   ScrollText,
   Search,
   Settings,
@@ -151,6 +152,8 @@ function SignedInShell() {
     { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/start', label: 'Start session', icon: MonitorUp },
     { to: '/join', label: 'Join session', icon: Link2 },
+    // Remote 2.0: ask a computer by its permanent Remote ID.
+    { to: '/connect', label: 'Connect by ID', icon: ScreenShare, end: true },
     ...(can(PERMISSIONS.SUPPORT_REQUEST) || isSupportAgent
       ? [{ to: '/support', label: 'Support requests', icon: LifeBuoy }]
       : []),

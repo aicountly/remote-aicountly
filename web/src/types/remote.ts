@@ -491,6 +491,10 @@ export interface FileTransfer {
  */
 export interface RemoteDevice {
   uuid: string;
+  /** Remote 2.0: the computer's permanent Remote ID, grouped "482 719 603". Absent from older APIs. */
+  remoteId?: string | null;
+  /** Bumped by every rename; sent back so a rename never overwrites a newer one. */
+  nameVersion?: number;
   deviceName: string;
   deviceType: 'DESKTOP' | 'LAPTOP' | 'SERVER' | 'MOBILE';
   companyId: number | null;
@@ -692,3 +696,37 @@ export const PERMISSIONS = {
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
+
+// --- Remote 2.0: connect by Remote ID, favourites (docs/remote-2.0/CONTRACTS.md) ---
+
+export type RemoteAccessMode = 'VIEW' | 'CONTROL';
+
+/** `POST /v1/remote/connect`: a request the computer's owner answers on its screen. */
+export interface RemoteAccessRequest {
+  session: RemoteSession & {
+    accessMode?: 'ATTENDED' | 'UNATTENDED' | 'REQUEST';
+    hostDecision?: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'CANCELLED' | null;
+    requestMethod?: 'APPROVAL' | 'TEMPORARY_PASSWORD' | null;
+    requestExpiresAt?: string | null;
+  };
+  participant: Participant | null;
+  /** Whether control can be granted at all; the person at the computer still decides. */
+  controlAvailable: boolean;
+  deviceInvite: { token: string; url: string; room: string; expiresAt: string; sessionUuid: string } | null;
+}
+
+/** A Remote ID saved by this account. Presence is shown only for the account's own computers. */
+export interface RemoteFavourite {
+  uuid: string;
+  remoteId: string;
+  label: string | null;
+  pinned: boolean;
+  ownComputer: boolean;
+  presence: 'ONLINE' | 'OFFLINE' | 'UNKNOWN';
+  deviceName: string | null;
+  operatingSystem: string | null;
+  unattendedAccessEnabled: boolean;
+  deviceUuid: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}

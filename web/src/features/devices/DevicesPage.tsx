@@ -8,6 +8,7 @@ import {
   enableUnattendedAccess,
   fetchDevices,
   fetchTwoStepStatus,
+  renameDevice,
   revokeDevice,
 } from '../../services/api/remote'
 import { RemoteApiError } from '../../services/api/client'
@@ -137,6 +138,10 @@ export default function DevicesPage() {
     null,
   )
   const [historyOf, setHistoryOf] = useState<RemoteDevice | null>(null)
+  const [renaming, setRenaming] = useState<{ device: RemoteDevice; name: string } | null>(null)
+  // A name, or the first digits of a Remote ID; sent once typing settles.
+  const [search, setSearch] = useState('')
+  const [appliedSearch, setAppliedSearch] = useState('')
   const [twoStep, setTwoStep] = useState<TwoStepStatus | null>(null)
 
   const personal = scopeType !== 'COMPANY' || companyId === null
@@ -163,7 +168,8 @@ export default function DevicesPage() {
     setError(null)
 
     try {
-      setListing(await fetchDevices(personal ? null : companyId))
+      const scope = personal ? null : companyId
+      setListing(await (appliedSearch === '' ? fetchDevices(scope) : fetchDevices(scope, appliedSearch)))
     } catch (err) {
       setError(
         err instanceof RemoteApiError
@@ -173,11 +179,16 @@ export default function DevicesPage() {
     } finally {
       setLoading(false)
     }
-  }, [personal, companyId])
+  }, [personal, companyId, appliedSearch])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAppliedSearch(search.trim()), 300)
+    return () => window.clearTimeout(timer)
+  }, [search])
 
   /** Run one device action, then re-read the list so the row tells the truth. */
   const run = useCallback(
@@ -286,6 +297,15 @@ export default function DevicesPage() {
               <h2 className="card__title">Registered computers</h2>
               <p className="card__subtitle">{notLoaded ? 'Not loaded.' : describeCount(devices)}</p>
             </div>
+            <input
+              type="search"
+              className="input"
+              style={{ maxWidth: 240 }}
+              aria-label="Search computers by name or Remote ID"
+              placeholder="Name or Remote ID"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
           </div>
 
           {loading ? (
@@ -316,6 +336,7 @@ export default function DevicesPage() {
                     void run(device.uuid, () => disableUnattendedAccess(device.uuid))
                   }
                   onRevoke={() => setConfirming({ device, action: 'revoke' })}
+                  onRename={() => setRenaming({ device, name: device.deviceName })}
                   onHistory={() => setHistoryOf(device)}
                 />
               ))}
@@ -367,6 +388,51 @@ export default function DevicesPage() {
             entered one in the last few minutes, and again whenever this browser’s verification has run out.
           </li>
         </ul>
+      </Modal>
+
+      <Modal
+        open={renaming !== null}
+        title="Rename this computer"
+        onClose={() => setRenaming(null)}
+        footer={
+          <>
+            <button type="button" className="btn btn--secondary" onClick={() => setRenaming(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={!renaming || renaming.name.trim() === ''}
+              onClick={() => {
+                const target = renaming
+                setRenaming(null)
+                // The version makes a stale rename fail instead of overwriting
+                // a name changed meanwhile on the computer itself.
+                if (target) {
+                  void run(target.device.uuid, () =>
+                    renameDevice(target.device.uuid, target.name.trim(), target.device.nameVersion),
+                  )
+                }
+              }}
+            >
+              Save name
+            </button>
+          </>
+        }
+      >
+        <div className="field">
+          <label className="field__label" htmlFor="device-name">
+            Name
+          </label>
+          <input
+            id="device-name"
+            className="input"
+            maxLength={160}
+            value={renaming?.name ?? ''}
+            onChange={(event) => setRenaming((current) => (current ? { ...current, name: event.target.value } : current))}
+          />
+          <p className="field__hint">The new name shows here, in the desktop app and in session history.</p>
+        </div>
       </Modal>
 
       <Modal open={historyOf !== null} title={historyOf ? `History of ${historyOf.deviceName}` : 'History'} onClose={() => setHistoryOf(null)} size="lg">

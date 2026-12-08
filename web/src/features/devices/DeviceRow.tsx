@@ -25,6 +25,8 @@ interface Props {
   onEnableUnattended: () => void
   onDisableUnattended: () => void
   onRevoke: () => void
+  /** Remote 2.0: rename, from anywhere the computer is listed. */
+  onRename?: () => void
   /** Its connections and changes. */
   onHistory: () => void
 }
@@ -46,6 +48,7 @@ export default function DeviceRow({
   onEnableUnattended,
   onDisableUnattended,
   onRevoke,
+  onRename,
   onHistory,
 }: Props) {
   const Icon = ICONS[device.deviceType] ?? Monitor
@@ -82,6 +85,12 @@ export default function DeviceRow({
         </p>
 
         <dl className="device__facts">
+          {device.remoteId ? (
+            <div>
+              <dt>Remote ID</dt>
+              <dd className="mono">{device.remoteId}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Registered by</dt>
             <dd>{device.enrolledByName ?? device.ownerName ?? 'Unknown'}</dd>
@@ -151,6 +160,12 @@ export default function DeviceRow({
         <button type="button" className="btn btn--ghost btn--sm" onClick={onHistory}>
           History
         </button>
+
+        {canManage && !revoked && onRename ? (
+          <button type="button" className="btn btn--ghost btn--sm" onClick={onRename} disabled={busy}>
+            Rename
+          </button>
+        ) : null}
 
         {canManage && !revoked ? (
           <button type="button" className="btn btn--ghost btn--sm" onClick={onRevoke} disabled={busy}>

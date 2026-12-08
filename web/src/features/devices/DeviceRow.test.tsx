@@ -134,4 +134,18 @@ describe('DeviceRow', () => {
 
     expect(screen.getByText('A1B2 C3D4 E5F6 0718')).toBeInTheDocument()
   })
+
+  it('shows the Remote ID and offers Rename to somebody who manages the computer', async () => {
+    const onRename = vi.fn()
+    row({ device: device({ remoteId: '482 719 603', nameVersion: 3 }), onRename })
+
+    expect(screen.getByText('482 719 603')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+    expect(onRename).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers no Rename without the right to manage, nor on a removed computer', () => {
+    row({ device: device({ remoteId: '482 719 603' }), canManage: false, onRename: vi.fn() })
+    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument()
+  })
 })

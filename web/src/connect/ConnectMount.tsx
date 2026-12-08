@@ -91,6 +91,10 @@ export function ConnectMount() {
       advisorUrl: advisor ? buildAppLaunchUrl(advisor) : undefined,
       position: 'bottom-right',
       zIndex: CONNECT_Z_INDEX,
+      // Remote 2.0: Connect brings chat and files to Remote, never a second
+      // call engine. Meetings, voice and video stay in Connect itself, and the
+      // screen is Remote's own (docs/remote-2.0/PLAN.md, "Connect boundary").
+      calling: false,
     })
 
     return () => {
