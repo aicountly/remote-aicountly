@@ -128,7 +128,7 @@ owner's standing rule.
    unsigned build.
 4. **Who may ask to connect: decided 2026-12-09.** Anyone signed in to AICountly may ask by Remote ID; the person at
    the computer always decides, and the flood limit and flat "unavailable" answer still apply. Licensing (which
-   plans may connect, and how many) is a later stage: it will gate `AppDomainAccessRemoteAccessService::request()` before a
+   plans may connect, and how many) is a later stage: it will gate `App\Domain\Access\RemoteAccessService::request()` before a
    request is created, without changing this flow. A company-only or trusted-accounts restriction is not planned
    for now.
 5. **Old apps**. Requests to computers on pre-2.0 apps expire unanswered after 60 seconds. The release order below
