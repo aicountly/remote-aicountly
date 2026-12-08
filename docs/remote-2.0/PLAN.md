@@ -126,8 +126,11 @@ owner's standing rule.
    can be a release target. It also needs a Mac to build and test on.
 3. **Signing**. A signed Windows build needs the owner's separate approval, as before. Stage 1 is tested with an
    unsigned build.
-4. **Organisation policy for incoming requests**. "Who may ask" (anyone, my company, trusted accounts) is a product
-   decision for the owner. Until then, the answer is "anyone signed in, and the person at the computer decides".
+4. **Who may ask to connect: decided 2026-12-09.** Anyone signed in to AICountly may ask by Remote ID; the person at
+   the computer always decides, and the flood limit and flat "unavailable" answer still apply. Licensing (which
+   plans may connect, and how many) is a later stage: it will gate `AppDomainAccessRemoteAccessService::request()` before a
+   request is created, without changing this flow. A company-only or trusted-accounts restriction is not planned
+   for now.
 5. **Old apps**. Requests to computers on pre-2.0 apps expire unanswered after 60 seconds. The release order below
    avoids advertising the feature before the 2.0 app is out.
 
