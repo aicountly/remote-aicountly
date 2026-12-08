@@ -642,7 +642,10 @@ pub async fn redeem(agent: &Agent, code: &str, verifier: &str) -> Result<Redeeme
 
     // Registered already — the workspace asked for a sign-in, not this
     // computer. Nothing to enrol.
-    if agent.state().device_uuid.is_some() {
+    // A revoked computer keeps its uuid but is not registered: it signs in
+    // the whole way, so the server's refusal reaches the person.
+    let state = agent.state();
+    if state.device_uuid.is_some() && state.status != remote_core::AgentStatus::Revoked {
         return Ok(Redeemed::Session { auth_token });
     }
 

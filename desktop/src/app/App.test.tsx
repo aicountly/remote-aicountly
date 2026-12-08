@@ -234,6 +234,23 @@ describe('the window', () => {
     expect(screen.queryByRole('heading', { name: 'Welcome back.' })).toBeNull()
   })
 
+  it('keeps a running session and its Stop button on screen while the workspace asks for a sign-in', async () => {
+    answers({
+      get_state: state({
+        status: 'in_session',
+        ...session({ control: { state: 'granted', clipboard: false, requesterUuid: null, requesterName: null } }),
+      }),
+    })
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Stop control' })).toBeInTheDocument()
+    await waitFor(() => expect(events.has('aicountly-remote://portal-sign-in')).toBe(true))
+
+    deliver('aicountly-remote://portal-sign-in', null)
+
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop control' })).toBeInTheDocument()
+  })
+
   /** Every failure used to read "Something went wrong.", whatever the Rust side had said. */
   it('shows a failure in the words the Rust side gave for it', async () => {
     answers({

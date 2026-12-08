@@ -515,7 +515,7 @@ export default function App() {
     companion?.phase === 'awaiting_confirmation' ||
     companion?.phase === 'choosing_monitor'
 
-  const portalMode = !decisionWaiting && screen === 'portal' && !signedOut
+  const portalMode = !decisionWaiting && screen === 'portal' && !signedOut && !workspaceSignIn
 
   // Where a helper types a code in a browser: this deployment's own address.
   const remoteAddress = config ? hostOf(config.apiBaseUrl) : null
@@ -538,8 +538,12 @@ export default function App() {
     return <WelcomeScreen revoked={revoked} />
   }
 
-  // Registered, but the workspace needs somebody signed in.
-  if (workspaceSignIn && screen !== 'settings') {
+  // Registered, but the workspace needs somebody signed in. The whole window
+  // — unless a session is running or a question is waiting, whose banners and
+  // Stop buttons must stay on screen; then the welcome screen takes only the
+  // workspace's place, below them.
+  const sessionShowing = session !== null || companion !== null || decisionWaiting
+  if (workspaceSignIn && screen !== 'settings' && !sessionShowing) {
     return <WelcomeScreen revoked={false} mode="workspace" />
   }
 
@@ -716,7 +720,9 @@ export default function App() {
 
         {error ? <div className="notice notice--danger">{error}</div> : null}
 
-        {screen === 'portal' && !signedOut ? (
+        {screen === 'portal' && !signedOut && workspaceSignIn ? (
+          <WelcomeScreen revoked={false} mode="workspace" />
+        ) : screen === 'portal' && !signedOut ? (
           <PortalView
             path={portalPath}
             navigateKey={portalHome}
