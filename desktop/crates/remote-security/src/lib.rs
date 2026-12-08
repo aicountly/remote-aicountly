@@ -41,7 +41,9 @@ pub use storage::{SecureStorageProvider, StorageError, StorageScope};
 ///
 /// A signature over these bytes can only ever be a device authentication. It
 /// cannot be replayed as anything else, and nothing else can be replayed as it.
-const CHALLENGE_DOMAIN: &str = "AICountly-REMOTE-DEVICE-AUTH-v1";
+// A protocol constant, not a name: the server signs and checks these exact
+// bytes (backend DeviceSignature::DOMAIN). Never re-case or rename it.
+const CHALLENGE_DOMAIN: &str = "AICOUNTLY-REMOTE-DEVICE-AUTH-v1";
 
 /// Who the assertion is for. A signature for one deployment is not one for
 /// another.
@@ -435,7 +437,7 @@ mod tests {
         assert_eq!(
             payload,
             format!(
-                "AICountly-REMOTE-DEVICE-AUTH-v1\n{UUID}\n{}\n1770000000\naicountly-remote-api\n",
+                "AICOUNTLY-REMOTE-DEVICE-AUTH-v1\n{UUID}\n{}\n1770000000\naicountly-remote-api\n",
                 nonce()
             )
         );

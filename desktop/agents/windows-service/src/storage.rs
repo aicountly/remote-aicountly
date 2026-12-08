@@ -48,7 +48,9 @@ use remote_security::{SecureStorageProvider, StorageError, StorageScope};
 // stays here rather than inside the Windows half so it sits beside the
 // documentation that explains it.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-const ENTROPY: &[u8] = b"AICountly-REMOTE-DEVICE-KEY-v1";
+// Not a name: existing device keys were encrypted with these exact bytes.
+// Never re-case or rename it, or installed keys stop decrypting.
+const ENTROPY: &[u8] = b"AICOUNTLY-REMOTE-DEVICE-KEY-v1";
 
 /// Where machine-scoped secrets live, under `%ProgramData%`.
 const DIRECTORY: &str = r"AICOUNTLY\Remote";
