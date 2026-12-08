@@ -81,6 +81,39 @@
     ${Loop}
   ${EndIf}
   Pop $1
+
+  ; The product was renamed from "AICOUNTLY Remote" to "AICountly Remote".
+  ; Windows treats the two as the same folder, so an upgrade finds the old
+  ; one (from the registry) and would keep its old spelling forever. With the
+  ; service stopped, re-case the folder and the shortcuts to the new name.
+  ; StrCmp ignores case and StrCmpS does not: equal but differently cased.
+  StrCpy $0 "$PROGRAMFILES64\${PRODUCTNAME}"
+  ${If} $INSTDIR == $0
+    StrCmpS $INSTDIR $0 recase_done
+    DetailPrint "Renaming the installation folder to ${PRODUCTNAME}..."
+    SetOutPath "$TEMP"
+    ClearErrors
+    Rename "$INSTDIR" "$INSTDIR.recase"
+    ${IfNot} ${Errors}
+      Rename "$INSTDIR.recase" "$0"
+      ${If} ${Errors}
+        Rename "$INSTDIR.recase" "$INSTDIR"
+      ${Else}
+        StrCpy $INSTDIR $0
+      ${EndIf}
+    ${EndIf}
+    SetOutPath "$INSTDIR"
+    recase_done:
+  ${EndIf}
+
+  ${If} ${FileExists} "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+    Rename "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$SMPROGRAMS\${PRODUCTNAME}.lnk.recase"
+    Rename "$SMPROGRAMS\${PRODUCTNAME}.lnk.recase" "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+  ${EndIf}
+  ${If} ${FileExists} "$DESKTOP\${PRODUCTNAME}.lnk"
+    Rename "$DESKTOP\${PRODUCTNAME}.lnk" "$DESKTOP\${PRODUCTNAME}.lnk.recase"
+    Rename "$DESKTOP\${PRODUCTNAME}.lnk.recase" "$DESKTOP\${PRODUCTNAME}.lnk"
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
