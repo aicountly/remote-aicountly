@@ -1032,20 +1032,50 @@ mod glue {
         tray::show_window(app);
     }
 
+    /// The person signed out of the app (`commands::portal_sign_out`): the
+    /// welcome screen at once, starting fresh, without waiting for the portal
+    /// page's own redirect to the sign-in page.
+    pub fn workspace_signed_out(app: &tauri::AppHandle) {
+        let flow = app.state::<Arc<Flow>>().inner().clone();
+        flow.clear_done();
+        emit(app, &flow);
+        let _ = app.emit(crate::portal::PORTAL_SIGN_IN_EVENT, ());
+    }
+
+    /// What the welcome screen says when the portal's answer could not be
+    /// handed to the workspace.
+    const UNUSABLE_SIGN_IN: &str = "AICountly answered the sign-in in a form this app cannot use. Try again in a moment; if it keeps happening, contact support.";
+
     /// A sign-in for the workspace of a computer registered already: hand it
     /// to the portal, if `generation` is still current.
     fn record_session(app: &tauri::AppHandle, flow: &Flow, generation: u64, auth_token: AuthToken) {
         // Held for the portal *before* the window hears of it, so the portal
-        // it opens finds the sign-in waiting.
-        crate::portal::stash_sign_in(auth_token.into_inner());
+        // it opens finds the sign-in waiting. A token the portal cannot be
+        // handed is a failed sign-in, said so on the welcome screen — not a
+        // "done" that opens a workspace with nobody signed in, which then asks
+        // for a sign-in again and again.
+        let held = crate::portal::stash_sign_in(auth_token.into_inner());
 
-        match flow.complete(generation, || Ok::<(), String>(())) {
+        match flow.complete(generation, || {
+            if held {
+                Ok(())
+            } else {
+                Err(UNUSABLE_SIGN_IN.to_owned())
+            }
+        }) {
             Some(Ok(())) => {
                 tracing::info!("signed the workspace in through the browser");
                 emit(app, flow);
                 tray::show_window(app);
             }
-            _ => {
+            Some(Err(_)) => {
+                tracing::warn!(
+                    "the portal answered the sign-in with a token the workspace cannot use; not handed over"
+                );
+                emit(app, flow);
+                tray::show_window(app);
+            }
+            None => {
                 crate::portal::forget_sign_in();
                 tracing::info!("a workspace sign-in finished after it was cancelled; not used");
             }
@@ -1067,7 +1097,13 @@ mod glue {
         // the portal at once — before this function got as far as stashing
         // it, the portal opened without the sign-in and went to the AICountly
         // sign-in page instead.
-        crate::portal::stash_sign_in(auth_token.into_inner());
+        if !crate::portal::stash_sign_in(auth_token.into_inner()) {
+            // The computer is still registered with it; the workspace will ask
+            // for a sign-in of its own, and that one says what went wrong.
+            tracing::warn!(
+                "the portal answered the sign-in with a token the workspace cannot use; not handed over"
+            );
+        }
 
         let committed = flow.complete(generation, || {
             crate::commands::record_confirmed_enrolment(

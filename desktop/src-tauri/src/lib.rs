@@ -271,6 +271,7 @@ pub fn run() {
             commands::portal_set_bounds,
             commands::portal_hide,
             commands::portal_action,
+            commands::portal_sign_out,
             commands::about,
             commands::show_log_folder,
             commands::computers::list_computers,

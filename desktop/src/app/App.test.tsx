@@ -251,6 +251,53 @@ describe('the window', () => {
     expect(screen.getByRole('button', { name: 'Stop control' })).toBeInTheDocument()
   })
 
+  /**
+   * "Sign out" signs out of the app only: the workspace forgets its sign-in
+   * and the welcome screen stands in. The computer stays registered — nothing
+   * that unregisters it is called.
+   */
+  it('signs out of the app only, from the header, and shows the welcome screen', async () => {
+    answers({ get_state: state({ status: 'online' }), portal_sign_out: undefined })
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.portal')).not.toBeNull())
+    await waitFor(() => expect(events.has('aicountly-remote://portal-sign-in')).toBe(true))
+
+    const signOut = screen.getByRole('button', { name: 'Sign out' })
+    expect(signOut).toHaveAttribute('title', expect.stringContaining('this app only'))
+
+    await userEvent.click(signOut)
+    // As the Rust side does once the portal has forgotten its sign-in.
+    deliver('aicountly-remote://portal-sign-in', null)
+
+    expect(called('portal_sign_out')).toBe(true)
+    expect(called('unregister_device')).toBe(false)
+    expect(called('portal_action')).toBe(false)
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
+    expect(screen.getByText('Sign in to open your workspace.')).toBeInTheDocument()
+    expect(container.querySelector('.portal')).toBeNull()
+  })
+
+  it('offers Sign out in App settings, and keeps a running session on screen after it', async () => {
+    answers({
+      get_state: state({
+        status: 'in_session',
+        ...session({ control: { state: 'granted', clipboard: false, requesterUuid: null, requesterName: null } }),
+      }),
+      portal_sign_out: undefined,
+    })
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Stop control' })).toBeInTheDocument()
+
+    await userEvent.click(await tab('App settings'))
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out of this app' }))
+
+    await waitFor(() => expect(called('portal_sign_out')).toBe(true))
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop control' })).toBeInTheDocument()
+    // Signed out already: no second Sign out.
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+  })
+
   /** Every failure used to read "Something went wrong.", whatever the Rust side had said. */
   it('shows a failure in the words the Rust side gave for it', async () => {
     answers({

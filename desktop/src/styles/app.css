@@ -157,6 +157,21 @@ body {
   color: var(--chrome-text);
 }
 
+/* Sign out: an icon and its word, so it is found without hovering. */
+.app__tool--labelled {
+  width: auto;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.app__tool:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* Getting help on this computer: three steps, then Open Remote. */
 .how-it-works__steps {
   margin: var(--space-3) 0;

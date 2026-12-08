@@ -6,7 +6,7 @@ import { CompanionBanner } from '../features/companion/CompanionBanner'
 import { CompanionConfirm } from '../features/companion/CompanionConfirm'
 import { MonitorPicker } from '../features/companion/MonitorPicker'
 import { DeviceCard } from '../features/device/DeviceCard'
-import { PortalTools, PortalView, forgetPortalPage } from '../features/portal/PortalView'
+import { PortalTools, PortalView, SignOutTool, forgetPortalPage } from '../features/portal/PortalView'
 import { ComputerHistory } from '../features/home/ComputerHistory'
 import { ConnectScreen } from '../features/connect/ConnectScreen'
 import { GetHelp, HelpAdmission } from '../features/help/GetHelp'
@@ -416,6 +416,22 @@ export default function App() {
     [run],
   )
 
+  // "Sign out": of this app only. The workspace forgets its sign-in and the
+  // welcome screen stands in (the Rust side also says so with
+  // `portal-sign-in`); the person stays signed in to AICountly in their
+  // browser, and this computer stays registered — unattended access and the
+  // background service are untouched. A session in progress is not ended: its
+  // banner and Stop buttons stay on screen above the welcome screen.
+  const signOutOfApp = useCallback(
+    () =>
+      run(async () => {
+        await bridge.portalSignOut()
+        setWorkspaceSignIn(true)
+        setScreen('portal')
+      }),
+    [run],
+  )
+
   // Switching unattended access on is a decision the API keeps with a person
   // signed in as themselves, behind its own confirmation — so it is made in
   // Remote → Computers, inside this window, and the next poll brings the
@@ -593,6 +609,7 @@ export default function App() {
         </nav>
 
         {portalMode && portalOnOwnPage ? <PortalTools /> : null}
+        {!signedOut && !workspaceSignIn ? <SignOutTool onSignOut={signOutOfApp} busy={busy} /> : null}
       </header>
 
         {/*
@@ -775,6 +792,7 @@ export default function App() {
               return saved
             }}
             onConfigChange={setConfig}
+            onSignOut={!signedOut && !workspaceSignIn ? signOutOfApp : undefined}
             busy={busy}
           />
         ) : (

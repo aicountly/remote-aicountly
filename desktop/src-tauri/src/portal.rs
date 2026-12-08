@@ -224,12 +224,21 @@ fn take_handoff() -> Option<String> {
 }
 
 /// Hold a sign-in the agent redeemed itself. Anything that is not a plausible
-/// token is dropped rather than put in an address.
-pub fn stash_sign_in(auth_token: String) {
-    if is_sign_in_token(&auth_token) {
-        if let Ok(mut held) = SIGN_IN.lock() {
+/// token is dropped rather than put in an address — and said so: `false`, so
+/// the caller can tell the person instead of opening a workspace that is not
+/// signed in (which is what happened while the portal's `/api/sso/exchange`
+/// handed out the sealed form of the token).
+#[must_use]
+pub fn stash_sign_in(auth_token: String) -> bool {
+    if !is_sign_in_token(&auth_token) {
+        return false;
+    }
+    match SIGN_IN.lock() {
+        Ok(mut held) => {
             *held = Some(auth_token);
+            true
         }
+        Err(_) => false,
     }
 }
 
@@ -241,6 +250,12 @@ fn take_sign_in() -> Option<String> {
 /// cancelled before it was recorded).
 pub fn forget_sign_in() {
     let _ = take_sign_in();
+}
+
+/// Drop a held hand-off code, so a sign-out is not undone by the next
+/// `portal_show` redeeming it.
+pub fn forget_handoff() {
+    let _ = take_handoff();
 }
 
 /// What the portal mints: 32 bytes, hex. Checked before the value is put in an
@@ -311,6 +326,47 @@ pub fn marker_script(origin: &Url, nonce: &str) -> String {
              {{ value: Object.freeze({{ nonce: {nonce:?} }}), configurable: false, enumerable: false, writable: false }}); \
          }}"
     )
+}
+
+/// Signs the portal page out **of this window only**: forgets the sign-in the
+/// web application keeps in its own `localStorage` and `sessionStorage`, then
+/// reloads its start page, which — with no sign-in — asks for one, and the
+/// window shows its welcome screen ([`PORTAL_SIGN_IN_EVENT`]).
+///
+/// One script, so the clearing cannot race a separate navigation. On the
+/// portal's own origin only. Deliberately not the portal's `/logout`: that
+/// would sign the person out of AICountly everywhere, in their browser too.
+/// And not `clear_all_browsing_data`, which would also wipe the main window's
+/// own storage (its theme, say).
+#[must_use]
+pub fn sign_out_script(origin: &Url) -> String {
+    let origin = origin.origin().ascii_serialization();
+
+    format!(
+        "(function () {{ \
+           if (window.location.origin !== {origin:?}) return; \
+           try {{ window.localStorage.clear(); }} catch (e) {{}} \
+           try {{ window.sessionStorage.clear(); }} catch (e) {{}} \
+           window.location.replace('/'); \
+         }})();"
+    )
+}
+
+/// Sign the portal page out of this window (see [`sign_out_script`]), and
+/// drop any sign-in still held for it. A portal that was never opened has
+/// nothing stored, so there is nothing to do there.
+///
+/// **Only from an `async` command**, like everything that drives the webview.
+pub fn sign_out(app: &tauri::AppHandle, origin: &Url) -> Result<(), String> {
+    forget_sign_in();
+    forget_handoff();
+
+    match app.get_webview(PORTAL_LABEL) {
+        Some(portal) => portal
+            .eval(sign_out_script(origin))
+            .map_err(|error| error.to_string()),
+        None => Ok(()),
+    }
 }
 
 /// Where the portal is, as the window is told after every page it loads.
@@ -782,12 +838,15 @@ mod tests {
     #[test]
     fn a_stashed_sign_in_is_given_up_once() {
         let token = "f".repeat(64);
-        stash_sign_in(token.clone());
+        assert!(stash_sign_in(token.clone()));
 
         assert_eq!(take_sign_in(), Some(token));
         assert_eq!(take_sign_in(), None);
 
-        stash_sign_in("not a token".into());
+        // Said so, not silently dropped: the sealed form the portal's
+        // exchange once handed out is not a token the page accepts.
+        assert!(!stash_sign_in("not a token".into()));
+        assert!(!stash_sign_in("dGhpcyBpcyBzZWFsZWQ=".into()));
         assert_eq!(take_sign_in(), None);
     }
 
@@ -807,6 +866,21 @@ mod tests {
         assert!(script.contains(r#"window.location.origin === "https://remote.aicountly.com""#));
         assert!(script.contains("__AICOUNTLY_REMOTE_DESKTOP__"));
         assert!(script.contains(r#"nonce: "abc123""#));
+    }
+
+    #[test]
+    fn signing_out_clears_the_portals_storage_on_its_own_origin_only() {
+        let script = sign_out_script(&origin());
+
+        assert!(script
+            .contains(r#"window.location.origin !== "https://remote.aicountly.com") return;"#));
+        assert!(script.contains("window.localStorage.clear()"));
+        assert!(script.contains("window.sessionStorage.clear()"));
+        assert!(script.contains("window.location.replace('/')"));
+        // Cleared before the page is replaced, in the same script.
+        assert!(script.find("sessionStorage.clear()") < script.find("location.replace"));
+        // Never the portal's own sign-out, which would sign the person out everywhere.
+        assert!(!script.to_ascii_lowercase().contains("logout"));
     }
 
     #[test]

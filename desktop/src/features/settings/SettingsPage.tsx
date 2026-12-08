@@ -4,6 +4,7 @@ import * as bridge from '../../services/tauri'
 import type { About, AgentConfig } from '../../types/agent'
 import { OPENH264_ATTRIBUTION } from '../../types/agent'
 import { StatusPill } from '../../components/StatusPill'
+import { SIGN_OUT_DESCRIPTION } from '../portal/PortalView'
 import { OPENH264_LICENCE } from './licences'
 import { VideoCodecSettings } from './VideoCodec'
 
@@ -24,6 +25,7 @@ export function SettingsPage({
   about,
   onSave,
   onConfigChange,
+  onSignOut,
   busy,
 }: {
   config: AgentConfig
@@ -32,6 +34,8 @@ export function SettingsPage({
   onSave: (config: AgentConfig) => Promise<boolean | void> | boolean | void
   /** The configuration changed outside the form — the codec's switch. */
   onConfigChange?: (config: AgentConfig) => void
+  /** Sign out of this app only — offered while somebody is signed in to it. */
+  onSignOut?: () => void
   busy?: boolean
 }) {
   const [draft, setDraft] = useState(config)
@@ -177,6 +181,22 @@ export function SettingsPage({
       </section>
 
       <VideoCodecSettings onConfigChange={onConfigChange} />
+
+      {onSignOut ? (
+        <section className="card" aria-labelledby="sign-out-title">
+          <h2 className="card__title" id="sign-out-title">
+            Sign out
+          </h2>
+          <p className="card__subtitle">{SIGN_OUT_DESCRIPTION}</p>
+          <p className="field__hint" style={{ marginBottom: 'var(--space-4)' }}>
+            Unattended access and the background service stay as they are, and a session in progress is not
+            ended. To remove this computer from AICountly Remote, use Sign this computer out under This computer.
+          </p>
+          <button type="button" className="btn btn--secondary" onClick={onSignOut} disabled={busy}>
+            Sign out of this app
+          </button>
+        </section>
+      ) : null}
 
       {about ? <Diagnostics about={about} /> : null}
     </>

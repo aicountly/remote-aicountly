@@ -289,6 +289,16 @@ export function portalAction(action: 'back' | 'reload' | 'open_in_browser' | 'si
   return invoke<void>('portal_action', { action })
 }
 
+/**
+ * Sign out of this app only: the workspace forgets its sign-in and the window
+ * shows its welcome screen (`aicountly-remote://portal-sign-in`). The person
+ * stays signed in to AICountly in their browser, and this computer stays
+ * registered — unattended access and the background service are untouched.
+ */
+export function portalSignOut(): Promise<void> {
+  return invoke<void>('portal_sign_out')
+}
+
 export function about(): Promise<About> {
   return invoke<About>('about')
 }

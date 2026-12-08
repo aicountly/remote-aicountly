@@ -64,6 +64,36 @@ export function PortalTools() {
   )
 }
 
+/** What "Sign out" does, said wherever it is offered. */
+export const SIGN_OUT_DESCRIPTION =
+  'Signs you out of this app only. You stay signed in to AICountly in your browser, and this computer stays registered.'
+
+/**
+ * Sign out of this app, for the window's header: the workspace forgets its
+ * sign-in and the welcome screen stands in. Not the browser, not the portal
+ * elsewhere, and not this computer's registration (`portal_sign_out`).
+ */
+export function SignOutTool({ onSignOut, busy = false }: { onSignOut: () => void; busy?: boolean }) {
+  return (
+    <div className="app__tools" role="group" aria-label="Your sign-in">
+      <button
+        type="button"
+        className="app__tool app__tool--labelled"
+        title={SIGN_OUT_DESCRIPTION}
+        onClick={onSignOut}
+        disabled={busy}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          <path d="M16 17l5-5-5-5" />
+          <path d="M21 12H9" />
+        </svg>
+        <span>Sign out</span>
+      </button>
+    </div>
+  )
+}
+
 /** For tests: forget what the portal was last asked to open. */
 export function forgetPortalPage(): void {
   lastOpened = null

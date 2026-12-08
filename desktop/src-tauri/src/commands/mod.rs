@@ -211,7 +211,11 @@ pub async fn poll_desktop_sign_in(
         )
         .await
         {
-            Some(auth_token) => crate::portal::stash_sign_in(auth_token),
+            Some(auth_token) => {
+                if !crate::portal::stash_sign_in(auth_token) {
+                    tracing::warn!("the redeemed hand-off is not a token the portal can be given");
+                }
+            }
             None => crate::portal::stash_handoff(code),
         }
     }
@@ -893,6 +897,26 @@ pub async fn portal_action(app: tauri::AppHandle, action: String) -> Result<(), 
     crate::portal::act(&app, &action)
 }
 
+/// Sign out of the app only: the workspace forgets its sign-in and the window
+/// shows its welcome screen. Not the person's browser, not the AICountly
+/// portal elsewhere (no `/logout`), and not this computer — its registration,
+/// unattended access and the background service stay as they are. A session
+/// in progress is not touched either.
+#[tauri::command]
+pub async fn portal_sign_out(
+    app: tauri::AppHandle,
+    agent: tauri::State<'_, Arc<Agent>>,
+) -> Result<(), String> {
+    let origin = crate::portal::portal_origin(&agent.config().api_base_url)
+        .ok_or("AICountly Remote's address is not set up for this computer.")?;
+
+    crate::portal::sign_out(&app, &origin)?;
+    crate::browser_sign_in::workspace_signed_out(&app);
+    tracing::info!("signed out of the app; this computer stays registered");
+
+    Ok(())
+}
+
 /// Whether a newer version is published for this computer.
 ///
 /// Never an error: a check that cannot reach the downloads host, or reads a
@@ -1127,6 +1151,7 @@ mod tests {
             "portal_set_bounds",
             "portal_hide",
             "portal_action",
+            "portal_sign_out",
             "identify_monitors",
             "install_update",
         ] {
