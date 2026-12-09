@@ -136,6 +136,14 @@ describe('Remote 2.0 web workspace', () => {
     expect(screen.getByTestId('where').textContent).toBe('/connect?remoteId=482719603&mode=CONTROL&go=1')
   })
 
+  it('My devices connects to an unattended computer straight away, not by a request to accept', async () => {
+    api.fetchDevices.mockResolvedValue({ devices: [device({})], canConnectUnattended: true })
+    renderAt('/devices', <DevicesOverviewPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect to Home laptop' }))
+    expect(screen.getByTestId('where').textContent).toBe('/connect/d1')
+  })
+
   it('Support joins with a session code and starts one-off help', async () => {
     renderAt('/help', <SupportHubPage />)
 

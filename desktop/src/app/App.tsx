@@ -797,7 +797,13 @@ export default function App() {
               computers={computers.computers}
               failed={computers.failed}
               onConnect={(computer) => {
-                if (computer.remoteId) connectTo(computer.remoteId)
+                // Unattended access connects with nobody at the computer (the portal's /connect/:uuid); a
+                // Remote ID request would wait for somebody there to accept, and expire.
+                if (computer.unattendedAccessEnabled) {
+                  openPortal(`/connect/${computer.uuid}`, 'devices', 'Connect')
+                } else if (computer.remoteId) {
+                  connectTo(computer.remoteId)
+                }
               }}
               onManage={() => openPortal('/devices', 'devices', 'Manage devices')}
             />

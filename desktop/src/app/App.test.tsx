@@ -386,6 +386,12 @@ describe('the window', () => {
     expect(await screen.findByText('391 825 074')).toBeInTheDocument()
     expect(screen.getByText('You are here')).toBeInTheDocument()
 
+    // Unattended access connects with nobody there (the portal's /connect/:uuid), not by a request to accept.
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    await waitFor(() =>
+      expect(core.invoke).toHaveBeenCalledWith('portal_show', expect.objectContaining({ path: '/connect/b' })),
+    )
+
     await userEvent.click(await tab('Favourites'))
     expect(await screen.findByText('Client laptop')).toBeInTheDocument()
     expect(screen.getByText('Asks the person there')).toBeInTheDocument()

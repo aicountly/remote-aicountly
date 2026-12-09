@@ -184,6 +184,25 @@ final class RemoteAccessTest extends RemoteTestCase
         $this->assertSame([], $me['incomingRequests']);
     }
 
+    /** Anybody who knows a Remote ID can ask: requests nobody accepted must not use up the month's sessions. */
+    public function testRequestsNobodyAcceptedDoNotUseUpTheMonthsSessions(): void
+    {
+        [, $device, $remoteId] = $this->onlineComputer('Meera', 'Office PC');
+        $this->setEntitlement(null, ['max_monthly_sessions' => 1]);
+        $stranger = $this->makeIdentity('Stranger');
+
+        // Asked and declined, asked and withdrawn, and one still waiting: none of them counts.
+        $first = $this->dataOf($this->connect($stranger, $remoteId), 201);
+        $this->dataOf($this->postJson($this->asDevice($device), "devices/me/requests/{$first['session']['uuid']}/decline"));
+        $second = $this->dataOf($this->connect($stranger, $remoteId), 201);
+        $this->dataOf($this->postJson($this->asPerson($stranger), "connect/{$second['session']['uuid']}/cancel"));
+        $waiting = $this->dataOf($this->connect($stranger, $remoteId), 201);
+
+        // The owner's one session of the month is still there to use; accepting the waiting request uses it.
+        $this->dataOf($this->postJson($this->asDevice($device), "devices/me/requests/{$waiting['session']['uuid']}/accept"));
+        $this->assertSame('SESSION_QUOTA_REACHED', $this->errorOf($this->connect($this->makeIdentity('Arjun'), $remoteId), 403));
+    }
+
     /** Unknown, offline, paused and unlinked computers all read the same to a caller. */
     public function testAnUnreachableComputerSaysNothingAboutWhy(): void
     {

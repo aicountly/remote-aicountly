@@ -451,7 +451,7 @@ export function DevicesPage({
                       <button
                         type="button"
                         className="btn btn--secondary btn--small"
-                        disabled={!computer.online || !computer.remoteId}
+                        disabled={!computer.online || (!computer.remoteId && !computer.unattendedAccessEnabled)}
                         onClick={() => onConnect(computer)}
                       >
                         Connect

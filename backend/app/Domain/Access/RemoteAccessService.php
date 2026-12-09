@@ -159,6 +159,14 @@ final class RemoteAccessService
         $this->db->transException(true)->transStart();
 
         try {
+            // Serialised with stop-all (and any other change to the computer's settings): a request that
+            // arrives while "Stop all incoming access" runs either finishes first, and is then ended by it,
+            // or waits and sees requests switched off. Nothing admitted here uses settings read earlier.
+            $device = $this->lockDevice((int) $device['id']);
+            if ((string) $device['status'] !== DeviceService::STATUS_ACTIVE || $device['incoming_requests_enabled'] !== true) {
+                throw self::unavailable();
+            }
+
             $session = $this->sessions->create($owner, [
                 'scopeType'          => $companyId === null ? 'PERSONAL' : 'COMPANY',
                 'companyId'          => $companyId,
@@ -263,18 +271,38 @@ final class RemoteAccessService
             return $session;
         }
 
-        $this->db->table('remote_sessions')
-            ->where('id', $session['id'])->where('host_decision', 'PENDING')
-            ->update(['host_decision' => 'CANCELLED', 'host_decided_at' => Clock::now(), 'updated_at' => Clock::now()]);
+        $this->db->transException(true)->transStart();
 
-        return $this->sessions->closeAs(
-            $session,
-            SessionStatus::ENDED,
-            'REQUEST_CANCELLED',
-            $caller->id,
-            'USER',
-            EventType::REMOTE_ACCESS_CANCELLED,
-        );
+        try {
+            $this->db->table('remote_sessions')
+                ->where('id', $session['id'])->where('host_decision', 'PENDING')
+                ->update(['host_decision' => 'CANCELLED', 'host_decided_at' => Clock::now(), 'updated_at' => Clock::now()]);
+
+            // The computer answered first (accepted, declined) or the request expired: that answer stands, and
+            // an accepted session is ended through the ordinary End, never by a withdrawal that lost the race.
+            if ($this->db->affectedRows() === 0) {
+                $this->db->transComplete();
+
+                return $this->sessions->findByUuidOrFail((string) $session['uuid']);
+            }
+
+            $closed = $this->sessions->closeAs(
+                $this->sessions->findByUuidOrFail((string) $session['uuid']),
+                SessionStatus::ENDED,
+                'REQUEST_CANCELLED',
+                $caller->id,
+                'USER',
+                EventType::REMOTE_ACCESS_CANCELLED,
+            );
+
+            $this->db->transComplete();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
+        }
+
+        return $closed;
     }
 
     // ------------------------------------------------------------- computer
@@ -502,16 +530,32 @@ final class RemoteAccessService
     public function stopAll(DevicePrincipal $principal): array
     {
         $device = $this->devices->findByUuidOrFail($principal->deviceUuid);
-        $ended  = $this->closeAllFor($device, 'INCOMING_ACCESS_STOPPED', null, 'DEVICE', EventType::SESSION_ENDED);
 
-        $this->db->table('remote_devices')->where('id', $device['id'])->update([
-            'incoming_requests_enabled' => false,
-            'incoming_stopped_at'       => Clock::now(),
-            'unattended_access_enabled' => false,
-            'unattended_enabled_at'     => null,
-            'updated_at'                => Clock::now(),
-        ]);
-        $this->passwords->revokeLive((int) $device['id'], 'STOP_ALL');
+        // Under the computer's row lock, as request() takes it: requests are switched off and the password
+        // revoked before the sessions are gathered, so a request admitted a moment earlier is among the
+        // sessions ended, and one arriving now waits for this and then finds requests off.
+        $this->db->transException(true)->transStart();
+
+        try {
+            $device = $this->lockDevice((int) $device['id']);
+
+            $this->db->table('remote_devices')->where('id', $device['id'])->update([
+                'incoming_requests_enabled' => false,
+                'incoming_stopped_at'       => Clock::now(),
+                'unattended_access_enabled' => false,
+                'unattended_enabled_at'     => null,
+                'updated_at'                => Clock::now(),
+            ]);
+            $this->passwords->revokeLive((int) $device['id'], 'STOP_ALL');
+
+            $ended = $this->closeAllFor($device, 'INCOMING_ACCESS_STOPPED', null, 'DEVICE', EventType::SESSION_ENDED);
+
+            $this->db->transComplete();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
+        }
 
         $this->audit->recordMaterial(
             EventType::INCOMING_ACCESS_STOPPED,
@@ -567,6 +611,23 @@ final class RemoteAccessService
     }
 
     // ------------------------------------------------------------- internals
+
+    /**
+     * Take the computer's row lock for the rest of the caller's transaction, then read the row as it is now.
+     *
+     * @return array<string, mixed>
+     */
+    private function lockDevice(int $deviceId): array
+    {
+        $this->db->query('SELECT id FROM remote_devices WHERE id = ? FOR UPDATE', [$deviceId]);
+
+        $row = $this->db->table('remote_devices')->select('uuid')->where('id', $deviceId)->get()->getRowArray();
+        if ($row === null) {
+            throw self::unavailable();
+        }
+
+        return $this->devices->findByUuidOrFail((string) $row['uuid']);
+    }
 
     /**
      * Record the computer's answer. Accept admits the requester (and grants control only if it was asked for

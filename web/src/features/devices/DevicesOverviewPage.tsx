@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Monitor, Search } from 'lucide-react'
 
 import { useRemote } from '../../app/RemoteProvider'
+import { PERMISSIONS } from '../../types/remote'
 import { fetchDevices } from '../../services/api/remote'
 import type { RemoteDevice } from '../../types/remote'
 import { formatDate } from '../../utils/format'
@@ -16,17 +17,22 @@ type DeviceFilter = 'all' | 'online' | 'offline'
  * unattended access and removing a computer are on Manage devices (`DevicesPage`, /devices/manage).
  */
 export default function DevicesOverviewPage() {
-  const { scopeType, companyId } = useRemote()
+  const { scopeType, companyId, can } = useRemote()
   const navigate = useNavigate()
   const [devices, setDevices] = useState<RemoteDevice[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const [mayConnectUnattended, setMayConnectUnattended] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<DeviceFilter>('all')
 
   useEffect(() => {
     let live = true
     fetchDevices(scopeType === 'PERSONAL' ? null : companyId).then(
-      (listing) => live && setDevices(listing.devices.filter((device) => device.status !== 'REVOKED')),
+      (listing) => {
+        if (!live) return
+        setDevices(listing.devices.filter((device) => device.status !== 'REVOKED'))
+        setMayConnectUnattended(listing.canConnectUnattended)
+      },
       () => live && setFailed(true),
     )
     return () => {
@@ -49,6 +55,16 @@ export default function DevicesOverviewPage() {
       )
     })
   }, [devices, query, filter])
+
+  const unattended = (device: RemoteDevice) =>
+    device.unattendedAccessEnabled && mayConnectUnattended && can(PERMISSIONS.UNATTENDED_ACCESS)
+
+  // Unattended access connects with nobody at the computer (/connect/:uuid, straight to the session); a Remote
+  // ID request would wait for somebody there to accept, and expire.
+  const connect = (device: RemoteDevice) => {
+    if (unattended(device)) navigate(`/connect/${device.uuid}`)
+    else if (device.remoteId) navigate(connectNowPath(device.remoteId))
+  }
 
   return (
     <div className="ws-page">
@@ -142,8 +158,8 @@ export default function DevicesOverviewPage() {
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
-                      disabled={!device.online || !device.remoteId}
-                      onClick={() => device.remoteId && navigate(connectNowPath(device.remoteId))}
+                      disabled={!device.online || (!device.remoteId && !unattended(device))}
+                      onClick={() => connect(device)}
                       aria-label={`Connect to ${device.deviceName}`}
                     >
                       Connect

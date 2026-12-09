@@ -580,7 +580,18 @@ class DeviceService
         $update['updated_at'] = Clock::now();
 
         $this->db->transException(true)->transStart();
-        $this->db->table('remote_devices')->where('id', $device['id'])->update($update);
+        $write = $this->db->table('remote_devices')->where('id', $device['id']);
+        if (isset($update['name_version'])) {
+            // Two renames that read the same version (desktop and web at once): only the first one lands.
+            $write->where('name_version', (int) ($device['name_version'] ?? 1));
+        }
+        $write->update($update);
+
+        if (isset($update['name_version']) && $this->db->affectedRows() === 0) {
+            $this->db->transRollback();
+
+            throw $this->nameChanged($uuid);
+        }
 
         $touched = array_diff_key($update, ['updated_at' => 1, 'unattended_enabled_at' => 1, 'name_version' => 1]);
         $changes = AuditService::diff($device, $touched, ['device_name' => 'Device name']);
@@ -624,11 +635,19 @@ class DeviceService
             return $device;
         }
 
-        $this->db->table('remote_devices')->where('id', $device['id'])->update([
-            'device_name'  => $clean,
-            'name_version' => (int) ($device['name_version'] ?? 1) + 1,
-            'updated_at'   => Clock::now(),
-        ]);
+        $this->db->table('remote_devices')
+            ->where('id', $device['id'])
+            ->where('name_version', (int) ($device['name_version'] ?? 1))
+            ->update([
+                'device_name'  => $clean,
+                'name_version' => (int) ($device['name_version'] ?? 1) + 1,
+                'updated_at'   => Clock::now(),
+            ]);
+
+        // Renamed on the web between the read above and this write: that rename stands.
+        if ($this->db->affectedRows() === 0) {
+            throw $this->nameChanged($principal->deviceUuid);
+        }
 
         $this->audit->recordMaterial(
             EventType::DEVICE_UPDATED,
@@ -644,6 +663,18 @@ class DeviceService
         );
 
         return $this->findByUuidOrFail($principal->deviceUuid);
+    }
+
+    /** The 409 for a rename that lost to another one, with the name that won. */
+    private function nameChanged(string $uuid): ApiException
+    {
+        $current = $this->findByUuidOrFail($uuid);
+
+        return ApiException::conflict(
+            'DEVICE_NAME_CHANGED',
+            'This computer was renamed somewhere else a moment ago. Reload to see its current name.',
+            ['deviceName' => $current['device_name'], 'nameVersion' => (int) ($current['name_version'] ?? 1)],
+        );
     }
 
     /**
