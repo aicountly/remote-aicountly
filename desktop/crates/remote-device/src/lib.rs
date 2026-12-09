@@ -1,4 +1,4 @@
-//! The seam between what AICOUNTLY Remote does and what an operating system
+//! The seam between what AICountly Remote does and what an operating system
 //! provides.
 //!
 //! Seven traits, each covering exactly one native concern. Everything above
@@ -70,7 +70,7 @@ pub enum PlatformError {
 
     /// The operation needs elevation the agent deliberately does not hold.
     ///
-    /// AICOUNTLY Remote does not silently elevate, and does not ask Windows
+    /// AICountly Remote does not silently elevate, and does not ask Windows
     /// to stop asking. Where a task genuinely needs administrator rights, the
     /// person is told so.
     #[error("{0} needs administrator rights")]
@@ -240,7 +240,7 @@ pub trait PowerProvider: Send + Sync {
     ///
     /// `reason` is shown to whoever is at it, and recorded by the platform's
     /// own shutdown log — so a person walking up to a restarting machine can
-    /// see it was AICOUNTLY Remote and not a mystery.
+    /// see it was AICountly Remote and not a mystery.
     fn reboot(&self, reason: &str) -> PlatformResult<()>;
 
     /// Whether this process can actually restart the machine.

@@ -1,6 +1,6 @@
 [package]
 name = "aicountly-remote-service"
-description = "AICOUNTLY Remote Service — the Windows service that owns machine lifecycle, device presence and the named-pipe IPC channel."
+description = "AICountly Remote Service — the Windows service that owns machine lifecycle, device presence and the named-pipe IPC channel."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

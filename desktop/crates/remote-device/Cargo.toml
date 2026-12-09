@@ -1,6 +1,6 @@
 [package]
 name = "remote-device"
-description = "The platform traits every AICOUNTLY Remote desktop target implements: capture, input, clipboard, service, device info and power."
+description = "The platform traits every AICountly Remote desktop target implements: capture, input, clipboard, service, device info and power."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

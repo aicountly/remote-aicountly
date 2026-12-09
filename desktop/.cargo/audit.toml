@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# cargo-audit configuration for the AICOUNTLY Remote desktop workspace.
+# cargo-audit configuration for the AICountly Remote desktop workspace.
 #
 # `cargo audit --deny warnings` runs in CI, so a NEW advisory of any kind fails
 # the build. That is only useful if the standing ones are listed here with a

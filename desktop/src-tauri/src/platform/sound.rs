@@ -314,7 +314,7 @@ mod imp {
 
             let Some((format, channels, sample_rate, frame_bytes)) = described else {
                 return Err(
-                    "the sound card mixes in a format AICOUNTLY Remote does not read".into(),
+                    "the sound card mixes in a format AICountly Remote does not read".into(),
                 );
             };
 

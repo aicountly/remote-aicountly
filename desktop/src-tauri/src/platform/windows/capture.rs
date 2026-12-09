@@ -498,7 +498,7 @@ mod imp {
                 let item: GraphicsCaptureItem =
                     interop.CreateForMonitor(handle).map_err(|error| {
                         PlatformError::PermissionDenied(format!(
-                            "Windows would not let AICOUNTLY Remote capture this display: {}",
+                            "Windows would not let AICountly Remote capture this display: {}",
                             error.message()
                         ))
                     })?;

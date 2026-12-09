@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Check that AICOUNTLY Remote artifacts are signed, timestamped and chain to
+    Check that AICountly Remote artifacts are signed, timestamped and chain to
     a real certificate authority.
 
 .DESCRIPTION

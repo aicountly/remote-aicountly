@@ -71,7 +71,7 @@ pub fn version_label(version: &str, build: Option<&str>) -> String {
 }
 
 /// The product name, as a person sees it.
-pub const PRODUCT_NAME: &str = "AICOUNTLY Remote";
+pub const PRODUCT_NAME: &str = "AICountly Remote";
 
 #[cfg(test)]
 mod tests {

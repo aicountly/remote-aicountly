@@ -1635,7 +1635,7 @@ impl Agent {
             // person can act on: pick the screen at the machine.
             self.note_discarded_input(
                 "this computer has not matched the screen being shared yet, so there is no \
-                 display to apply input to — choose the shared screen in AICOUNTLY Remote",
+                 display to apply input to — choose the shared screen in AICountly Remote",
             );
 
             return Ok(Handled::Ignored);

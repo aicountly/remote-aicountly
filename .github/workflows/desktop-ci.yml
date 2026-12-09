@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Continuous integration for the AICOUNTLY Remote desktop agent.
+# Continuous integration for the AICountly Remote desktop agent.
 #
 # Separate from ci.yml because it has different runners, a different cache and
 # a much longer cold build: putting it in the same file would make every

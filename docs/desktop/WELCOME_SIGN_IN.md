@@ -79,6 +79,44 @@ An attempt nobody answers ends on its own: a timer marks it `expired` after
 Clicking the same button again within 2 s does nothing. Nothing new starts
 while a returned sign-in is being processed.
 
+## The workspace's sign-in
+
+The workspace is the web portal in a child webview (`portal.rs`). It never
+shows a sign-in page. `portal::navigation_for` refuses the AICountly sign-in
+pages (`/login`, `/logout`, `/auth`, `/register`, `/signup`, `/sso`, `/oauth`
+on `aicountly.com` and its subdomains) and the identity providers. It emits
+`aicountly-remote://portal-sign-in` instead, and the window shows this welcome
+screen in its `workspace` mode ("Welcome back. Sign in to open your
+workspace.", no "Create an account").
+
+For a computer that is registered already, the same browser sign-in skips the
+`ses_key` and enrolment and only exchanges the code for the `auth_token`
+(`Redeemed::Session`). The `auth_token` is held for the portal
+(`portal::stash_sign_in`), and the portal opens on
+`/auth/desktop#desktop_token=…`, which signs it in.
+
+The sign-in is held for the portal **before** the enrolment is recorded.
+Recording it makes the window open the portal straight away. When the token
+was held only after recording (1.0.0), the portal sometimes opened without it
+and showed the AICountly sign-in page inside the window, even though the
+browser sign-in had worked.
+
+## Signing out of the app
+
+**Sign out** (in the window's header, and a card in App settings) signs the
+person out of this app only. `portal_sign_out` drops any sign-in or hand-off
+still held for the portal, then runs one script in the workspace, on the
+portal's own origin only, that clears its `localStorage` and `sessionStorage`
+and does `location.replace('/')`. It emits `aicountly-remote://portal-sign-in`
+straight away, so the window shows the workspace welcome screen without
+waiting for the page's own redirect. The portal's `/logout` is never called,
+so the person stays signed in to AICountly in their browser and elsewhere.
+`clear_all_browsing_data` is not used either, because it would also clear the
+main window's own storage. The computer stays registered: unattended access,
+the background service and any session in progress are untouched, and the
+session banner and its Stop buttons stay above the welcome screen. To remove
+the computer itself, use **Sign this computer out** under This computer.
+
 ## Registration across devices
 
 The portal keeps `returnUrl`, PKCE and `state` through registration and its

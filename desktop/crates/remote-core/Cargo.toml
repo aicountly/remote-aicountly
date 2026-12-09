@@ -1,6 +1,6 @@
 [package]
 name = "remote-core"
-description = "The portable heart of the AICOUNTLY Remote desktop agent: configuration, the API client, the agent state machine and reconnection."
+description = "The portable heart of the AICountly Remote desktop agent: configuration, the API client, the agent state machine and reconnection."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

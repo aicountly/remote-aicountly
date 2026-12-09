@@ -1,4 +1,4 @@
-//! AICOUNTLY Remote Service — the machine half of the Windows agent.
+//! AICountly Remote Service — the machine half of the Windows agent.
 //!
 //! # Two processes, and why
 //!
@@ -70,13 +70,13 @@ pub use secure_desktop::{
 };
 
 /// The display name Windows shows in `services.msc`.
-pub const SERVICE_DISPLAY_NAME: &str = "AICOUNTLY Remote Service";
+pub const SERVICE_DISPLAY_NAME: &str = "AICountly Remote Service";
 
 /// The service's key name.
 pub const SERVICE_NAME: &str = "AicountlyRemoteService";
 
 /// What an administrator reads in the service's description column.
 pub const SERVICE_DESCRIPTION: &str =
-    "Keeps this computer reachable for AICOUNTLY Remote assistance sessions. \
+    "Keeps this computer reachable for AICountly Remote assistance sessions. \
      Screen sharing and remote control run in the signed-in user's own session, \
      not in this service.";

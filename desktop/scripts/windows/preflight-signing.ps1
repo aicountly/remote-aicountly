@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Read-only checks before a signed AICOUNTLY Remote release (SSL.com eSigner,
+    Read-only checks before a signed AICountly Remote release (SSL.com eSigner,
     OV code signing, on the owner's Windows PC).
 
 .DESCRIPTION

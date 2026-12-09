@@ -1,6 +1,6 @@
 [package]
 name = "remote-protocol"
-description = "The AICOUNTLY Remote control-channel protocol: input, clipboard, session control, framing and validation."
+description = "The AICountly Remote control-channel protocol: input, clipboard, session control, framing and validation."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

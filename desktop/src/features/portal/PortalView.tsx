@@ -4,7 +4,7 @@ import * as bridge from '../../services/tauri'
 import type { PortalBounds } from '../../services/tauri'
 
 /**
- * The AICOUNTLY Remote web portal, inside this window (`src-tauri/src/portal.rs`).
+ * The AICountly Remote web portal, inside this window (`src-tauri/src/portal.rs`).
  *
  * The portal is drawn by the operating system's web view as a layer **over**
  * this window, not inside its page — so this component's whole job is to keep
@@ -19,7 +19,7 @@ import type { PortalBounds } from '../../services/tauri'
  * permissions.
  *
  * Back, Reload and Open in browser are shown only while the portal is on a
- * sign-in page (`signInPage`): the AICOUNTLY sign-in, or an identity
+ * sign-in page (`signInPage`): the AICountly sign-in, or an identity
  * provider's, which is where somebody can get stuck. On the portal's own
  * pages they are signed in, the portal has its own menus, and the window's
  * header carries Reload and Open in browser as two small buttons instead.
@@ -59,6 +59,36 @@ export function PortalTools() {
           <path d="M20 4l-9 9" />
           <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
         </svg>
+      </button>
+    </div>
+  )
+}
+
+/** What "Sign out" does, said wherever it is offered. */
+export const SIGN_OUT_DESCRIPTION =
+  'Signs you out of this app only. You stay signed in to AICountly in your browser, and this computer stays registered.'
+
+/**
+ * Sign out of this app, for the window's header: the workspace forgets its
+ * sign-in and the welcome screen stands in. Not the browser, not the portal
+ * elsewhere, and not this computer's registration (`portal_sign_out`).
+ */
+export function SignOutTool({ onSignOut, busy = false }: { onSignOut: () => void; busy?: boolean }) {
+  return (
+    <div className="app__tools" role="group" aria-label="Your sign-in">
+      <button
+        type="button"
+        className="app__tool app__tool--labelled"
+        title={SIGN_OUT_DESCRIPTION}
+        onClick={onSignOut}
+        disabled={busy}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          <path d="M16 17l5-5-5-5" />
+          <path d="M21 12H9" />
+        </svg>
+        <span>Sign out</span>
       </button>
     </div>
   )
@@ -111,7 +141,7 @@ export function PortalView({
 
     bridge.portalShow(open, bounds).then(
       () => setError(null),
-      (caught: unknown) => setError(typeof caught === 'string' ? caught : 'AICOUNTLY Remote could not be opened here.'),
+      (caught: unknown) => setError(typeof caught === 'string' ? caught : 'AICountly Remote could not be opened here.'),
     )
   }, [path, navigateKey, hidden, measure])
 
@@ -148,7 +178,7 @@ export function PortalView({
   )
 
   return (
-    <section className={hidden ? 'portal portal--hidden' : 'portal'} aria-label="AICOUNTLY Remote">
+    <section className={hidden ? 'portal portal--hidden' : 'portal'} aria-label="AICountly Remote">
       {signInPage ? (
         <div className="portal__toolbar">
           <button type="button" className="portal__tool" onClick={() => void bridge.portalAction('back').catch(() => undefined)}>

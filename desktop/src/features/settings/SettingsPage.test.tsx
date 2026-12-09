@@ -63,7 +63,7 @@ function codec(status: CodecStatus, enabled = status.state !== 'disabled'): Code
 
 function about(overrides: Partial<About> = {}): About {
   return {
-    product: 'AICOUNTLY Remote',
+    product: 'AICountly Remote',
     version: '1.0.0',
     build: '202610301030',
     platform: 'Windows',
@@ -211,7 +211,7 @@ describe('the Video codec section', () => {
   it('keeps the address this computer connects to under Advanced', () => {
     render(<SettingsPage config={CONFIG} about={about()} onSave={vi.fn()} />)
 
-    const address = screen.getByLabelText('AICOUNTLY Remote address')
+    const address = screen.getByLabelText('AICountly Remote address')
 
     expect(address.closest('details')).not.toBeNull()
     expect(address.closest('details')).not.toHaveAttribute('open')
@@ -226,7 +226,7 @@ describe('the Video codec section', () => {
       platform: 'macOS',
       supportsSecureDesktop: false,
       supportsSound: false,
-      service: { ...about().service, running: false, detail: 'the AICOUNTLY Remote background service is not running' },
+      service: { ...about().service, running: false, detail: 'the AICountly Remote background service is not running' },
     })
 
     const { rerender } = render(<SettingsPage config={CONFIG} about={mac} onSave={vi.fn()} />)

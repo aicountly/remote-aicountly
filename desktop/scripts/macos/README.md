@@ -1,6 +1,6 @@
 # macOS
 
-AICOUNTLY Remote on macOS is a **control companion**: its owner shares an
+AICountly Remote on macOS is a **control companion**: its owner shares an
 entire screen from Chrome or Edge, links this Mac to that share, and somebody
 they grant control to in the browser uses this Mac's mouse and keyboard. The
 Mac captures nothing — the picture is the browser's. See

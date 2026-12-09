@@ -13,10 +13,10 @@ describe('ScreenRecordingNotice', () => {
   it('names the pane, under its macOS 15 name too, and says the app must be reopened', () => {
     render(<ScreenRecordingNotice computerName="Mac" onOpen={vi.fn()} />)
 
-    expect(screen.getByText('Allow AICOUNTLY Remote in Screen Recording')).toBeInTheDocument()
+    expect(screen.getByText('Allow AICountly Remote in Screen Recording')).toBeInTheDocument()
     expect(screen.getByText(/Privacy & Security → Screen Recording/)).toBeInTheDocument()
     expect(screen.getByText(/Screen & System Audio Recording/)).toBeInTheDocument()
-    expect(screen.getByText(/Quit and reopen AICOUNTLY Remote/)).toBeInTheDocument()
+    expect(screen.getByText(/Quit and reopen AICountly Remote/)).toBeInTheDocument()
     expect(screen.getByText(/cannot show its screen/)).toBeInTheDocument()
   })
 

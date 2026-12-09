@@ -34,7 +34,7 @@ export function DeviceCard({
   return (
     <section className="card">
       <h2 className="card__title">This {computerName}</h2>
-      <p className="card__subtitle">Signed in to AICOUNTLY Remote.</p>
+      <p className="card__subtitle">Signed in to AICountly Remote.</p>
 
       <div className="card__rows">
         <div className="row">

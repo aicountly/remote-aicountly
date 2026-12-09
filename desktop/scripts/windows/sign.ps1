@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Authenticode-sign the AICOUNTLY Remote binaries and installers.
+    Authenticode-sign the AICountly Remote binaries and installers.
 
 .DESCRIPTION
     Signing is separate from building on purpose. This script is the only one

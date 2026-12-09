@@ -58,7 +58,7 @@ fn checked(id: &str) -> Result<&str, String> {
 fn client(agent: &Agent) -> Result<remote_core::ApiClient, String> {
     agent
         .device_client()
-        .ok_or_else(|| "This computer is not signed in to AICOUNTLY Remote yet.".into())
+        .ok_or_else(|| "This computer is not signed in to AICountly Remote yet.".into())
 }
 
 /// The owner's computers, this one first, and how many there are.
@@ -81,11 +81,11 @@ pub async fn computer_history(
 /// Why a help session cannot be started now, if it cannot.
 fn help_refusal(state: &remote_core::AgentState, hosting: bool) -> Option<&'static str> {
     if !hosting {
-        return Some("This computer cannot show its screen in this version of AICOUNTLY Remote.");
+        return Some("This computer cannot show its screen in this version of AICountly Remote.");
     }
 
     if !state.is_enrolled() {
-        return Some("Sign this computer in to AICOUNTLY Remote first.");
+        return Some("Sign this computer in to AICountly Remote first.");
     }
 
     if state.is_session_active() {
@@ -131,7 +131,7 @@ pub async fn start_help_session(
         .map_err(say)?;
 
     if !is_id(&session.uuid) {
-        return Err("AICOUNTLY Remote returned a session this version cannot host.".into());
+        return Err("AICountly Remote returned a session this version cannot host.".into());
     }
 
     agent.request_help_session(&session.uuid);

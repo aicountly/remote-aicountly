@@ -7,7 +7,7 @@
 //! Installing and removing the service needs elevation, and this module does
 //! not attempt to obtain it silently. Where a person has to be asked, the
 //! answer is [`PlatformError::ElevationRequired`], which the UI turns into a
-//! button that triggers the normal Windows consent prompt. AICOUNTLY Remote
+//! button that triggers the normal Windows consent prompt. AICountly Remote
 //! does not disable UAC and does not try to get around it.
 
 #[cfg(target_os = "windows")]

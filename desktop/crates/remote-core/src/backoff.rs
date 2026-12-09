@@ -168,8 +168,8 @@ impl DisconnectReason {
     pub fn describe(self) -> &'static str {
         match self {
             Self::Network => "The network connection was lost.",
-            Self::TokenExpired => "Reconnecting to AICOUNTLY Remote.",
-            Self::ApiUnavailable => "AICOUNTLY Remote is not responding.",
+            Self::TokenExpired => "Reconnecting to AICountly Remote.",
+            Self::ApiUnavailable => "AICountly Remote is not responding.",
             Self::SignallingUnavailable => "The session service is not responding.",
             Self::DeviceRevoked => "This device was removed by an administrator.",
             Self::Suspending => "The computer is going to sleep.",

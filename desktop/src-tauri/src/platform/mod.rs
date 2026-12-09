@@ -165,7 +165,7 @@ pub fn supports_secure_desktop() -> bool {
 /// Whether this build has a real platform implementation at all — either
 /// role.
 ///
-/// The window renders a plain "AICOUNTLY Remote is not available on this
+/// The window renders a plain "AICountly Remote is not available on this
 /// operating system yet" when it does not, rather than a home screen full of
 /// controls that would every one of them fail.
 #[must_use]

@@ -1,6 +1,6 @@
 [package]
 name = "remote-security"
-description = "Device identity for AICOUNTLY Remote: the Ed25519 keypair, the canonical challenge, and the secure-storage abstraction."
+description = "Device identity for AICountly Remote: the Ed25519 keypair, the canonical challenge, and the secure-storage abstraction."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

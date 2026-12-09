@@ -9,7 +9,7 @@
  * the way.
  *
  * The renaming is not tidying. Tauri's NSIS bundle is called
- * `AICOUNTLY Remote_1.0.0_x64-setup.exe`, with a space in it; GitHub rewrites
+ * `AICountly Remote_1.0.0_x64-setup.exe`, with a space in it; GitHub rewrites
  * spaces in release asset names, so what comes back out of a release is not
  * reliably what went in. The website refuses a file name that is not a single
  * safe path segment, which is the correct rule and would refuse both. So the

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Build AICOUNTLY Remote for Windows: the service, the application and the
+    Build AICountly Remote for Windows: the service, the application and the
     installers.
 
 .DESCRIPTION
@@ -72,7 +72,7 @@ $desktopRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 Push-Location $desktopRoot
 
 try {
-    Write-Host "AICOUNTLY Remote — Windows build" -ForegroundColor Cyan
+    Write-Host "AICountly Remote — Windows build" -ForegroundColor Cyan
     Write-Host "  root:          $desktopRoot"
     Write-Host "  configuration: $Configuration"
     Write-Host "  target:        $Target"

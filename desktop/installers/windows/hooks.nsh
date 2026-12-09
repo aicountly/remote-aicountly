@@ -1,4 +1,4 @@
-; AICOUNTLY Remote — NSIS installer hooks.
+; AICountly Remote — NSIS installer hooks.
 ;
 ; Tauri generates the installer; these macros are the four points it hands
 ; control back. Everything here is the part Tauri does not know about: the
@@ -34,7 +34,7 @@
 ; `src-tauri/Cargo.toml` — NOT the product name. Tauri renames the main
 ; binary only when `mainBinaryName` is set in tauri.conf.json, and it is not;
 ; the bundler installs, shortcuts and registers `AicountlyRemote.exe`. This
-; said "AICOUNTLY Remote.exe", so the sign-in Run entry below pointed at a
+; said "AICountly Remote.exe", so the sign-in Run entry below pointed at a
 ; path that does not exist and the tray application never started with
 ; Windows.
 !define AICOUNTLY_APP_EXE "AicountlyRemote.exe"
@@ -54,6 +54,29 @@
 !define /ifndef SHCNE_ASSOCCHANGED 0x08000000
 !define /ifndef SHCNF_IDLIST       0x0000
 
+; ---------------------------------------------------------------------------
+; The directory page shows the product's own spelling.
+;
+; An upgrade restores the previous location from the registry before any page
+; shows, and a machine that had "AICOUNTLY Remote" gets that spelling back
+; even though the folder is the same one to Windows. Corrected here, after
+; .onInit restored it and before the directory page draws: only the default
+; location, only a difference of case. NSIS_HOOK_PREINSTALL renames the folder
+; itself to match. MUI2 calls this from its own .onGUIInit; Tauri's template
+; defines neither, and this file is included before its pages are declared.
+; Not run for a silent install (no GUI) — PREINSTALL still re-cases then.
+; ---------------------------------------------------------------------------
+Function AicountlyShowNewFolderName
+  Push $0
+  StrCpy $0 "$PROGRAMFILES64\${PRODUCTNAME}"
+  ; LogicLib's == ignores case: the same folder, perhaps spelt differently.
+  ${If} $INSTDIR == $0
+    StrCpy $INSTDIR $0
+  ${EndIf}
+  Pop $0
+FunctionEnd
+!define MUI_CUSTOMFUNCTION_GUIINIT AicountlyShowNewFolderName
+
 !macro NSIS_HOOK_PREINSTALL
   ; An upgrade must not write over a running service's binary. Stopping it
   ; first turns "file in use, reboot required" into an ordinary install.
@@ -63,7 +86,7 @@
   ; sleep still has its binary open when the files are copied. A machine that
   ; has no service yet (a first install) answers `sc query` with 1060 and
   ; skips all of this.
-  DetailPrint "Stopping the AICOUNTLY Remote service if it is running..."
+  DetailPrint "Stopping the AICountly Remote service if it is running..."
   Push $1
   nsExec::ExecToLog 'sc.exe query "${AICOUNTLY_SERVICE_NAME}"'
   Pop $0
@@ -81,6 +104,58 @@
     ${Loop}
   ${EndIf}
   Pop $1
+
+  ; The product was renamed from "AICOUNTLY Remote" to "AICountly Remote".
+  ; Windows treats the two as the same folder, so an upgrade finds the old
+  ; one and would keep its old spelling forever. AicountlyShowNewFolderName
+  ; (above) already put the new spelling in $INSTDIR for the directory page;
+  ; this renames the folder on disk to match, now the service is stopped.
+  ;
+  ; The disk is asked for the folder's real name (FindFirst on the exact
+  ; path returns it as stored), because $INSTDIR's spelling no longer says
+  ; how the folder is spelt. StrCmpS is case-sensitive: equal means there is
+  ; nothing to do. Only the default location is touched — a folder somebody
+  ; chose themselves is left exactly as they named it.
+  Push $2
+  Push $3
+  StrCpy $0 "$PROGRAMFILES64\${PRODUCTNAME}"
+  ${If} $INSTDIR == $0
+    StrCpy $3 ""
+    ClearErrors
+    FindFirst $2 $3 "$0"
+    ${IfNot} ${Errors}
+      FindClose $2
+    ${EndIf}
+    ${If} $3 != ""
+      StrCmpS $3 "${PRODUCTNAME}" recase_done
+      DetailPrint "Renaming the installation folder to ${PRODUCTNAME}..."
+      ; Section Install has just made the folder the working directory,
+      ; which holds it open; step out of it so it can be renamed.
+      SetOutPath "$TEMP"
+      ClearErrors
+      Rename "$PROGRAMFILES64\$3" "$PROGRAMFILES64\$3.recase"
+      ${IfNot} ${Errors}
+        Rename "$PROGRAMFILES64\$3.recase" "$0"
+        ${If} ${Errors}
+          Rename "$PROGRAMFILES64\$3.recase" "$PROGRAMFILES64\$3"
+        ${EndIf}
+      ${EndIf}
+      SetOutPath "$INSTDIR"
+      recase_done:
+    ${EndIf}
+    StrCpy $INSTDIR $0
+  ${EndIf}
+  Pop $3
+  Pop $2
+
+  ${If} ${FileExists} "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+    Rename "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$SMPROGRAMS\${PRODUCTNAME}.lnk.recase"
+    Rename "$SMPROGRAMS\${PRODUCTNAME}.lnk.recase" "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+  ${EndIf}
+  ${If} ${FileExists} "$DESKTOP\${PRODUCTNAME}.lnk"
+    Rename "$DESKTOP\${PRODUCTNAME}.lnk" "$DESKTOP\${PRODUCTNAME}.lnk.recase"
+    Rename "$DESKTOP\${PRODUCTNAME}.lnk.recase" "$DESKTOP\${PRODUCTNAME}.lnk"
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
@@ -113,7 +188,7 @@
   ; DPAPI machine scope plus additional entropy is what protects the key's
   ; contents rather than the ACL.
   ; ---------------------------------------------------------------------
-  DetailPrint "Preparing the AICOUNTLY Remote data directory..."
+  DetailPrint "Preparing the AICountly Remote data directory..."
   CreateDirectory "${AICOUNTLY_DATA_DIR}"
 
   nsExec::ExecToLog 'icacls "${AICOUNTLY_DATA_DIR}" /inheritance:r'
@@ -134,7 +209,7 @@
   ; an installer install as on a support engineer's manual one.
   ; ---------------------------------------------------------------------
   ${If} ${FileExists} "$INSTDIR\${AICOUNTLY_SERVICE_EXE}"
-    DetailPrint "Registering the AICOUNTLY Remote service..."
+    DetailPrint "Registering the AICountly Remote service..."
     nsExec::ExecToLog '"$INSTDIR\${AICOUNTLY_SERVICE_EXE}" --uninstall'
     Pop $0
 
@@ -159,11 +234,11 @@
       ; Not fatal. The machine still works for attended sessions started from
       ; the tray application; what it loses is being reachable before somebody
       ; signs in. Saying so beats failing the whole installation.
-      DetailPrint "The AICOUNTLY Remote service could not be registered (code $0)."
+      DetailPrint "The AICountly Remote service could not be registered (code $0)."
       DetailPrint "Attended sessions will still work. See docs/desktop/WINDOWS_AGENT.md."
     ${EndIf}
   ${Else}
-    DetailPrint "The AICOUNTLY Remote service was not included in this build."
+    DetailPrint "The AICountly Remote service was not included in this build."
   ${EndIf}
 
   ; ---------------------------------------------------------------------
@@ -175,7 +250,7 @@
   ; to whoever signs in, and it is an ordinary Run value that a person can
   ; see in Task Manager's Startup tab and turn off.
   ; ---------------------------------------------------------------------
-  WriteRegStr HKLM "${AICOUNTLY_RUN_KEY}" "AICOUNTLY Remote" '"$INSTDIR\${AICOUNTLY_APP_EXE}" --background'
+  WriteRegStr HKLM "${AICOUNTLY_RUN_KEY}" "AICountly Remote" '"$INSTDIR\${AICOUNTLY_APP_EXE}" --background'
 
   ; ---------------------------------------------------------------------
   ; Tell Explorer the shortcuts and registry entries it just read are worth
@@ -200,7 +275,7 @@
   ; Stop and deregister before the files go. A service whose binary has been
   ; deleted but which is still registered is the leftover an administrator
   ; finds months later, and it survives a reboot.
-  DetailPrint "Removing the AICOUNTLY Remote service..."
+  DetailPrint "Removing the AICountly Remote service..."
   ${If} ${FileExists} "$INSTDIR\${AICOUNTLY_SERVICE_EXE}"
     nsExec::ExecToLog '"$INSTDIR\${AICOUNTLY_SERVICE_EXE}" --uninstall'
     Pop $0
@@ -213,7 +288,7 @@
   nsExec::ExecToLog 'sc.exe delete "${AICOUNTLY_SERVICE_NAME}"'
   Pop $0
 
-  DeleteRegValue HKLM "${AICOUNTLY_RUN_KEY}" "AICOUNTLY Remote"
+  DeleteRegValue HKLM "${AICOUNTLY_RUN_KEY}" "AICountly Remote"
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
@@ -228,14 +303,14 @@
   ; what they asked for.
   ;
   ; The cost is that reinstalling means enrolling again, which takes an
-  ; AICOUNTLY sign-in. That is the right way round.
+  ; AICountly sign-in. That is the right way round.
   ;
   ; The device's *row* is not deleted by this: the server is the authority on
   ; that, and an administrator removes it from the Computers page. What this
   ; guarantees is that the machine can no longer prove possession of the key,
   ; so the row cannot be used from here whether or not anybody removes it.
   ; ---------------------------------------------------------------------
-  DetailPrint "Removing this computer's AICOUNTLY Remote identity..."
+  DetailPrint "Removing this computer's AICountly Remote identity..."
   ; `device-signing-key.key` is the DPAPI blob — the name comes from
   ; `remote_security::DEVICE_KEY_ENTRY` and the `.key` suffix the Windows
   ; secure-storage provider appends.
@@ -274,5 +349,5 @@
   Delete "${AICOUNTLY_DATA_DIR}\logs\service.log.1"
   RMDir "${AICOUNTLY_DATA_DIR}\logs"
   RMDir "${AICOUNTLY_DATA_DIR}"
-  RMDir "$COMMONPROGRAMDATA\AICOUNTLY"
+  RMDir "$COMMONPROGRAMDATA\AICountly"
 !macroend

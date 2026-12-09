@@ -1,6 +1,6 @@
 [package]
 name = "aicountly-remote-desktop"
-description = "AICOUNTLY Remote — the desktop agent's user-session process: tray, window, capture, input and the WebRTC session."
+description = "AICountly Remote — the desktop agent's user-session process: tray, window, capture, input and the WebRTC session."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

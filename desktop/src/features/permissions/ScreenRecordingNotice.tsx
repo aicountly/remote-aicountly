@@ -23,7 +23,7 @@ export function ScreenRecordingNotice({
 }) {
   return (
     <div className="notice notice--info" role="note" style={{ marginBottom: 'var(--space-4)' }}>
-      <p className="notice__title">Allow AICOUNTLY Remote in Screen Recording</p>
+      <p className="notice__title">Allow AICountly Remote in Screen Recording</p>
       <p>
         macOS only lets an app show this {computerName}&apos;s screen in a session after you allow it:
       </p>
@@ -32,15 +32,15 @@ export function ScreenRecordingNotice({
           Open System Settings → Privacy &amp; Security → Screen Recording (on macOS 15 it is called
           Screen &amp; System Audio Recording).
         </li>
-        <li>Turn on <strong>AICOUNTLY Remote</strong>.</li>
+        <li>Turn on <strong>AICountly Remote</strong>.</li>
         <li>
-          Quit and reopen AICOUNTLY Remote when macOS asks — the permission takes effect only once the app
+          Quit and reopen AICountly Remote when macOS asks — the permission takes effect only once the app
           has restarted.
         </li>
       </ol>
       <p>
         Until then a session on this {computerName} cannot show its screen. macOS 15 may also ask again from
-        time to time whether AICOUNTLY Remote can keep recording; choose Allow to keep sessions showing it.
+        time to time whether AICountly Remote can keep recording; choose Allow to keep sessions showing it.
       </p>
       <div className="session-banner__actions">
         <button type="button" className="btn btn--secondary" onClick={onOpen} disabled={busy}>

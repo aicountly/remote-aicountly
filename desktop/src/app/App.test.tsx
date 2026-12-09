@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -14,7 +14,20 @@ import type { About, AgentConfig, AgentState, CodecView, PermissionSummary, Sess
 const core = vi.hoisted(() => ({ invoke: vi.fn() }))
 
 vi.mock('@tauri-apps/api/core', () => core)
-vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => undefined) }))
+/** The window's event listeners, by event name, so a test can deliver one. */
+const events = vi.hoisted(() => new Map<string, Set<(event: { payload: unknown }) => void>>())
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    const handlers = events.get(name) ?? new Set()
+    handlers.add(handler)
+    events.set(name, handlers)
+    return () => handlers.delete(handler)
+  }),
+}))
+
+function deliver(name: string, payload: unknown) {
+  act(() => events.get(name)?.forEach((handler) => handler({ payload })))
+}
 
 const { default: App } = await import('./App')
 const { forgetPortalPage } = await import('../features/portal/PortalView')
@@ -49,7 +62,7 @@ const CODEC: CodecView = {
 
 function about(overrides: Partial<About> = {}): About {
   return {
-    product: 'AICOUNTLY Remote',
+    product: 'AICountly Remote',
     version: '1.0.0',
     build: '202611140900',
     platform: 'Windows',
@@ -119,6 +132,7 @@ function answers(table: Record<string, Answer>) {
     computer_history: { sessions: [], events: [] },
     list_computers: { computers: [], count: 0 },
     help_participants: { waiting: [], joined: [] },
+    browser_sign_in_status: { phase: 'idle', intent: 'sign_in', message: null },
     ...table,
   }
 
@@ -141,6 +155,7 @@ async function tab(name: string): Promise<HTMLElement> {
 }
 
 beforeEach(() => {
+  events.clear()
   core.invoke.mockReset()
   forgetPortalPage()
 })
@@ -195,12 +210,100 @@ describe('the window', () => {
     expect(screen.getByRole('button', { name: 'Stop control' })).toBeEnabled()
   })
 
+  /**
+   * The workspace's own sign-in page is never shown in this window: when the
+   * portal goes to it, the welcome screen stands in, and a browser sign-in
+   * brings the workspace back.
+   */
+  it('shows the welcome screen instead of the portal sign-in page, and the workspace after signing in', async () => {
+    answers({ get_state: state({ status: 'online' }) })
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.portal')).not.toBeNull())
+    await waitFor(() => expect(events.has('aicountly-remote://portal-sign-in')).toBe(true))
+
+    deliver('aicountly-remote://portal-sign-in', null)
+
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
+    expect(screen.getByText('Sign in to open your workspace.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create an account' })).toBeNull()
+    expect(container.querySelector('.portal')).toBeNull()
+
+    deliver('aicountly-remote://browser-sign-in', { phase: 'done', intent: 'sign_in', message: null })
+
+    await waitFor(() => expect(container.querySelector('.portal')).not.toBeNull())
+    expect(screen.queryByRole('heading', { name: 'Welcome back.' })).toBeNull()
+  })
+
+  it('keeps a running session and its Stop button on screen while the workspace asks for a sign-in', async () => {
+    answers({
+      get_state: state({
+        status: 'in_session',
+        ...session({ control: { state: 'granted', clipboard: false, requesterUuid: null, requesterName: null } }),
+      }),
+    })
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Stop control' })).toBeInTheDocument()
+    await waitFor(() => expect(events.has('aicountly-remote://portal-sign-in')).toBe(true))
+
+    deliver('aicountly-remote://portal-sign-in', null)
+
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop control' })).toBeInTheDocument()
+  })
+
+  /**
+   * "Sign out" signs out of the app only: the workspace forgets its sign-in
+   * and the welcome screen stands in. The computer stays registered — nothing
+   * that unregisters it is called.
+   */
+  it('signs out of the app only, from the header, and shows the welcome screen', async () => {
+    answers({ get_state: state({ status: 'online' }), portal_sign_out: undefined })
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.portal')).not.toBeNull())
+    await waitFor(() => expect(events.has('aicountly-remote://portal-sign-in')).toBe(true))
+
+    const signOut = screen.getByRole('button', { name: 'Sign out' })
+    expect(signOut).toHaveAttribute('title', expect.stringContaining('this app only'))
+
+    await userEvent.click(signOut)
+    // As the Rust side does once the portal has forgotten its sign-in.
+    deliver('aicountly-remote://portal-sign-in', null)
+
+    expect(called('portal_sign_out')).toBe(true)
+    expect(called('unregister_device')).toBe(false)
+    expect(called('portal_action')).toBe(false)
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
+    expect(screen.getByText('Sign in to open your workspace.')).toBeInTheDocument()
+    expect(container.querySelector('.portal')).toBeNull()
+  })
+
+  it('offers Sign out in App settings, and keeps a running session on screen after it', async () => {
+    answers({
+      get_state: state({
+        status: 'in_session',
+        ...session({ control: { state: 'granted', clipboard: false, requesterUuid: null, requesterName: null } }),
+      }),
+      portal_sign_out: undefined,
+    })
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Stop control' })).toBeInTheDocument()
+
+    await userEvent.click(await tab('App settings'))
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out of this app' }))
+
+    await waitFor(() => expect(called('portal_sign_out')).toBe(true))
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop control' })).toBeInTheDocument()
+    // Signed out already: no second Sign out.
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+  })
+
   /** Every failure used to read "Something went wrong.", whatever the Rust side had said. */
   it('shows a failure in the words the Rust side gave for it', async () => {
     answers({
       get_state: state({ status: 'online' }),
       start_help_session: () => {
-        throw 'AICOUNTLY Remote could not be reached. Check the internet connection and try again.'
+        throw 'AICountly Remote could not be reached. Check the internet connection and try again.'
       },
     })
 
@@ -210,7 +313,7 @@ describe('the window', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Get a code' }))
 
     expect(
-      await screen.findByText('AICOUNTLY Remote could not be reached. Check the internet connection and try again.'),
+      await screen.findByText('AICountly Remote could not be reached. Check the internet connection and try again.'),
     ).toBeInTheDocument()
     expect(screen.queryByText('Something went wrong.')).not.toBeInTheDocument()
   })
@@ -223,12 +326,12 @@ describe('the window', () => {
 
     render(<App />)
 
-    expect(await screen.findByText('This computer is not connected to AICOUNTLY Remote')).toBeInTheDocument()
+    expect(await screen.findByText('This computer is not connected to AICountly Remote')).toBeInTheDocument()
     expect(screen.getByText(/The network connection was lost\./)).toBeInTheDocument()
 
     await userEvent.click(await tab('Get help'))
 
-    expect(screen.getByText('This computer is not connected to AICOUNTLY Remote')).toBeInTheDocument()
+    expect(screen.getByText('This computer is not connected to AICountly Remote')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Get a code' })).toBeDisabled()
   })
 

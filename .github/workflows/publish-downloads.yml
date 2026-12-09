@@ -35,7 +35,7 @@
 # A manifest that names a file is this workflow's word that it already looked.
 # Nothing here may write the manifest first, and nothing may write it at all
 # if step 2 did not pass.
-name: Publish AICOUNTLY Remote to downloads.aicountly.com
+name: Publish AICountly Remote to downloads.aicountly.com
 
 on:
   workflow_dispatch:
@@ -171,7 +171,7 @@ jobs:
             exit 1
           fi
           if [ -n "${BUILD}" ] && ! printf '%s' "${BUILD}" | grep -Eq '^[0-9]{12}$'; then
-            echo "::error title=Not a build number::'${BUILD}' is not a build number. It is twelve digits, yyyyMMddHHmm, as in a release named 'AICOUNTLY Remote 1.0.0 (build 202610301030)'."
+            echo "::error title=Not a build number::'${BUILD}' is not a build number. It is twelve digits, yyyyMMddHHmm, as in a release named 'AICountly Remote 1.0.0 (build 202610301030)'."
             exit 1
           fi
 

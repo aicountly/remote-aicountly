@@ -1,6 +1,6 @@
 [package]
 name = "remote-webrtc"
-description = "The WebRTC seam for AICOUNTLY Remote: one trait the agent talks to, one implementation behind it."
+description = "The WebRTC seam for AICountly Remote: one trait the agent talks to, one implementation behind it."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

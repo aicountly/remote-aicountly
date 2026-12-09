@@ -131,7 +131,7 @@ describe('PortalView', () => {
   })
 
   it('says so when the portal could not be opened', async () => {
-    bridge.portalShow.mockRejectedValue("AICOUNTLY Remote's address is not set up for this computer.")
+    bridge.portalShow.mockRejectedValue("AICountly Remote's address is not set up for this computer.")
 
     render(<PortalView path="/" />)
 

@@ -103,7 +103,7 @@ describe('GetHelp', () => {
     render(<GetHelp {...props({ offline: true })} />)
 
     expect(screen.getByRole('button', { name: 'Get a code' })).toBeDisabled()
-    expect(screen.getByText(/is not connected to AICOUNTLY Remote at the moment/i)).toBeInTheDocument()
+    expect(screen.getByText(/is not connected to AICountly Remote at the moment/i)).toBeInTheDocument()
   })
 
   /** The stop button on this card is never greyed out by something else in flight. */

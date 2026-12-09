@@ -7,7 +7,7 @@
 //! requires. The hardened runtime brings **library validation**: the process
 //! may load only libraries signed by Apple or by the same team as the
 //! application. Cisco's OpenH264 dylib is signed by Cisco, if at all — never
-//! by AICOUNTLY's team — and it cannot be re-signed by us either: Cisco's
+//! by AICountly's team — and it cannot be re-signed by us either: Cisco's
 //! patent licence covers *Cisco's* binary, downloaded from Cisco onto the
 //! person's Mac, and a copy we had modified or redistributed would not be that
 //! (docs/legal/OPENH264.md). So the only way a hardened, notarised build can

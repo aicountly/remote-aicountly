@@ -37,9 +37,9 @@ pub use agent::{Agent, AgentError};
 use remote_core::AGENT_VERSION;
 
 /// The product name, as a person sees it.
-pub const PRODUCT_NAME: &str = "AICOUNTLY Remote";
+pub const PRODUCT_NAME: &str = "AICountly Remote";
 
-/// AICOUNTLY's privacy policy — the page the web app's consent banner links
+/// AICountly's privacy policy — the page the web app's consent banner links
 /// to — linked from the About panel, because an application that can be
 /// handed control of a computer should say where its privacy terms are.
 pub const PRIVACY_POLICY_URL: &str = "https://aicountly.com/privacy-policy";
@@ -271,6 +271,7 @@ pub fn run() {
             commands::portal_set_bounds,
             commands::portal_hide,
             commands::portal_action,
+            commands::portal_sign_out,
             commands::about,
             commands::show_log_folder,
             commands::computers::list_computers,
@@ -343,7 +344,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             // Closing the window hides it; it does not quit. The tray menu
-            // spells the difference out — "Close window" and "Quit AICOUNTLY
+            // spells the difference out — "Close window" and "Quit AICountly
             // Remote" are separate items — because quitting the UI on a
             // machine an administrator enabled unattended access for is a
             // decision, not an accident.
@@ -366,7 +367,7 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("AICOUNTLY Remote failed to start")
+        .expect("AICountly Remote failed to start")
         .run(on_run_event);
 }
 
@@ -502,29 +503,29 @@ mod tests {
     #[test]
     fn the_sign_in_run_entry_starts_in_the_background() {
         assert!(is_background_launch([
-            "AICOUNTLY Remote.exe",
+            "AICountly Remote.exe",
             "--background"
         ]));
     }
 
     #[test]
     fn a_plain_start_shows_the_window() {
-        assert!(!is_background_launch(["AICOUNTLY Remote.exe"]));
+        assert!(!is_background_launch(["AICountly Remote.exe"]));
         assert!(!is_background_launch(Vec::<String>::new()));
     }
 
     #[test]
     fn only_the_exact_argument_counts() {
         assert!(!is_background_launch([
-            "AICOUNTLY Remote.exe",
+            "AICountly Remote.exe",
             "--background=false"
         ]));
         assert!(!is_background_launch([
-            "AICOUNTLY Remote.exe",
+            "AICountly Remote.exe",
             "background"
         ]));
         assert!(!is_background_launch([
-            "AICOUNTLY Remote.exe",
+            "AICountly Remote.exe",
             "--Background"
         ]));
     }

@@ -52,7 +52,7 @@ describe('the update check when the window opens', () => {
     render(<Updates sessionActive={false} />)
 
     const dialog = await screen.findByRole('dialog', { name: 'Update available' })
-    expect(dialog).toHaveTextContent('AICOUNTLY Remote 1.1.0 is available. You have 1.0.0.')
+    expect(dialog).toHaveTextContent('AICountly Remote 1.1.0 is available. You have 1.0.0.')
     expect(screen.getByRole('button', { name: 'Install update' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument()
     expect(bridge.checkForUpdate).toHaveBeenCalledTimes(1)
@@ -67,7 +67,7 @@ describe('the update check when the window opens', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Update available' })
     expect(dialog).toHaveTextContent(
-      'AICOUNTLY Remote 1.0.0 (build 202610301030) is available. You have 1.0.0 (build 202610300712).',
+      'AICountly Remote 1.0.0 (build 202610301030) is available. You have 1.0.0 (build 202610300712).',
     )
   })
 
@@ -114,7 +114,7 @@ describe('Skip', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Skip' }))
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByText('A new version of AICOUNTLY Remote is available')).toBeInTheDocument()
+    expect(screen.getByText('A new version of AICountly Remote is available')).toBeInTheDocument()
     expect(screen.getByText(/Version 1\.1\.0 is ready to install/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Update now' })).toBeInTheDocument()
     expect(bridge.installUpdate).not.toHaveBeenCalled()
@@ -154,11 +154,11 @@ describe('Install update', () => {
 
     expect(screen.getByRole('button', { name: 'Downloading…' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled()
-    expect(screen.getByText(/Downloading AICOUNTLY Remote 1\.1\.0/)).toBeInTheDocument()
+    expect(screen.getByText(/Downloading AICountly Remote 1\.1\.0/)).toBeInTheDocument()
 
     finish({ version: '1.1.0', platform: 'windows', closesInSeconds: 4 })
 
-    expect(await screen.findByText(/AICOUNTLY Remote closes in 4 seconds so it can be updated/)).toBeInTheDocument()
+    expect(await screen.findByText(/AICountly Remote closes in 4 seconds so it can be updated/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Install update' })).not.toBeInTheDocument()
   })
 
@@ -169,7 +169,7 @@ describe('Install update', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Install update' }))
 
-    expect(await screen.findByText(/Drag AICOUNTLY Remote into Applications/)).toBeInTheDocument()
+    expect(await screen.findByText(/Drag AICountly Remote into Applications/)).toBeInTheDocument()
   })
 
   it('says what went wrong, offers the download page, and lets the person carry on', async () => {

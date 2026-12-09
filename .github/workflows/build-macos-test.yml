@@ -1,4 +1,4 @@
-# Build AICOUNTLY Remote for macOS, for the owner's own testing of the control companion
+# Build AICountly Remote for macOS, for the owner's own testing of the control companion
 # (docs/desktop/CONTROL_COMPANION.md). Manual only — it uses a macOS runner, which costs Actions minutes.
 #
 # This is NOT a release: no notarisation, no update feed, no publishing. The artifact is an Apple Silicon .dmg plus a
@@ -13,7 +13,7 @@
 #     as a new app, so Accessibility must be granted again after each install.
 # A Developer ID certificate and notarisation are needed before anyone else installs it (WINDOWS_RELEASE.md's macOS
 # counterpart); they are not part of this workflow.
-name: Build AICOUNTLY Remote for macOS (test)
+name: Build AICountly Remote for macOS (test)
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ on:
         type: string
         default: main
       environment:
-        description: Which AICOUNTLY Remote the bundled config.json points the app at
+        description: Which AICountly Remote the bundled config.json points the app at
         type: choice
         options: [sandbox, production]
         default: sandbox
@@ -129,15 +129,15 @@ jobs:
           signed="ad-hoc signed: macOS asks for Accessibility again after every new build"
           [ "$IDENTITY" != "-" ] && signed="signed with: $IDENTITY"
           cat > "$out/INSTALL.txt" <<TXT
-          AICOUNTLY Remote for macOS — test build ($ENVIRONMENT)
+          AICountly Remote for macOS — test build ($ENVIRONMENT)
           Built from $(git rev-parse --short HEAD); $signed. Not notarised: for your own testing only.
 
-          1. Open the .dmg and drag "AICOUNTLY Remote" to Applications.
+          1. Open the .dmg and drag "AICountly Remote" to Applications.
           2. In Terminal:
-               xattr -dr com.apple.quarantine "/Applications/AICOUNTLY Remote.app"
+               xattr -dr com.apple.quarantine "/Applications/AICountly Remote.app"
                mkdir -p "\$HOME/Library/Application Support/AICOUNTLY/Remote"
                cp config.json "\$HOME/Library/Application Support/AICOUNTLY/Remote/config.json"
-          3. Open AICOUNTLY Remote and sign in to $ENVIRONMENT with your AICOUNTLY account.
+          3. Open AICountly Remote and sign in to $ENVIRONMENT with your AICountly account.
           4. When asked, allow it in System Settings → Privacy & Security → Accessibility, then reopen it.
              (No Screen Recording permission is needed: the picture comes from your browser's share.)
           TXT

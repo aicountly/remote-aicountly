@@ -1,4 +1,4 @@
-# Build, sign and notarise AICOUNTLY Remote for macOS.
+# Build, sign and notarise AICountly Remote for macOS.
 #
 # MANUAL ONLY, the same as the Windows release: merging something must never
 # produce a build anybody can be handed.
@@ -27,7 +27,7 @@
 # built from one commit land in one release -- whichever workflow runs second
 # adds its artefacts to the release the first one created -- and
 # `publish-downloads.yml` takes the newest build of each platform.
-name: Release AICOUNTLY Remote for macOS
+name: Release AICountly Remote for macOS
 
 on:
   workflow_dispatch:
@@ -306,7 +306,7 @@ jobs:
           failed=0
 
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            app="target/${target}/release/bundle/macos/AICOUNTLY Remote.app"
+            app="target/${target}/release/bundle/macos/AICountly Remote.app"
             echo "::group::${target}"
 
             if codesign --verify --deep --strict --verbose=2 "${app}"; then
@@ -349,7 +349,7 @@ jobs:
         run: |
           set -euo pipefail
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            app="target/${target}/release/bundle/macos/AICOUNTLY Remote.app"
+            app="target/${target}/release/bundle/macos/AICountly Remote.app"
             codesign --verify --deep --strict --verbose=2 "${app}"
             ls -la "target/${target}/release/bundle/dmg/"*.dmg
           done
@@ -398,7 +398,7 @@ jobs:
 
           That dialog is correct: nothing in this disk image vouches for who built it,
           and nothing stops somebody else shipping one that claims the same name.
-          AICOUNTLY Remote asks for Accessibility permission because that is how it
+          AICountly Remote asks for Accessibility permission because that is how it
           controls the machine, so check the SHA-256 in SHA256SUMS-macos.txt against
           the file you downloaded before you grant it.
 
@@ -447,7 +447,7 @@ jobs:
         with:
           tag_name: ${{ steps.stamp.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: AICOUNTLY Remote ${{ inputs.version }} (build ${{ steps.stamp.outputs.build }})
+          name: AICountly Remote ${{ inputs.version }} (build ${{ steps.stamp.outputs.build }})
           prerelease: ${{ inputs.channel == 'beta' }}
           draft: false
           files: desktop/release/*
@@ -456,7 +456,7 @@ jobs:
           # platform's build is signed, and both have to survive.
           append_body: true
           body: |
-            AICOUNTLY Remote for macOS ${{ inputs.version }}, build ${{ steps.stamp.outputs.build }} (${{ inputs.channel }}).
+            AICountly Remote for macOS ${{ inputs.version }}, build ${{ steps.stamp.outputs.build }} (${{ inputs.channel }}).
 
             ${{ inputs.allow_unsigned && 'macOS: **NOT signed with a Developer ID certificate and NOT notarised.** macOS blocks the first launch; allow it from System Settings > Privacy & Security. See UNSIGNED-macos.txt in the assets. Verify a download against `SHA256SUMS-macos.txt`.' || 'macOS: signed with a Developer ID certificate and notarised by Apple, so it opens from a download without a security warning. Verify a download against `SHA256SUMS-macos.txt`, and check the notarisation with `xcrun stapler validate Aicountly-Remote-*.dmg`.' }}
 

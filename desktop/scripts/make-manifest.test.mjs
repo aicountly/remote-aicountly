@@ -95,17 +95,17 @@ describe('peIsSigned', () => {
 
 describe('classify', () => {
   it('reads the platform, architecture and kind out of a build name', () => {
-    assert.deepEqual(classify('AICOUNTLY Remote_1.0.0_x64-setup.exe'), {
+    assert.deepEqual(classify('AICountly Remote_1.0.0_x64-setup.exe'), {
       platform: 'windows',
       arch: 'x64',
       kind: 'installer',
     })
-    assert.deepEqual(classify('AICOUNTLY.Remote_1.0.0_arm64-setup.exe'), {
+    assert.deepEqual(classify('AICountly.Remote_1.0.0_arm64-setup.exe'), {
       platform: 'windows',
       arch: 'arm64',
       kind: 'installer',
     })
-    assert.deepEqual(classify('AICOUNTLY Remote_1.0.0_aarch64.dmg'), {
+    assert.deepEqual(classify('AICountly Remote_1.0.0_aarch64.dmg'), {
       platform: 'macos',
       arch: 'arm64',
       kind: 'disk-image',
@@ -125,7 +125,7 @@ describe('classify', () => {
       'INSTALL.txt',
       'Remote_1.0.0_x64-setup.exe.blockmap',
       'Remote.exe.sig',
-      'AICOUNTLY Remote_1.0.0_x64.__uninstaller.exe',
+      'AICountly Remote_1.0.0_x64.__uninstaller.exe',
       'notes.md',
     ]) {
       assert.equal(classify(name), null, `${name} is not a build`)
@@ -137,12 +137,12 @@ describe('buildOf', () => {
   it('reads the build number the release workflows put into a name', () => {
     assert.equal(buildOf('Aicountly-Remote-1.0.0-b202610301030-x64-Setup.exe'), '202610301030')
     assert.equal(buildOf('Aicountly-Remote-1.0.0-b202610301030-arm64.dmg'), '202610301030')
-    assert.equal(buildOf('AICOUNTLY.Remote_1.0.0_b202610301030_x64-setup.exe'), '202610301030', 'as GitHub rewrites a name')
+    assert.equal(buildOf('AICountly.Remote_1.0.0_b202610301030_x64-setup.exe'), '202610301030', 'as GitHub rewrites a name')
   })
 
   it('is empty for a name from before builds were numbered, or anything that only looks like one', () => {
     for (const name of [
-      'AICOUNTLY Remote_1.0.0_x64-setup.exe',
+      'AICountly Remote_1.0.0_x64-setup.exe',
       'Aicountly-Remote-1.0.0-x64-Setup.exe',
       'Aicountly-Remote-1.0.0-b2026103010-x64-Setup.exe',
       'Aicountly-Remote-1.0.0-b2026103010301-x64-Setup.exe',
@@ -242,8 +242,8 @@ describe('makeManifest', () => {
   it('renames the builds, hashes them, and describes what is now there', async () => {
     const body = 'installer bytes'
     const dir = await release({
-      'AICOUNTLY Remote_1.0.0_x64-setup.exe': body,
-      'SHA256SUMS.txt': `${sha(body)}  AICOUNTLY Remote_1.0.0_x64-setup.exe\n`,
+      'AICountly Remote_1.0.0_x64-setup.exe': body,
+      'SHA256SUMS.txt': `${sha(body)}  AICountly Remote_1.0.0_x64-setup.exe\n`,
     })
 
     const manifest = await makeManifest({
@@ -276,7 +276,7 @@ describe('makeManifest', () => {
     // installer somebody will actually have downloaded.
     const present = await readdir(dir)
     assert.ok(present.includes('Aicountly-Remote-1.0.0-x64-Setup.exe'))
-    assert.ok(!present.includes('AICOUNTLY Remote_1.0.0_x64-setup.exe'))
+    assert.ok(!present.includes('AICountly Remote_1.0.0_x64-setup.exe'))
     assert.equal(
       await readFile(join(dir, 'SHA256SUMS.txt'), 'utf8'),
       `${sha(body)}  Aicountly-Remote-1.0.0-x64-Setup.exe\n`,
@@ -325,7 +325,7 @@ describe('makeManifest', () => {
 
   it('refuses to publish when two builds would take the same name', async () => {
     const dir = await release({
-      'AICOUNTLY Remote_1.0.0_x64-setup.exe': 'one',
+      'AICountly Remote_1.0.0_x64-setup.exe': 'one',
       'aicountly-remote-x64.exe': 'another',
     })
 
@@ -344,10 +344,10 @@ describe('makeManifest', () => {
     const win = 'windows installer bytes'
     const mac = 'mac disk image bytes'
     const dir = await release({
-      'AICOUNTLY Remote_1.0.0_x64-setup.exe': win,
-      'AICOUNTLY Remote_1.0.0_aarch64.dmg': mac,
-      'SHA256SUMS.txt': `${sha(win)}  AICOUNTLY Remote_1.0.0_x64-setup.exe\n`,
-      'SHA256SUMS-macos.txt': `${sha(mac)}  AICOUNTLY Remote_1.0.0_aarch64.dmg\n`,
+      'AICountly Remote_1.0.0_x64-setup.exe': win,
+      'AICountly Remote_1.0.0_aarch64.dmg': mac,
+      'SHA256SUMS.txt': `${sha(win)}  AICountly Remote_1.0.0_x64-setup.exe\n`,
+      'SHA256SUMS-macos.txt': `${sha(mac)}  AICountly Remote_1.0.0_aarch64.dmg\n`,
     })
 
     const manifest = await makeManifest({

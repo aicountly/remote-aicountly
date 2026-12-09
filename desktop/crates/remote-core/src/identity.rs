@@ -2,7 +2,7 @@
 //! identity portal's native-app flow (one-time code + PKCE).
 //!
 //! The portal (`my.aicountly.com`, `AgentConfig::portal_url`) already serves
-//! this flow to every AICOUNTLY native app (its
+//! this flow to every AICountly native app (its
 //! `AICOUNTLY_AUTH_WORKFLOW.md` §18.8.4), and this is Remote's side of it:
 //!
 //! ```text
@@ -49,10 +49,17 @@ pub const PRODUCT_KEY: &str = "remote";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Intent {
-    /// Sign in with an existing AICOUNTLY account.
+    /// Sign in with an existing AICountly account.
     SignIn,
     /// Create an account, then come back signed in.
     Register,
+    /// Pick which of the accounts signed in on the browser to use — the
+    /// portal's account chooser (`prompt=select_account`). The workspace's
+    /// "Switch account" and "Choose an account".
+    ChooseAccount,
+    /// Sign one more account in on the browser, then use it (`add=1`). The
+    /// workspace's "Add account".
+    AddAccount,
 }
 
 /// One attempt's secrets: the PKCE verifier and the `state` nonce.
@@ -131,20 +138,20 @@ pub enum IdentityError {
     #[error("the sign-in address is not a secure (https) address")]
     InsecurePortal,
     /// The network, TLS or a timeout.
-    #[error("could not reach the AICOUNTLY sign-in service: {0}")]
+    #[error("could not reach the AICountly sign-in service: {0}")]
     Transport(String),
     /// The one-time code was refused: expired, already used, or not this
     /// attempt's. Never retryable with the same code.
     #[error("the sign-in link expired or was already used")]
     InvalidGrant,
     /// The portal is up but could not answer (503).
-    #[error("the AICOUNTLY sign-in service is temporarily unavailable")]
+    #[error("the AICountly sign-in service is temporarily unavailable")]
     Unavailable,
     /// Any other refusal.
-    #[error("the AICOUNTLY sign-in service refused the request ({0})")]
+    #[error("the AICountly sign-in service refused the request ({0})")]
     Refused(u16),
     /// An answer this build does not understand.
-    #[error("the AICOUNTLY sign-in service answered in a way this version does not understand")]
+    #[error("the AICountly sign-in service answered in a way this version does not understand")]
     Malformed,
 }
 
@@ -177,7 +184,9 @@ pub fn authorize_url(
     let challenge = secrets.challenge();
 
     match intent {
-        Intent::SignIn => url.set_path(&format!("/login/authentication_jump/{PRODUCT_KEY}")),
+        Intent::SignIn | Intent::ChooseAccount | Intent::AddAccount => {
+            url.set_path(&format!("/login/authentication_jump/{PRODUCT_KEY}"));
+        }
         Intent::Register => url.set_path("/login/register"),
     }
 
@@ -189,8 +198,17 @@ pub fn authorize_url(
             .append_pair("code_challenge", &challenge)
             .append_pair("code_challenge_method", "S256")
             .append_pair("state", secrets.state());
-        if intent == Intent::Register {
-            query.append_pair("jumpto", PRODUCT_KEY);
+        match intent {
+            Intent::Register => {
+                query.append_pair("jumpto", PRODUCT_KEY);
+            }
+            Intent::ChooseAccount => {
+                query.append_pair("prompt", "select_account");
+            }
+            Intent::AddAccount => {
+                query.append_pair("add", "1");
+            }
+            Intent::SignIn => {}
         }
     }
 
@@ -593,6 +611,22 @@ mod tests {
         ] {
             assert_eq!(parse_callback(raw), None, "{raw}");
         }
+    }
+
+    #[test]
+    fn account_choices_carry_their_prompt_and_the_same_hand_off() {
+        let secrets = AttemptSecrets::generate();
+        let choose =
+            authorize_url(&AgentConfig::default(), Intent::ChooseAccount, &secrets).unwrap();
+        let add = authorize_url(&AgentConfig::default(), Intent::AddAccount, &secrets).unwrap();
+
+        for url in [&choose, &add] {
+            assert!(url.contains("/login/authentication_jump/remote?"), "{url}");
+            assert!(url.contains("code_challenge_method=S256"), "{url}");
+            assert!(url.contains(&format!("state={}", secrets.state())), "{url}");
+        }
+        assert!(choose.contains("prompt=select_account"));
+        assert!(add.contains("add=1"));
     }
 
     #[test]

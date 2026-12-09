@@ -62,7 +62,7 @@ pub struct About {
     pub log_file: Option<String>,
     /// The background service, as this process sees it.
     pub service: ipc::ServiceStatus,
-    /// AICOUNTLY's privacy policy, which the About panel links to.
+    /// AICountly's privacy policy, which the About panel links to.
     pub privacy_policy_url: String,
 }
 
@@ -211,7 +211,11 @@ pub async fn poll_desktop_sign_in(
         )
         .await
         {
-            Some(auth_token) => crate::portal::stash_sign_in(auth_token),
+            Some(auth_token) => {
+                if !crate::portal::stash_sign_in(auth_token) {
+                    tracing::warn!("the redeemed hand-off is not a token the portal can be given");
+                }
+            }
             None => crate::portal::stash_handoff(code),
         }
     }
@@ -649,7 +653,7 @@ fn show_identify(app: &tauri::AppHandle, monitor: &remote_protocol::Monitor) {
     );
 
     let Ok(window) = tauri::WebviewWindowBuilder::new(app, &label, url)
-        .title("AICOUNTLY Remote")
+        .title("AICountly Remote")
         .decorations(false)
         .always_on_top(true)
         .resizable(false)
@@ -734,13 +738,13 @@ pub fn open_url(agent: tauri::State<'_, Arc<Agent>>, url: String) -> Result<(), 
     let config = agent.config();
 
     if !is_permitted_url(&url, &config) {
-        return Err("That address is not one AICOUNTLY Remote opens.".into());
+        return Err("That address is not one AICountly Remote opens.".into());
     }
 
     open::that(&url).map_err(|error| error.to_string())
 }
 
-/// The public support page's AICOUNTLY Remote section: help for somebody who
+/// The public support page's AICountly Remote section: help for somebody who
 /// is not signed in, and cannot be. Fixed, not taken from the window.
 pub const PUBLIC_SUPPORT_URL: &str = "https://aicountly.com/support/#remote";
 
@@ -785,7 +789,7 @@ pub fn show_log_folder() -> Result<(), String> {
     let folder = remote_core::log_path("agent")
         .as_deref()
         .and_then(log_folder)
-        .ok_or("This copy of AICOUNTLY Remote is not writing a log.")?;
+        .ok_or("This copy of AICountly Remote is not writing a log.")?;
 
     open::that(folder).map_err(|error| error.to_string())
 }
@@ -867,7 +871,7 @@ pub async fn portal_show(
     bounds: crate::portal::PortalBounds,
 ) -> Result<(), String> {
     let origin = crate::portal::portal_origin(&agent.config().api_base_url)
-        .ok_or("AICOUNTLY Remote's address is not set up for this computer.")?;
+        .ok_or("AICountly Remote's address is not set up for this computer.")?;
 
     crate::portal::show(&app, &origin, path.as_deref(), bounds)
 }
@@ -891,6 +895,26 @@ pub async fn portal_hide(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn portal_action(app: tauri::AppHandle, action: String) -> Result<(), String> {
     crate::portal::act(&app, &action)
+}
+
+/// Sign out of the app only: the workspace forgets its sign-in and the window
+/// shows its welcome screen. Not the person's browser, not the AICountly
+/// portal elsewhere (no `/logout`), and not this computer — its registration,
+/// unattended access and the background service stay as they are. A session
+/// in progress is not touched either.
+#[tauri::command]
+pub async fn portal_sign_out(
+    app: tauri::AppHandle,
+    agent: tauri::State<'_, Arc<Agent>>,
+) -> Result<(), String> {
+    let origin = crate::portal::portal_origin(&agent.config().api_base_url)
+        .ok_or("AICountly Remote's address is not set up for this computer.")?;
+
+    crate::portal::sign_out(&app, &origin)?;
+    crate::browser_sign_in::workspace_signed_out(&app);
+    tracing::info!("signed out of the app; this computer stays registered");
+
+    Ok(())
 }
 
 /// Whether a newer version is published for this computer.
@@ -965,7 +989,7 @@ pub async fn install_update(
 ) -> Result<UpdateStarted, String> {
     if agent.state().active_session().is_some() {
         return Err(
-            "Finish the current session first — installing the update closes AICOUNTLY Remote."
+            "Finish the current session first — installing the update closes AICountly Remote."
                 .into(),
         );
     }
@@ -979,7 +1003,7 @@ pub async fn install_update(
         .check(crate::VERSION, remote_core::AGENT_BUILD, platform, arch)
         .await
         .map_err(|error| error.to_string())?
-        .ok_or("This is already the latest version of AICOUNTLY Remote.")?;
+        .ok_or("This is already the latest version of AICountly Remote.")?;
 
     let installer = update
         .installer
@@ -1127,6 +1151,7 @@ mod tests {
             "portal_set_bounds",
             "portal_hide",
             "portal_action",
+            "portal_sign_out",
             "identify_monitors",
             "install_update",
         ] {

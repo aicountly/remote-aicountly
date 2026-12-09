@@ -1,6 +1,6 @@
-# AICOUNTLY Remote — desktop agent
+# AICountly Remote — desktop agent
 
-The Windows desktop agent for AICOUNTLY Remote. It plugs into the session,
+The Windows desktop agent for AICountly Remote. It plugs into the session,
 policy, audit and signalling model the rest of this repository already has:
 **an agent is a participant with different capabilities**, not a second Remote.
 
@@ -9,7 +9,7 @@ policy, audit and signalling model the rest of this repository already has:
 | Supported | Windows 10 22H2, Windows 11 · x86_64 (ARM64 is a build target, not a port) |
 | Not supported | macOS — the traits are here, the implementation is not, and it says so |
 | Executables | `AicountlyRemote.exe` (the person's session) · `AicountlyRemoteService.exe` (the machine) |
-| Service | `AICOUNTLY Remote Service` |
+| Service | `AICountly Remote Service` |
 
 ## Layout
 

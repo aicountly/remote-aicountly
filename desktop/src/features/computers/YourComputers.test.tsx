@@ -50,7 +50,7 @@ describe('connectability', () => {
 
   /**
    * It used to say "Turn it on at that computer, or in Remote → Computers",
-   * and no AICOUNTLY Remote window can turn it on — at that machine or any
+   * and no AICountly Remote window can turn it on — at that machine or any
    * other. The app holds no credential of a person's, so the switch lives in
    * Remote and nowhere else. Somebody following that sentence went hunting at
    * the machine for a control that was never there.
@@ -90,7 +90,7 @@ describe('YourComputers', () => {
   })
 
   it('says why the list could not be read', async () => {
-    bridge.listComputers.mockRejectedValue('This computer is not signed in to AICOUNTLY Remote yet.')
+    bridge.listComputers.mockRejectedValue('This computer is not signed in to AICountly Remote yet.')
 
     render(<YourComputers onConnect={vi.fn()} onManage={vi.fn()} />)
 

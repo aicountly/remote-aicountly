@@ -6,7 +6,7 @@ import { formatDate } from '../unattended/UnattendedCard'
  *
  * Held in this process for the life of the run rather than fetched. It is a
  * convenience, not the record — the durable one is the session history and the
- * audit trail in AICOUNTLY Remote, which is what an administrator reads and
+ * audit trail in AICountly Remote, which is what an administrator reads and
  * which this application cannot alter.
  */
 export function RecentSessions({ sessions }: { sessions: SessionSummary[] }) {
@@ -14,7 +14,7 @@ export function RecentSessions({ sessions }: { sessions: SessionSummary[] }) {
     <section className="card">
       <h2 className="card__title">Recent sessions</h2>
       <p className="card__subtitle">
-        Since this application started. The full record is in AICOUNTLY Remote.
+        Since this application started. The full record is in AICountly Remote.
       </p>
 
       {sessions.length === 0 ? (

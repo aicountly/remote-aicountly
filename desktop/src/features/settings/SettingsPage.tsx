@@ -4,6 +4,7 @@ import * as bridge from '../../services/tauri'
 import type { About, AgentConfig } from '../../types/agent'
 import { OPENH264_ATTRIBUTION } from '../../types/agent'
 import { StatusPill } from '../../components/StatusPill'
+import { SIGN_OUT_DESCRIPTION } from '../portal/PortalView'
 import { OPENH264_LICENCE } from './licences'
 import { VideoCodecSettings } from './VideoCodec'
 
@@ -24,6 +25,7 @@ export function SettingsPage({
   about,
   onSave,
   onConfigChange,
+  onSignOut,
   busy,
 }: {
   config: AgentConfig
@@ -32,6 +34,8 @@ export function SettingsPage({
   onSave: (config: AgentConfig) => Promise<boolean | void> | boolean | void
   /** The configuration changed outside the form — the codec's switch. */
   onConfigChange?: (config: AgentConfig) => void
+  /** Sign out of this app only — offered while somebody is signed in to it. */
+  onSignOut?: () => void
   busy?: boolean
 }) {
   const [draft, setDraft] = useState(config)
@@ -51,7 +55,7 @@ export function SettingsPage({
     <>
       <section className="card">
         <h2 className="card__title">Settings</h2>
-        <p className="card__subtitle">How AICOUNTLY Remote behaves on this computer.</p>
+        <p className="card__subtitle">How AICountly Remote behaves on this computer.</p>
 
         <div className="field">
           <label className="field__label" htmlFor="quality">
@@ -141,7 +145,7 @@ export function SettingsPage({
 
         {about?.platform === 'Windows' ? (
           <p className="field__hint" style={{ marginBottom: 'var(--space-4)' }}>
-            AICOUNTLY Remote starts quietly in the tray when anyone signs in to Windows. To stop that,
+            AICountly Remote starts quietly in the tray when anyone signs in to Windows. To stop that,
             turn it off in Task Manager under Startup apps.
           </p>
         ) : null}
@@ -150,7 +154,7 @@ export function SettingsPage({
           <summary className="details__summary">Advanced</summary>
           <div className="field" style={{ marginBottom: 0 }}>
             <label className="field__label" htmlFor="api">
-              AICOUNTLY Remote address
+              AICountly Remote address
             </label>
             <input
               id="api"
@@ -160,7 +164,7 @@ export function SettingsPage({
               disabled={busy}
             />
             <span className="field__hint">
-              Leave this as it is unless AICOUNTLY support asks you to change it. It must be an https
+              Leave this as it is unless AICountly support asks you to change it. It must be an https
               address, and changing it signs this computer out until it is signed in again.
             </span>
           </div>
@@ -177,6 +181,22 @@ export function SettingsPage({
       </section>
 
       <VideoCodecSettings onConfigChange={onConfigChange} />
+
+      {onSignOut ? (
+        <section className="card" aria-labelledby="sign-out-title">
+          <h2 className="card__title" id="sign-out-title">
+            Sign out
+          </h2>
+          <p className="card__subtitle">{SIGN_OUT_DESCRIPTION}</p>
+          <p className="field__hint" style={{ marginBottom: 'var(--space-4)' }}>
+            Unattended access and the background service stay as they are, and a session in progress is not
+            ended. To remove this computer from AICountly Remote, use Sign this computer out under This computer.
+          </p>
+          <button type="button" className="btn btn--secondary" onClick={onSignOut} disabled={busy}>
+            Sign out of this app
+          </button>
+        </section>
+      ) : null}
 
       {about ? <Diagnostics about={about} /> : null}
     </>
@@ -285,7 +305,7 @@ function sentenceCase(text: string): string {
 }
 
 /**
- * Licences of software this application uses that is not AICOUNTLY's — where
+ * Licences of software this application uses that is not AICountly's — where
  * "licensing information is presented to the end user". Cisco's licence for
  * its OpenH264 binary asks for its whole text to be reproduced here, the
  * condition that asks for that included, so it is shown in full, as Cisco
@@ -297,7 +317,7 @@ function ThirdPartyLicences() {
       <summary className="licences__summary">Third-party licences</summary>
       <h3 className="licences__title">{OPENH264_ATTRIBUTION}</h3>
       <p className="field__hint">
-        Cisco&rsquo;s OpenH264 binary is downloaded from Cisco onto this computer, not supplied with AICOUNTLY Remote,
+        Cisco&rsquo;s OpenH264 binary is downloaded from Cisco onto this computer, not supplied with AICountly Remote,
         and Cisco licenses it on these terms.
       </p>
       <pre className="licences__text" aria-label="OpenH264 binary licence">

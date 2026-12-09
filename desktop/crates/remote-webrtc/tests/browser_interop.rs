@@ -247,7 +247,7 @@ async fn handle(
         ("GET", "/") => (
             200,
             "text/html",
-            "<!doctype html><title>AICOUNTLY interop</title><body></body>".into(),
+            "<!doctype html><title>AICountly interop</title><body></body>".into(),
         ),
         ("GET", "/offer") => match offer {
             Some(offer) => (200, JSON, offer.to_string()),

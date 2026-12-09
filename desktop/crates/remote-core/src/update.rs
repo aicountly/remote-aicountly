@@ -1,4 +1,4 @@
-//! Is there a newer AICOUNTLY Remote than this one, and fetching it if so.
+//! Is there a newer AICountly Remote than this one, and fetching it if so.
 //!
 //! There is no second release feed. The website's download section already
 //! reads one file — `https://downloads.aicountly.com/remote/manifest.json`,
