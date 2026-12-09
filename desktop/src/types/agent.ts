@@ -351,6 +351,8 @@ export interface UpdateInfo {
   installer: { file: string; url: string; size: number; sha256: string } | null
   /** The download page, for installing by hand. */
   downloadPageUrl: string
+  /** This build is older than the publisher's minimum: the update is asked for with no Skip. */
+  required?: boolean
 }
 
 /** What happens once the installer has been opened. */

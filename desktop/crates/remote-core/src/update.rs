@@ -82,6 +82,11 @@ pub struct ReleaseManifest {
     /// `production`, `beta` or `sandbox`.
     #[serde(default)]
     pub channel: String,
+    /// The oldest build (`yyyyMMddHHmm`) that may still be used. A build older than this must
+    /// update before it is used again; the publisher sets it (`publish-downloads.yml`
+    /// `minimum_build`). Absent: every build may carry on, and updating stays a choice.
+    #[serde(default, rename = "minimumBuild")]
+    pub minimum_build: Option<String>,
     /// One entry per published build.
     pub files: Vec<ReleaseFile>,
 }
@@ -137,6 +142,9 @@ pub struct UpdateInfo {
     pub installer: Option<UpdateInstaller>,
     /// Where a person downloads it by hand.
     pub download_page_url: String,
+    /// This build is older than the publisher's minimum and the update reaches it: the window
+    /// asks for the update with no Skip.
+    pub required: bool,
 }
 
 /// The one file that installs the update on this machine.
@@ -314,6 +322,15 @@ pub fn evaluate(
         sha256: file.sha256.to_ascii_lowercase(),
     });
 
+    // Required only when this build is older than the minimum AND what this platform would get
+    // meets it: a Mac whose newest published build is older than a Windows-led minimum is not
+    // told it must install something that does not exist yet.
+    let minimum = manifest.minimum_build.as_deref().filter(|build| parse_build(build).is_some());
+    let required = minimum.is_some_and(|minimum| {
+        is_newer_build(installed_build, Some(minimum))
+            && (is_newer(installed, &manifest.version) || !is_newer_build(latest_build, Some(minimum)))
+    });
+
     Some(UpdateInfo {
         current_version: installed.to_owned(),
         current_build: installed_build.map(str::to_owned),
@@ -321,6 +338,7 @@ pub fn evaluate(
         latest_build: latest_build.map(str::to_owned),
         installer,
         download_page_url: DOWNLOAD_PAGE_URL.to_owned(),
+        required,
     })
 }
 
@@ -554,6 +572,7 @@ mod tests {
             product: "remote".into(),
             version: version.into(),
             channel: "production".into(),
+            minimum_build: None,
             files: vec![
                 file(
                     "windows",
@@ -1250,5 +1269,38 @@ mod tests {
                 .is_some(),
             "a signed build is offered"
         );
+    }
+
+    /// A publisher's minimum build makes the update required for older builds only, and only
+    /// where the update this platform would get meets it.
+    #[test]
+    fn a_minimum_build_makes_the_update_required_for_older_builds() {
+        let mut m = built("1.0.0", "202612091200");
+
+        let optional = evaluate(&m, "1.0.0", Some("202612061640"), "windows", "x64", DOWNLOADS_BASE_URL)
+            .expect("a later build is an update");
+        assert!(!optional.required, "no minimum: updating stays a choice");
+
+        m.minimum_build = Some("202612091200".into());
+        let required = evaluate(&m, "1.0.0", Some("202612061640"), "windows", "x64", DOWNLOADS_BASE_URL)
+            .expect("a later build is an update");
+        assert!(required.required, "older than the minimum: required");
+
+        // At or above the minimum there is nothing newer to install, so nothing to require.
+        assert!(evaluate(&m, "1.0.0", Some("202612091200"), "windows", "x64", DOWNLOADS_BASE_URL).is_none());
+
+        // A minimum newer than anything this platform has published cannot be required of it.
+        m.minimum_build = Some("202612150000".into());
+        let unreachable = evaluate(&m, "1.0.0", Some("202612061640"), "windows", "x64", DOWNLOADS_BASE_URL)
+            .expect("still an update");
+        assert!(!unreachable.required, "the newest build does not meet the minimum");
+
+        // Not a build number: ignored.
+        m.minimum_build = Some("soon".into());
+        assert!(!evaluate(&m, "1.0.0", Some("202612061640"), "windows", "x64", DOWNLOADS_BASE_URL).unwrap().required);
+
+        // A development build without a number is never forced.
+        m.minimum_build = Some("202612091200".into());
+        assert!(evaluate(&m, "1.0.0", None, "windows", "x64", DOWNLOADS_BASE_URL).is_none_or(|info| !info.required));
     }
 }
