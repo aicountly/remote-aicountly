@@ -5,6 +5,7 @@ import AppShell from './AppShell'
 import { ORGANISATIONS_ENABLED } from './organisations'
 import RouteFallback from '../components/ui/RouteFallback'
 import RouteError from '../components/ui/RouteError'
+import { isDesktopApp } from '../features/desktop/embedding'
 
 /**
  * Routes.
@@ -26,6 +27,8 @@ const SessionDetail = lazy(() => import('../features/sessions/SessionDetailPage'
 const SupportRequests = lazy(() => import('../features/support/SupportPage'))
 const SupportHub = lazy(() => import('../features/support/SupportHubPage'))
 const Devices = lazy(() => import('../features/devices/DevicesPage'))
+const DevicesOverview = lazy(() => import('../features/devices/DevicesOverviewPage'))
+const Favourites = lazy(() => import('../features/workspace/FavouritesPage'))
 const SessionRoom = lazy(() => import('../features/room/SessionRoomPage'))
 const GuestJoin = lazy(() => import('../features/sessions/GuestJoinPage'))
 const AdminPolicy = lazy(() => import('../features/admin/PolicyPage'))
@@ -38,6 +41,11 @@ const DesktopSignIn = lazy(() => import('../features/desktop/DesktopSignInPage')
 const ConnectById = lazy(() => import('../features/access/ConnectByIdPage'))
 const ConnectDevice = lazy(() => import('../features/devices/ConnectDevicePage'))
 const NotFound = lazy(() => import('../features/misc/NotFoundPage'))
+
+/** Decided when it renders: the desktop app marks the page as embedded after this module loads. */
+function DevicesRoute() {
+  return isDesktopApp() ? <Devices /> : <DevicesOverview />
+}
 
 function page(element: React.ReactNode) {
   return <Suspense fallback={<RouteFallback />}>{element}</Suspense>
@@ -57,7 +65,11 @@ export const router = createBrowserRouter([
       { path: 'support', element: page(<SupportRequests />) },
       // Remote 2.0: Support — session codes (start, join) and support requests.
       { path: 'help', element: page(<SupportHub />) },
-      { path: 'devices', element: page(<Devices />) },
+      // Remote 2.0: My devices is the overview (search, Remote ID, Connect); managing them is
+      // /devices/manage. The desktop app opens /devices to manage, so it keeps that page there.
+      { path: 'devices', element: page(<DevicesRoute />) },
+      { path: 'devices/manage', element: page(<Devices />) },
+      { path: 'favourites', element: page(<Favourites />) },
       // Connect to one of your own computers and go straight to the session —
       // what the desktop application's "Your computers" list opens.
       { path: 'connect/:deviceUuid', element: page(<ConnectDevice />) },

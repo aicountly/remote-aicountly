@@ -72,7 +72,8 @@ export default function SessionsPage() {
     <div className="page">
       <div className="stack stack--lg">
         <header className="stack stack--sm">
-          <h1>Sessions</h1>
+          <p className="ws-eyebrow">Workspace</p>
+          <h1 className="ws-title">Session history</h1>
           <p className="muted">Remote sessions you took part in.</p>
         </header>
 

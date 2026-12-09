@@ -43,6 +43,10 @@
   --sidebar-muted: #9a9dbb;
   --sidebar-active: #464773;
   --sidebar-accent: #c2c2f8;
+  --brand-on: #ffffff;
+  /* Live or fine (a computer online), as in the desktop app. */
+  --ok: #227448;
+  --ok-soft: #eaf6ef;
 
   --bg-app: #f5f6fa;
   --bg-surface: #ffffff;
