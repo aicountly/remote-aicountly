@@ -33,34 +33,52 @@
   --aicountly-green-border: #c6e8bb;
 
   /* --- Surfaces --------------------------------------------------------- */
-  --bg-app: #f6f8f6;
+  /* --- Remote 2.0 brand: indigo and lavender (the 2.0 handoff) -------------------------
+   * Indigo carries every action and selection. Green is kept for what is genuinely live or
+   * fine: a running session, a computer online, a check that passed. */
+  --brand: #2f3169;
+  --brand-deep: #20213b;
+  --brand-soft: #e6e8f5;
+  --brand-border: #c9c6f6;
+  --brand-on: #ffffff;
+  --lavender: #c9c6f6;
+  --sidebar-bg: #22233f;
+  --sidebar-text: #c6c8e0;
+  --sidebar-strong: #f0f0fc;
+  --sidebar-muted: #9a9dbb;
+  --sidebar-active: #464773;
+  --sidebar-accent: #c2c2f8;
+  --ok: #227448;
+  --ok-soft: #eaf6ef;
+
+  --bg-app: #f5f6fa;
   --bg-surface: #ffffff;
-  --bg-muted: #f1f4f1;
-  --bg-inset: #fafbfa;
+  --bg-muted: #f4f4fa;
+  --bg-inset: #fafafd;
   --bg-overlay: rgba(16, 24, 16, 0.48);
 
   /* --- Text ------------------------------------------------------------- */
-  --text-primary: #172018;
-  --text-secondary: #667068;
+  --text-primary: #202238;
+  --text-secondary: #666b80;
   /* 5.0:1 on white and 4.7:1 on the window's background; it was 3.1:1, and it
      is the colour of every hint — the scam warning among them. */
-  --text-muted: #68726a;
+  --text-muted: #666b80;
   --text-inverse: #ffffff;
 
   /* --- The application's own chrome --------------------------------------
    * Dark, so the window reads as an application and the web portal inside
    * it as the web portal: the same pages a browser shows, framed by the app
    * that hosts them.                                                        */
-  --chrome-bg: #142117;
-  --chrome-text: #f3f7f3;
-  --chrome-muted: #a8b4a9;
+  --chrome-bg: #22233f;
+  --chrome-text: #f0f0fc;
+  --chrome-muted: #9a9dbb;
   --chrome-hover: rgba(255, 255, 255, 0.08);
   --chrome-active: rgba(255, 255, 255, 0.14);
-  --chrome-border: #0b130d;
+  --chrome-border: #1b1c33;
 
   /* --- Lines ------------------------------------------------------------ */
-  --border: #e2e8e2;
-  --border-strong: #cfd8cf;
+  --border: #e3e5ed;
+  --border-strong: #cfd2df;
 
   /* --- Semantic --------------------------------------------------------- */
   /* 5.1:1 on its own soft background (was 4.5:1, on the line). */
@@ -78,8 +96,8 @@
   --info-soft: #eff4ff;
   --info-border: #c7d7fe;
 
-  --neutral-soft: #f2f4f2;
-  --neutral-border: #dde3dd;
+  --neutral-soft: #f1f2f7;
+  --neutral-border: #dcdfea;
 
   /* --- Radii ------------------------------------------------------------ */
   --radius-sm: 8px;
@@ -120,6 +138,89 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --duration-fast: 120ms;
   --duration: 180ms;
+}
+
+/**
+ * Remote 2.0 dark appearance. `data-theme` on <html> is the person's choice (System, Light or
+ * Dark, the same one the welcome screen offers and stores as `remote.theme`); "system" follows
+ * the operating system.
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --brand: #b9baf3;
+  --brand-deep: #d6d7fb;
+  --brand-soft: #34365b;
+  --brand-border: #4a4c7a;
+  --brand-on: #25264e;
+  --sidebar-bg: #1d1e32;
+  --sidebar-active: #3d3f6b;
+  --ok: #91dcb2;
+  --ok-soft: #214133;
+  --bg-app: #161728;
+  --bg-surface: #202135;
+  --bg-muted: #292a43;
+  --bg-inset: #1b1c2f;
+  --bg-overlay: rgba(8, 8, 20, 0.6);
+  --text-primary: #eeeffb;
+  --text-secondary: #b0b2c9;
+  --text-muted: #a3a6bf;
+  --border: #383a51;
+  --border-strong: #4a4c66;
+  --neutral-soft: #292a43;
+  --neutral-border: #3a3c55;
+  --danger: #ff8a95;
+  --danger-soft: #3d2229;
+  --danger-border: #6a3440;
+  --warning: #f3ce83;
+  --warning-soft: #463b27;
+  --warning-border: #6b5631;
+  --info: #9db8ff;
+  --info-soft: #23304f;
+  --info-border: #36477a;
+  --aicountly-green-soft: #214133;
+  --aicountly-green-border: #2f6a4b;
+  --shadow-sm: none;
+  --shadow-md: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    color-scheme: dark;
+    --brand: #b9baf3;
+    --brand-deep: #d6d7fb;
+    --brand-soft: #34365b;
+    --brand-border: #4a4c7a;
+    --brand-on: #25264e;
+    --sidebar-bg: #1d1e32;
+    --sidebar-active: #3d3f6b;
+    --ok: #91dcb2;
+    --ok-soft: #214133;
+    --bg-app: #161728;
+    --bg-surface: #202135;
+    --bg-muted: #292a43;
+    --bg-inset: #1b1c2f;
+    --bg-overlay: rgba(8, 8, 20, 0.6);
+    --text-primary: #eeeffb;
+    --text-secondary: #b0b2c9;
+    --text-muted: #a3a6bf;
+    --border: #383a51;
+    --border-strong: #4a4c66;
+    --neutral-soft: #292a43;
+    --neutral-border: #3a3c55;
+    --danger: #ff8a95;
+    --danger-soft: #3d2229;
+    --danger-border: #6a3440;
+    --warning: #f3ce83;
+    --warning-soft: #463b27;
+    --warning-border: #6b5631;
+    --info: #9db8ff;
+    --info-soft: #23304f;
+    --info-border: #36477a;
+    --aicountly-green-soft: #214133;
+    --aicountly-green-border: #2f6a4b;
+    --shadow-sm: none;
+    --shadow-md: none;
+  }
 }
 
 /**

@@ -436,6 +436,8 @@ export function isUsable(permission: PermissionState): boolean {
 export interface OwnComputer {
   uuid: string
   deviceName: string
+  /** Remote 2.0: `482 719 603`, once the computer has one. */
+  remoteId?: string | null
   operatingSystem: string
   osVersion: string | null
   status: string
@@ -449,6 +451,23 @@ export interface OwnComputer {
 export interface OwnComputers {
   computers: OwnComputer[]
   count: number
+}
+
+/** Remote 2.0: one of the owner's saved Remote IDs. Presence and name only for their own computers. */
+export interface Favourite {
+  uuid: string
+  remoteId: string
+  label: string
+  pinned: boolean
+  ownComputer: boolean
+  presence: 'ONLINE' | 'OFFLINE' | 'UNKNOWN' | string | null
+  deviceName: string | null
+  operatingSystem: string | null
+  unattendedAccessEnabled: boolean
+}
+
+export interface Favourites {
+  favourites: Favourite[]
 }
 
 /** A session this computer took part in, newest first. */

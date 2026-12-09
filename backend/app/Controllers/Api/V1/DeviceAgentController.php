@@ -407,6 +407,23 @@ class DeviceAgentController extends BaseApiController
     }
 
     /**
+     * `GET /devices/me/favourites` — `{favourites}`: the saved Remote IDs of the person this computer is
+     * registered to, exactly as `GET /favourites` gives them to that person on the web. The same principal and
+     * scope as `devices/me/computers`, which already lists that person's computers. A computer with no owner
+     * (none today) gets an empty list.
+     */
+    public function favourites(): ResponseInterface
+    {
+        $principal = $this->context()->requireDevice();
+        $principal->assertScope(DevicePrincipal::SCOPE_MANAGE);
+
+        $device = Services::deviceService()->findByUuidOrFail($principal->deviceUuid);
+        $owner  = $device['user_id'] === null ? null : Services::identityResolver()->findById((int) $device['user_id']);
+
+        return $this->ok(['favourites' => $owner === null ? [] : Services::favourites()->listFor($owner)]);
+    }
+
+    /**
      * `GET /devices/me/history[?limit=]` — `{sessions, events}` for this
      * computer: the same history its owner reads in the console.
      */

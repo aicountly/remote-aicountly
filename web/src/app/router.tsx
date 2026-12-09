@@ -24,6 +24,7 @@ const JoinSession = lazy(() => import('../features/sessions/JoinSessionPage'))
 const SessionsList = lazy(() => import('../features/sessions/SessionsPage'))
 const SessionDetail = lazy(() => import('../features/sessions/SessionDetailPage'))
 const SupportRequests = lazy(() => import('../features/support/SupportPage'))
+const SupportHub = lazy(() => import('../features/support/SupportHubPage'))
 const Devices = lazy(() => import('../features/devices/DevicesPage'))
 const SessionRoom = lazy(() => import('../features/room/SessionRoomPage'))
 const GuestJoin = lazy(() => import('../features/sessions/GuestJoinPage'))
@@ -54,6 +55,8 @@ export const router = createBrowserRouter([
       { path: 'sessions', element: page(<SessionsList />) },
       { path: 'sessions/:uuid', element: page(<SessionDetail />) },
       { path: 'support', element: page(<SupportRequests />) },
+      // Remote 2.0: Support — session codes (start, join) and support requests.
+      { path: 'help', element: page(<SupportHub />) },
       { path: 'devices', element: page(<Devices />) },
       // Connect to one of your own computers and go straight to the session —
       // what the desktop application's "Your computers" list opens.

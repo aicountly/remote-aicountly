@@ -87,7 +87,7 @@ body {
 }
 
 .app__brand-mark {
-  color: var(--aicountly-green);
+  color: var(--brand);
   display: inline-flex;
 }
 
@@ -121,12 +121,12 @@ body {
   background: var(--chrome-active);
   color: var(--chrome-text);
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--aicountly-green);
+  box-shadow: inset 0 -2px 0 var(--brand);
 }
 
 .app__nav-item:focus-visible,
 .app__tool:focus-visible {
-  outline: 2px solid var(--aicountly-green);
+  outline: 2px solid var(--brand);
   outline-offset: 1px;
 }
 
@@ -430,12 +430,12 @@ kbd {
 }
 
 .btn--primary {
-  background: var(--aicountly-green-darker);
+  background: var(--brand);
   color: var(--text-inverse);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--aicountly-green-darkest);
+  background: var(--brand-deep);
 }
 
 .btn--secondary {
@@ -482,7 +482,7 @@ kbd {
 }
 
 .btn:focus-visible {
-  outline: 2px solid var(--aicountly-green-dark);
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 
@@ -606,7 +606,7 @@ kbd {
 }
 
 .portal__tool:focus-visible {
-  outline: 2px solid var(--aicountly-green-dark);
+  outline: 2px solid var(--brand);
   outline-offset: 1px;
 }
 
@@ -781,7 +781,7 @@ kbd {
   width: 1.125rem;
   height: 1.125rem;
   margin: 2px 0 0;
-  accent-color: var(--aicountly-green-darker);
+  accent-color: var(--brand);
 }
 
 .card__footnote {
@@ -809,7 +809,7 @@ kbd {
 .saved {
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--aicountly-green-darker);
+  color: var(--brand);
 }
 
 .empty {
@@ -926,8 +926,8 @@ kbd {
   padding: var(--space-4);
   margin-bottom: var(--space-4);
   border-radius: var(--radius-md);
-  background: var(--aicountly-green-soft);
-  border: 1px solid var(--aicountly-green-border);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
   text-align: center;
 }
 
@@ -944,7 +944,7 @@ kbd {
   font-size: 2rem;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: var(--aicountly-green-darker);
+  color: var(--brand);
   /* The one thing in this window somebody will want to select. */
   user-select: text;
   cursor: text;

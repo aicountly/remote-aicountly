@@ -67,6 +67,14 @@ pub async fn list_computers(agent: tauri::State<'_, Arc<Agent>>) -> Result<OwnCo
     client(&agent)?.own_computers().await.map_err(say)
 }
 
+/// Remote 2.0: the owner's saved Remote IDs.
+#[tauri::command]
+pub async fn list_favourites(
+    agent: tauri::State<'_, Arc<Agent>>,
+) -> Result<remote_core::api::Favourites, String> {
+    client(&agent)?.own_favourites().await.map_err(say)
+}
+
 /// This computer's sessions and changes, newest first.
 #[tauri::command]
 pub async fn computer_history(

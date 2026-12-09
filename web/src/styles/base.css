@@ -58,7 +58,7 @@ h3 {
 }
 
 a {
-  color: var(--aicountly-green-dark);
+  color: var(--brand);
   text-decoration: none;
 }
 
@@ -116,7 +116,7 @@ video {
   padding: 0.5rem 0.9rem;
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
-  color: var(--aicountly-green-darker);
+  color: var(--brand);
   font-weight: 600;
   white-space: nowrap;
   box-shadow: var(--shadow-md);
@@ -168,19 +168,19 @@ main:focus {
 }
 
 .btn--primary {
-  background: var(--aicountly-green-darker);
-  border-color: var(--aicountly-green-darker);
+  background: var(--brand);
+  border-color: var(--brand);
   color: var(--text-inverse);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--aicountly-green-darkest);
-  border-color: var(--aicountly-green-darkest);
+  background: var(--brand-deep);
+  border-color: var(--brand-deep);
   box-shadow: var(--shadow-sm);
 }
 
 .btn--primary:active:not(:disabled) {
-  background: var(--aicountly-green-darkest);
+  background: var(--brand-deep);
 }
 
 .btn--secondary {

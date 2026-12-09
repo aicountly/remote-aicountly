@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { LifeBuoy, Link2, MonitorUp, ShieldOff } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ShieldOff } from 'lucide-react'
 
 import { useRemote } from '../../app/RemoteProvider'
 import { PERMISSIONS } from '../../types/remote'
@@ -12,6 +12,7 @@ import { RemoteApiError } from '../../services/api/client'
 import { describeScope, formatDuration, formatRelative } from '../../utils/format'
 import { describeCaptureLimitation } from '../../services/browser/capabilities'
 import WelcomeCard from './WelcomeCard'
+import { ConnectHero, FavouritesStrip } from '../home/RemoteHome'
 
 /**
  * The dashboard (§31, §68, §88).
@@ -22,8 +23,7 @@ import WelcomeCard from './WelcomeCard'
  * than a sparkline of last month.
  */
 export default function DashboardPage() {
-  const { bootstrap, policy, scopeType, capabilities, can, status, error, refresh } = useRemote()
-  const navigate = useNavigate()
+  const { bootstrap, policy, capabilities, can, status, error, refresh } = useRemote()
   const [greeting, setGreeting] = useState('Hello')
 
   useEffect(() => {
@@ -91,10 +91,11 @@ export default function DashboardPage() {
     <div className="page">
       <div className="stack stack--lg">
         <header className="dashboard__intro">
+          <p className="r2home__eyebrow">Remote workspace</p>
           <h1>
-            {greeting}, {firstName}
+            {greeting}, {firstName}. Ready to connect?
           </h1>
-          <p className="muted">Secure assistance when you need it.</p>
+          <p className="muted">Reach your computers, or someone you are helping, with a Remote ID.</p>
         </header>
 
         {captureLimitation ? (
@@ -105,52 +106,9 @@ export default function DashboardPage() {
           </div>
         ) : null}
 
-        {/* What this browser can do comes first: where it cannot share, joining leads. */}
-        <div className={canShare ? 'dashboard__actions' : 'dashboard__actions dashboard__actions--join-first'}>
-          <button
-            type="button"
-            className={canShare ? 'action-card action-card--primary' : 'action-card'}
-            onClick={() => navigate('/start')}
-            disabled={!canShare}
-            aria-describedby={!mayShare ? 'share-restricted' : undefined}
-          >
-            <MonitorUp size={20} aria-hidden="true" />
-            <span className="action-card__label">Share my screen</span>
-            <span className="action-card__hint">
-              {canShare
-                ? 'Start a secure session someone can view'
-                : mayShare
-                  ? 'Not available in this browser'
-                  : 'Not permitted for your account'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={canShare ? 'action-card' : 'action-card action-card--primary action-card--first'}
-            onClick={() => navigate('/join')}
-          >
-            <Link2 size={20} aria-hidden="true" />
-            <span className="action-card__label">Join session</span>
-            <span className="action-card__hint">Enter a session code or open an invitation</span>
-          </button>
-
-          {can(PERMISSIONS.SUPPORT_REQUEST) ? (
-            <button type="button" className="action-card" onClick={() => navigate('/support?new=1')}>
-              <LifeBuoy size={20} aria-hidden="true" />
-              <span className="action-card__label">Request AICOUNTLY Support</span>
-              <span className="action-card__hint">
-                {scopeType === 'PERSONAL' ? 'For your personal workspace' : `For ${policy?.companyName ?? 'your organisation'}`}
-              </span>
-            </button>
-          ) : null}
-        </div>
-
-        {!mayShare ? (
-          <p id="share-restricted" className="sr-only">
-            Screen sharing is not permitted for your account.
-          </p>
-        ) : null}
+        {/* Remote 2.0: connect by Remote ID. Session codes are under Support (SupportHubPage). */}
+        <ConnectHero />
+        <FavouritesStrip />
 
         {/* After the greeting and the actions, not above them: it pushed "Join session" off a
             phone's first screen, and put a second-level heading before the page's own. */}

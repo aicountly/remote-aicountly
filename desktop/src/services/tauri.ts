@@ -29,6 +29,7 @@ import type {
   HostedParticipant,
   HostedParticipants,
   OwnComputers,
+  Favourites,
   PermissionSummary,
   RevealedPassword,
   UpdateInfo,
@@ -195,6 +196,11 @@ export function requestPermission(permission: 'input_injection' | 'screen_captur
 /** The signed-in person's computers, this one first, and how many. */
 export function listComputers(): Promise<OwnComputers> {
   return invoke<OwnComputers>('list_computers')
+}
+
+/** Remote 2.0: the signed-in person's saved Remote IDs (read-only here; managed on the web). */
+export function listFavourites(): Promise<Favourites> {
+  return invoke<Favourites>('list_favourites')
 }
 
 /** This computer's sessions and changes, newest first. */

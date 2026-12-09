@@ -101,7 +101,7 @@ export function HelpSomeone({ onJoin }: { onJoin: (code: string) => void }) {
         Help someone
       </h2>
       <p className="card__subtitle">
-        Ask them to open AICountly Remote and choose <strong>Get help</strong>, then type the code they read out.
+        Ask them to open AICountly Remote, go to <strong>Support</strong> and choose <strong>Get a code</strong>, then type the code they read out.
       </p>
 
       <form

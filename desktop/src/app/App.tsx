@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { Brand } from '../components/Brand'
 import { AccessibilityNotice } from '../features/companion/AccessibilityNotice'
 import { CompanionBanner } from '../features/companion/CompanionBanner'
 import { CompanionConfirm } from '../features/companion/CompanionConfirm'
 import { MonitorPicker } from '../features/companion/MonitorPicker'
 import { DeviceCard } from '../features/device/DeviceCard'
-import { PortalTools, PortalView, SignOutTool, forgetPortalPage } from '../features/portal/PortalView'
+import { PortalTools, PortalView, forgetPortalPage } from '../features/portal/PortalView'
 import { ComputerHistory } from '../features/home/ComputerHistory'
-import { ConnectScreen } from '../features/connect/ConnectScreen'
+import { HelpSomeone } from '../features/connect/ConnectScreen'
 import { GetHelp, HelpAdmission } from '../features/help/GetHelp'
 import { PermissionsCard } from '../features/permissions/PermissionsCard'
 import { ScreenRecordingNotice } from '../features/permissions/ScreenRecordingNotice'
@@ -34,8 +33,28 @@ import type {
 } from '../types/agent'
 import { activeCompanion, activeSession, codecReady, isEnrolled, isUsable } from '../types/agent'
 import { WelcomeScreen } from '../features/welcome/WelcomeScreen'
+import { Sidebar, TopBar, type WorkspacePage } from './Shell'
+import {
+  DevicesPage,
+  FavouritesPage,
+  HistoryPage,
+  HomePage,
+  RecentSessionsList,
+  SupportPage,
+  connectPath,
+  isConnected,
+  isReceiving,
+  useComputers,
+  useFavourites,
+  type ConnectMode,
+} from './pages'
+import { applyTheme, nextTheme, readTheme, writeTheme, type ThemePreference } from './theme'
 
-type Screen = 'portal' | 'connect' | 'help' | 'home' | 'unattended' | 'settings'
+/**
+ * Remote 2.0: the sidebar's pages, and `portal` for a page of the web workspace opened inside the
+ * window (which the sidebar shows under the page it belongs to, `portalSection`).
+ */
+type Screen = WorkspacePage
 
 /** How often the waiting list of a help session is read. */
 const HELP_POLL_MS = 2_000
@@ -69,6 +88,11 @@ export default function App() {
   // Requests this window has answered, hidden until the next poll drops them.
   const [answeredRequests, setAnsweredRequests] = useState<string[]>([])
   const [portalPath, setPortalPath] = useState('/')
+  // Which sidebar page an open portal page belongs to: /devices is My devices, and so on.
+  const [portalSection, setPortalSection] = useState<WorkspacePage | null>(null)
+  const [portalTitle, setPortalTitle] = useState<string | null>(null)
+  // System, Light or Dark: the welcome screen's choice, for the whole window.
+  const [theme, setTheme] = useState<ThemePreference>(() => readTheme())
   // The workspace (the web portal) went to a sign-in page, which this window
   // never shows: the welcome screen stands in until the browser sign-in
   // hands the portal its sign-in (`portal.rs`, `browser_sign_in.rs`).
@@ -83,9 +107,6 @@ export default function App() {
   // the Rust side reports after every page it loads. Browser buttons only for
   // the second.
   const [portalOnOwnPage, setPortalOnOwnPage] = useState(true)
-  // A signed-in computer opens on the portal, once, when the window first
-  // learns that it is signed in.
-  const landed = useRef(false)
   // Cisco's OpenH264, which this computer's screen is encoded with. Without
   // it a session sends no picture, and this window says so.
   const [codec] = useCodec()
@@ -233,7 +254,7 @@ export default function App() {
         setHelp(await bridge.startHelpSession())
         setParticipants(null)
         helpSeenRunning.current = false
-        setScreen('help')
+        setScreen('support')
       }),
     [run],
   )
@@ -308,11 +329,32 @@ export default function App() {
     }
   }, [helpUuid, hostingHelp])
 
-  const openPortal = useCallback((path: string) => {
+  const openPortal = useCallback((path: string, section: WorkspacePage | null = null, title: string | null = null) => {
     setPortalPath(path)
+    setPortalSection(section)
+    setPortalTitle(title)
     setPortalHome((count) => count + 1)
     setScreen('portal')
   }, [])
+
+  useEffect(() => {
+    applyTheme(theme)
+  }, [theme])
+
+  const switchTheme = useCallback(() => {
+    setTheme((current) => {
+      const next = nextTheme(current)
+      writeTheme(next)
+      return next
+    })
+  }, [])
+
+  // Remote 2.0: asking a computer by its Remote ID goes straight to the web workspace's request
+  // page, which sends it at once (`?go=1`) and opens the session when the person there accepts.
+  const connectTo = useCallback(
+    (remoteId: string, mode: ConnectMode = 'CONTROL') => openPortal(connectPath(remoteId, mode), 'home', 'Connect'),
+    [openPortal],
+  )
 
   const openScreenRecording = useCallback(
     () =>
@@ -431,7 +473,7 @@ export default function App() {
       run(async () => {
         await bridge.portalSignOut()
         setWorkspaceSignIn(true)
-        setScreen('portal')
+        setScreen('home')
       }),
     [run],
   )
@@ -440,7 +482,7 @@ export default function App() {
   // signed in as themselves, behind its own confirmation — so it is made in
   // Remote → Computers, inside this window, and the next poll brings the
   // switch here.
-  const enableUnattended = useCallback(() => openPortal('/devices'), [openPortal])
+  const enableUnattended = useCallback(() => openPortal('/devices', 'unattended', 'Computers'), [openPortal])
 
   // One call, and it is the one that matters. This used to ask the API with a
   // portal credential this window cannot obtain, swallow the refusal, and
@@ -459,19 +501,11 @@ export default function App() {
   const revoked = state?.status.status === 'revoked'
   const signedOut = !state || !isEnrolled(state) || revoked
 
-  useEffect(() => {
-    if (landed.current || !state) return
-
-    landed.current = true
-    if (!signedOut) setScreen((current) => (current === 'home' ? 'portal' : current))
-  }, [state, signedOut])
-
-  // Signing in from the welcome screen opens the workspace: the portal,
-  // already signed in by the browser sign-in (`browser_sign_in.rs`).
+  // Signing in from the welcome screen opens the workspace's Home.
   const wasSignedOut = useRef<boolean | null>(null)
   useEffect(() => {
     if (!state) return
-    if (wasSignedOut.current === true && !signedOut) setScreen('portal')
+    if (wasSignedOut.current === true && !signedOut) setScreen('home')
     wasSignedOut.current = signedOut
   }, [state, signedOut])
 
@@ -486,7 +520,7 @@ export default function App() {
         if (status.phase !== 'done') return
         // Signed in: back to the workspace, which picks the sign-in up.
         setWorkspaceSignIn((waiting) => {
-          if (waiting) setScreen('portal')
+          if (waiting) setScreen('home')
           return false
         })
       })
@@ -503,19 +537,19 @@ export default function App() {
     if (signedOut && screen === 'portal') setScreen('home')
   }, [signedOut, screen])
 
-  const selectScreen = useCallback(
-    (next: Screen) => {
-      // "Remote" again, while already on it: back to the dashboard. Coming
-      // back to it from another tab finds the person where they were — in a
-      // session they connected to, say.
-      if (next === 'portal' && screen === 'portal') {
-        setPortalPath('/')
-        setPortalHome((count) => count + 1)
-      }
-      setScreen(next)
-    },
-    [screen],
-  )
+  const selectScreen = useCallback((next: Screen) => setScreen(next), [])
+
+  // The owner's computers (the sidebar's count, My devices) and saved Remote IDs (Home,
+  // Favourites), read again whenever one of those pages is opened.
+  const computers = useComputers()
+  const favourites = useFavourites()
+  const reloadComputers = computers.reload
+  const reloadFavourites = favourites.reload
+  useEffect(() => {
+    if (signedOut) return
+    if (screen === 'devices') reloadComputers()
+    if (screen === 'home' || screen === 'favourites') reloadFavourites()
+  }, [screen, signedOut, reloadComputers, reloadFavourites])
 
   const needsScreenRecording =
     about?.platform === 'macOS' && permissions !== null && !isUsable(permissions.screen_capture)
@@ -571,58 +605,54 @@ export default function App() {
     return <WelcomeScreen revoked={false} mode="workspace" />
   }
 
+  const showUnattended =
+    about?.supportsHosting !== false && (state.unattended.enabled || state.unattended.allowedByPolicy)
+  const canHost = Boolean(about?.supportsHosting)
+  const connected = isConnected(state)
+
+  // What this computer offers to the person who wants to reach it: its Remote ID and temporary
+  // password. Only where it can host a session, and once the server gave it an ID.
+  const receive =
+    !signedOut && canHost && state.remoteId ? (
+      <ReceiveCard
+        state={state}
+        canHost={about?.supported ?? false}
+        needsPermission={needsScreenRecording}
+        onOpenPermissions={openScreenRecording}
+        onStateChange={setState}
+      />
+    ) : null
+
   return (
-    <div className={portalMode ? 'app app--portal' : 'app'}>
-      <div className="app__top">
-      <header className="app__header">
-        <Brand />
+    <div className={portalMode ? 'ws ws--portal' : 'ws'}>
+      <Sidebar
+        current={screen}
+        portalSection={portalSection}
+        onSelect={selectScreen}
+        computerName={computerName}
+        workspaceName={state.companyName || 'Personal workspace'}
+        deviceCount={computers.computers?.count ?? null}
+        showUnattended={showUnattended}
+        receiving={canHost && isReceiving(state)}
+        connected={connected}
+        theme={theme}
+        onSwitchTheme={switchTheme}
+        version={about?.version ?? state.agentVersion}
+      />
 
-        <nav className="app__nav">
-          {/*
-           * "Remote" is the web portal itself, with its own menus — Dashboard,
-           * Start session, Join session, Support requests, Sessions,
-           * Computers, Settings — so it matches the browser exactly. The rest
-           * are about this computer, and exist only here.
-           */}
-          {!signedOut ? (
-            <NavItem screen="portal" current={screen} onSelect={selectScreen}>
-              Remote
-            </NavItem>
-          ) : null}
-          {!signedOut ? (
-            <NavItem screen="connect" current={screen} onSelect={selectScreen}>
-              Connect
-            </NavItem>
-          ) : null}
-          {!signedOut ? (
-            <NavItem screen="help" current={screen} onSelect={selectScreen}>
-              Get help
-            </NavItem>
-          ) : null}
-          <NavItem screen="home" current={screen} onSelect={selectScreen}>
-            {signedOut ? 'Sign in' : 'This computer'}
-          </NavItem>
-          {/*
-           * Only where it can be used, or has to be switched off: a tab whose
-           * only content is "not available" was a door to nowhere.
-           */}
-          {!signedOut && about?.supportsHosting !== false && (state.unattended.enabled || state.unattended.allowedByPolicy) ? (
-            <NavItem screen="unattended" current={screen} onSelect={selectScreen}>
-              Unattended access
-            </NavItem>
-          ) : null}
-          <NavItem screen="settings" current={screen} onSelect={selectScreen}>
-            App settings
-          </NavItem>
-        </nav>
-
-        {portalMode && portalOnOwnPage ? <PortalTools /> : null}
-        {!signedOut && !workspaceSignIn ? <SignOutTool onSignOut={signOutOfApp} busy={busy} /> : null}
-      </header>
+      <div className="ws-body">
+        <TopBar
+          page={screen}
+          portalTitle={portalTitle}
+          onHome={() => selectScreen('home')}
+          tools={portalMode && portalOnOwnPage ? <PortalTools /> : null}
+          onSignOut={!signedOut && !workspaceSignIn ? signOutOfApp : undefined}
+          busy={busy}
+        />
 
         {/*
-         * Above everything, on every screen, and still there when the page
-         * below is scrolled: who is connected, and the buttons that stop it.
+         * Above everything, on every page, and still there when the page below
+         * is scrolled: who is connected, and the buttons that stop it.
          */}
         <SessionBanner
           state={state}
@@ -640,244 +670,241 @@ export default function App() {
           onStopControl={stopControl}
           onLeave={leaveCompanion}
         />
-      </div>
 
-      <main className="app__main">
-        {/*
-         * A session with no codec to encode the screen with sends no picture.
-         * Said right under the banner, to the person at this computer, with
-         * the setting that fixes it.
-         */}
-        {session && codec && !codecReady(codec) ? (
-          <CodecNotice codec={codec} context="session" onOpenSettings={() => setScreen('settings')} />
-        ) : null}
+        <main className="ws-main">
+          {/*
+           * A session with no codec to encode the screen with sends no picture.
+           * Said right under the banner, to the person at this computer, with
+           * the setting that fixes it.
+           */}
+          {session && codec && !codecReady(codec) ? (
+            <CodecNotice codec={codec} context="session" onOpenSettings={() => setScreen('settings')} />
+          ) : null}
 
-        {/*
-         * Not connected: said on every screen, with the reason the Rust side
-         * gives. It used to be one grey pill on one tab, and the screens that
-         * need a connection — Get help, Connect — simply failed.
-         */}
-        {!signedOut && offline ? (
-          <div className="notice notice--warning" role="status">
-            <p className="notice__title">This {computerName} is not connected to AICountly Remote</p>
-            <p>
-              {offline.reason ? `${sentence(offline.reason)} ` : ''}
-              Nobody can connect to it, and it cannot start a help session, until it is back.{' '}
-              {offline.retryable
-                ? 'It keeps trying by itself — check the internet connection if this stays.'
-                : 'Sign this computer out and in again under This computer if this stays.'}
-            </p>
-          </div>
-        ) : null}
+          {!signedOut && offline ? (
+            <div className="notice notice--warning" role="status">
+              <p className="notice__title">This {computerName} is not connected to AICountly Remote</p>
+              <p>
+                {offline.reason ? `${sentence(offline.reason)} ` : ''}
+                Nobody can connect to it, and it cannot start a help session, until it is back.{' '}
+                {offline.retryable
+                  ? 'It keeps trying by itself — check the internet connection if this stays.'
+                  : 'Sign this computer out and in again under Settings if this stays.'}
+              </p>
+            </div>
+          ) : null}
 
-        {companion && companion.phase === 'awaiting_confirmation' ? (
-          <CompanionConfirm
-            companion={companion}
-            computerName={computerName}
-            needsAccessibility={needsAccessibility}
-            onAllow={allowCompanion}
-            onDecline={declineCompanion}
-            onOpenAccessibility={openAccessibility}
-            busy={busy}
-          />
-        ) : null}
-
-        {companion && companion.phase === 'choosing_monitor' ? (
-          <MonitorPicker
-            companion={companion}
-            waitingForAccessibility={needsAccessibility}
-            onChoose={chooseMonitor}
-            onIdentify={identifyMonitors}
-            busy={busy}
-          />
-        ) : null}
-
-        {needsAccessibility && companion?.phase !== 'awaiting_confirmation' ? (
-          <AccessibilityNotice computerName={computerName} onOpen={openAccessibility} busy={busy} />
-        ) : null}
-
-        {/*
-         * Also above everything, on every screen: a pending request is a
-         * decision waiting on the person at this machine, and it must not be
-         * hideable by being on the wrong tab when it arrives.
-         */}
-        {session && session.control.state === 'requested' ? (
-          <ControlRequest
-            session={session}
-            requesterName={session.control.requesterName || session.connectedName || 'Someone'}
-            computerName={computerName}
-            stopShortcut={about?.stopShortcut ?? null}
-            clipboardAllowedByPolicy={allowed?.clipboard_sync ?? false}
-            shareClipboard={shareClipboard}
-            onShareClipboardChange={setShareClipboard}
-            // Windows only. It used to follow "can host a session", which a
-            // Mac can — and a Mac was asked about Windows' prompts.
-            secureDesktopSupported={about?.supportsSecureDesktop ?? false}
-            answerSecureDesktop={answerSecureDesktop}
-            onAnswerSecureDesktopChange={setAnswerSecureDesktop}
-            onAllow={grantControl}
-            onDeny={denyControl}
-            busy={busy}
-          />
-        ) : null}
-
-        {/*
-         * Somebody entered this computer's Remote ID (Remote 2.0): asked on
-         * every screen. Accepting is the authorisation — the session is
-         * hosted here and the screen is shared without another step.
-         */}
-        {incomingRequest ? (
-          <IncomingRequestDialog
-            request={incomingRequest}
-            stopShortcut={about?.stopShortcut ?? null}
-            onDone={() => setAnsweredRequests((done) => [...done.slice(-20), incomingRequest.sessionUuid])}
-          />
-        ) : null}
-
-        {/* Somebody typed this computer's code: asked on every screen. */}
-        {hostingHelp ? (
-          <HelpAdmission waiting={participants?.waiting ?? []} onAnswer={answerHelp} busy={busy} />
-        ) : null}
-
-        {/*
-         * Whether a newer version is published: a prompt when the window
-         * opens, then a banner for as long as this one is out of date.
-         */}
-        <Updates sessionActive={session !== null || companion !== null} onPromptChange={setUpdatePrompt} />
-
-        {about && !about.supported ? (
-          <div className="notice notice--warning">
-            <p className="notice__title">Not supported on this operating system</p>
-            <p>
-              AICountly Remote for desktop supports Windows 10 22H2 and Windows 11. This build is
-              running on {about.platform}, where screen sharing and remote control are not
-              available.
-            </p>
-          </div>
-        ) : null}
-
-        {error ? <div className="notice notice--danger">{error}</div> : null}
-
-        {screen === 'portal' && !signedOut && workspaceSignIn ? (
-          <WelcomeScreen revoked={false} mode="workspace" />
-        ) : screen === 'portal' && !signedOut ? (
-          <PortalView
-            path={portalPath}
-            navigateKey={portalHome}
-            hidden={updatePrompt || decisionWaiting}
-            signInPage={!portalOnOwnPage}
-          />
-        ) : screen === 'connect' ? (
-          <ConnectScreen
-            onConnect={(computer) => openPortal(`/connect/${encodeURIComponent(computer.uuid)}`)}
-            onConnectById={(remoteId) => openPortal(`/connect?remoteId=${remoteId}`)}
-            onJoin={(code) => openPortal(`/join?code=${code}`)}
-            onManage={() => openPortal('/devices')}
-          />
-        ) : screen === 'help' ? (
-          <GetHelp
-            computerName={computerName}
-            help={help}
-            hosting={hostingHelp}
-            participants={participants}
-            canHost={about?.supportsHosting ?? false}
-            needsScreenRecording={needsScreenRecording}
-            onOpenScreenRecording={openScreenRecording}
-            onStart={startHelp}
-            onAnswer={answerHelp}
-            onEnd={endHelp}
-            codec={codec}
-            onOpenSettings={() => setScreen('settings')}
-            remoteAddress={remoteAddress}
-            offline={offline !== null}
-            busy={busy}
-          />
-        ) : screen === 'unattended' ? (
-          <UnattendedCard
-            state={state}
-            onEnable={enableUnattended}
-            onDisable={disableUnattended}
-            busy={busy}
-          />
-        ) : screen === 'settings' && config ? (
-          <SettingsPage
-            config={config}
-            about={about}
-            onSave={async (next) => {
-              let saved = false
-
-              await run(async () => {
-                setConfig(await bridge.saveConfiguration(next))
-                saved = true
-              })
-
-              return saved
-            }}
-            onConfigChange={setConfig}
-            onSignOut={!signedOut && !workspaceSignIn ? signOutOfApp : undefined}
-            busy={busy}
-          />
-        ) : (
-          <>
-            {about && about.supportsCompanion && !about.supportsHosting && !companion ? (
-              <HowItWorks
-                computerName={computerName}
-                stopShortcut={about.stopShortcut}
-                onOpenRemote={() => selectScreen('portal')}
-              />
-            ) : null}
-
-            {needsScreenRecording && about?.supportsHosting ? (
-              <ScreenRecordingNotice computerName={computerName} onOpen={openScreenRecording} busy={busy} />
-            ) : null}
-
-            {/*
-             * Remote 2.0: this computer's permanent Remote ID and temporary
-             * password, so somebody can ask to connect without a code being
-             * read out each time.
-             */}
-            {!signedOut && about?.supportsHosting && state.remoteId ? (
-              <ReceiveCard
-                state={state}
-                canHost={about.supported}
-                needsPermission={needsScreenRecording}
-                onOpenPermissions={openScreenRecording}
-                onStateChange={setState}
-              />
-            ) : null}
-
-            {/*
-             * The thing most people open this application for, said on the
-             * screen that is about this computer: it used to be one of six
-             * tabs and mentioned nowhere else.
-             */}
-            {about?.supportsHosting && !session && !companion ? (
-              <section className="card" aria-labelledby="need-help-title">
-                <h2 className="card__title" id="need-help-title">
-                  Need help on this {computerName}?
-                </h2>
-                <p className="card__subtitle">
-                  Get a code, read it to the person helping you, and let them in. They see your screen, and use your
-                  mouse and keyboard only if you say so.
-                </p>
-                <button type="button" className="btn btn--primary" onClick={() => selectScreen('help')}>
-                  Get help
-                </button>
-              </section>
-            ) : null}
-
-            <DeviceCard state={state} computerName={computerName} onUnregister={unregister} busy={busy} />
-
-            <PermissionsCard
-              permissions={permissions}
-              allowed={allowed}
-              companionOnly={about ? about.supportsCompanion && !about.supportsHosting : false}
+          {companion && companion.phase === 'awaiting_confirmation' ? (
+            <CompanionConfirm
+              companion={companion}
+              computerName={computerName}
+              needsAccessibility={needsAccessibility}
+              onAllow={allowCompanion}
+              onDecline={declineCompanion}
+              onOpenAccessibility={openAccessibility}
+              busy={busy}
             />
+          ) : null}
 
-            <ComputerHistory recent={state.recentSessions} />
-          </>
-        )}
-      </main>
+          {companion && companion.phase === 'choosing_monitor' ? (
+            <MonitorPicker
+              companion={companion}
+              waitingForAccessibility={needsAccessibility}
+              onChoose={chooseMonitor}
+              onIdentify={identifyMonitors}
+              busy={busy}
+            />
+          ) : null}
+
+          {needsAccessibility && companion?.phase !== 'awaiting_confirmation' ? (
+            <AccessibilityNotice computerName={computerName} onOpen={openAccessibility} busy={busy} />
+          ) : null}
+
+          {/*
+           * Also above everything, on every page: a pending request is a
+           * decision waiting on the person at this machine, and it must not be
+           * hideable by being on the wrong page when it arrives.
+           */}
+          {session && session.control.state === 'requested' ? (
+            <ControlRequest
+              session={session}
+              requesterName={session.control.requesterName || session.connectedName || 'Someone'}
+              computerName={computerName}
+              stopShortcut={about?.stopShortcut ?? null}
+              clipboardAllowedByPolicy={allowed?.clipboard_sync ?? false}
+              shareClipboard={shareClipboard}
+              onShareClipboardChange={setShareClipboard}
+              // Windows only. It used to follow "can host a session", which a
+              // Mac can — and a Mac was asked about Windows' prompts.
+              secureDesktopSupported={about?.supportsSecureDesktop ?? false}
+              answerSecureDesktop={answerSecureDesktop}
+              onAnswerSecureDesktopChange={setAnswerSecureDesktop}
+              onAllow={grantControl}
+              onDeny={denyControl}
+              busy={busy}
+            />
+          ) : null}
+
+          {/*
+           * Somebody entered this computer's Remote ID: asked on every page.
+           * Accepting is the authorisation — the session is hosted here and the
+           * screen is shared without another step.
+           */}
+          {incomingRequest ? (
+            <IncomingRequestDialog
+              request={incomingRequest}
+              stopShortcut={about?.stopShortcut ?? null}
+              onDone={() => setAnsweredRequests((done) => [...done.slice(-20), incomingRequest.sessionUuid])}
+            />
+          ) : null}
+
+          {/* Somebody typed this computer's code: asked on every page. */}
+          {hostingHelp ? (
+            <HelpAdmission waiting={participants?.waiting ?? []} onAnswer={answerHelp} busy={busy} />
+          ) : null}
+
+          {/*
+           * Whether a newer version is published: a prompt when the window
+           * opens, then a banner for as long as this one is out of date.
+           */}
+          <Updates sessionActive={session !== null || companion !== null} onPromptChange={setUpdatePrompt} />
+
+          {about && !about.supported ? (
+            <div className="notice notice--warning">
+              <p className="notice__title">Not supported on this operating system</p>
+              <p>
+                AICountly Remote for desktop supports Windows 10 22H2 and Windows 11. This build is
+                running on {about.platform}, where screen sharing and remote control are not
+                available.
+              </p>
+            </div>
+          ) : null}
+
+          {error ? <div className="notice notice--danger">{error}</div> : null}
+
+          {/* Signed out of the app (not the computer): the workspace waits for a sign-in, under any running session. */}
+          {workspaceSignIn && !signedOut && screen !== 'settings' ? (
+            <WelcomeScreen revoked={false} mode="workspace" />
+          ) : screen === 'portal' && !signedOut ? (
+            <PortalView
+              path={portalPath}
+              navigateKey={portalHome}
+              hidden={updatePrompt || decisionWaiting}
+              signInPage={!portalOnOwnPage}
+            />
+          ) : screen === 'devices' ? (
+            <DevicesPage
+              computers={computers.computers}
+              failed={computers.failed}
+              onConnect={(computer) => {
+                if (computer.remoteId) connectTo(computer.remoteId)
+              }}
+              onManage={() => openPortal('/devices', 'devices', 'Manage devices')}
+            />
+          ) : screen === 'favourites' ? (
+            <FavouritesPage
+              favourites={favourites.favourites}
+              failed={favourites.failed}
+              onConnect={(remoteId) => connectTo(remoteId)}
+              onManage={() => openPortal('/connect', 'favourites', 'Manage favourites')}
+            />
+          ) : screen === 'history' ? (
+            <HistoryPage
+              history={<ComputerHistory recent={state.recentSessions} />}
+              onAll={() => openPortal('/sessions', 'history', 'All sessions')}
+            />
+          ) : screen === 'support' ? (
+            <SupportPage onRequests={() => openPortal('/support', 'support', 'Support requests')}>
+              {about && about.supportsCompanion && !about.supportsHosting && !companion ? (
+                <HowItWorks
+                  computerName={computerName}
+                  stopShortcut={about.stopShortcut}
+                  onOpenRemote={() => openPortal('/start', 'support', 'Start a help session')}
+                />
+              ) : (
+                <GetHelp
+                  computerName={computerName}
+                  help={help}
+                  hosting={hostingHelp}
+                  participants={participants}
+                  canHost={canHost}
+                  needsScreenRecording={needsScreenRecording}
+                  onOpenScreenRecording={openScreenRecording}
+                  onStart={startHelp}
+                  onAnswer={answerHelp}
+                  onEnd={endHelp}
+                  codec={codec}
+                  onOpenSettings={() => setScreen('settings')}
+                  remoteAddress={remoteAddress}
+                  offline={offline !== null}
+                  busy={busy}
+                />
+              )}
+              <HelpSomeone onJoin={(code) => openPortal(`/join?code=${code}`, 'support', 'Join with a code')} />
+            </SupportPage>
+          ) : screen === 'unattended' ? (
+            <div className="ws-page">
+              <UnattendedCard state={state} onEnable={enableUnattended} onDisable={disableUnattended} busy={busy} />
+            </div>
+          ) : screen === 'settings' && config ? (
+            <div className="ws-page">
+              <DeviceCard state={state} computerName={computerName} onUnregister={unregister} busy={busy} />
+              <PermissionsCard
+                permissions={permissions}
+                allowed={allowed}
+                companionOnly={about ? about.supportsCompanion && !about.supportsHosting : false}
+              />
+              <SettingsPage
+                config={config}
+                about={about}
+                onSave={async (next) => {
+                  let saved = false
+
+                  await run(async () => {
+                    setConfig(await bridge.saveConfiguration(next))
+                    saved = true
+                  })
+
+                  return saved
+                }}
+                onConfigChange={setConfig}
+                onSignOut={!signedOut && !workspaceSignIn ? signOutOfApp : undefined}
+                busy={busy}
+              />
+            </div>
+          ) : (
+            <>
+              {needsScreenRecording && canHost ? (
+                <ScreenRecordingNotice computerName={computerName} onOpen={openScreenRecording} busy={busy} />
+              ) : null}
+
+              <HomePage
+                computerName={computerName}
+                state={state}
+                receive={receive}
+                favourites={favourites.favourites}
+                favouritesFailed={favourites.failed}
+                recent={<RecentSessionsList />}
+                onConnect={connectTo}
+                onShowFavourites={() => selectScreen('favourites')}
+                onManageFavourites={() => openPortal('/connect', 'favourites', 'Manage favourites')}
+                onShowHistory={() => selectScreen('history')}
+                onShowSettings={() => selectScreen('settings')}
+                canHost={canHost}
+              />
+            </>
+          )}
+        </main>
+
+        <footer className="ws-status" role="status">
+          <span>
+            <span className={`ws-dot ${connected ? 'ws-dot--ok' : 'ws-dot--off'}`} aria-hidden="true" />
+            {connected ? 'Connected to AICountly Remote' : 'Not connected'}
+          </span>
+          <span>{session || companion ? 'Session in progress' : 'No active session'}</span>
+          <span>{state.remoteId ? `Remote ID ${state.remoteId}` : (state.deviceName ?? '')}</span>
+        </footer>
+      </div>
     </div>
   )
 }
@@ -944,27 +971,4 @@ function sentence(reason: string): string {
   const capitalised = text.charAt(0).toUpperCase() + text.slice(1)
 
   return /[.!?]$/.test(capitalised) ? capitalised : `${capitalised}.`
-}
-
-function NavItem({
-  screen,
-  current,
-  onSelect,
-  children,
-}: {
-  screen: Screen
-  current: Screen
-  onSelect: (screen: Screen) => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      className={`app__nav-item${current === screen ? ' app__nav-item--active' : ''}`}
-      onClick={() => onSelect(screen)}
-      aria-current={current === screen ? 'page' : undefined}
-    >
-      {children}
-    </button>
-  )
 }

@@ -852,6 +852,9 @@ pub struct OwnComputer {
     pub uuid: String,
     /// What its owner calls it.
     pub device_name: String,
+    /// Remote 2.0: its permanent Remote ID, `482 719 603`, once it has one.
+    #[serde(default)]
+    pub remote_id: Option<String>,
     /// `Windows` or `macOS`.
     #[serde(default)]
     pub operating_system: Option<String>,
@@ -885,6 +888,48 @@ pub struct OwnComputers {
     pub computers: Vec<OwnComputer>,
     /// How many are registered.
     pub count: u32,
+}
+
+/// Remote 2.0: one of the owner's saved Remote IDs (`GET /devices/me/favourites`).
+///
+/// A label in their address book. Presence and the computer's own name are
+/// only ever filled in for the owner's own computers; for anybody else's they
+/// stay `UNKNOWN` and empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Favourite {
+    /// The favourite's own id.
+    pub uuid: String,
+    /// `482 719 603`.
+    pub remote_id: String,
+    /// What the owner calls it.
+    pub label: String,
+    /// Shown first.
+    #[serde(default)]
+    pub pinned: bool,
+    /// One of the owner's own computers.
+    #[serde(default)]
+    pub own_computer: bool,
+    /// `ONLINE`, `OFFLINE` or `UNKNOWN`.
+    #[serde(default)]
+    pub presence: Option<String>,
+    /// The computer's own name, for the owner's own computers only.
+    #[serde(default)]
+    pub device_name: Option<String>,
+    /// `Windows` or `macOS`, for the owner's own computers only.
+    #[serde(default)]
+    pub operating_system: Option<String>,
+    /// Whether it can be reached with nobody at it, for the owner's own computers only.
+    #[serde(default)]
+    pub unattended_access_enabled: bool,
+}
+
+/// The owner's saved Remote IDs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Favourites {
+    /// Pinned first, then by label.
+    pub favourites: Vec<Favourite>,
 }
 
 /// One session a computer took part in.
@@ -1494,6 +1539,12 @@ impl ApiClient {
     /// belongs to, and nothing about anybody else's.
     pub async fn own_computers(&self) -> Result<OwnComputers, ApiError> {
         self.get("/v1/remote/devices/me/computers").await
+    }
+
+    /// Remote 2.0: the owner's saved Remote IDs, for Home and Favourites.
+    /// Read-only: they are added, renamed and removed on the web.
+    pub async fn own_favourites(&self) -> Result<Favourites, ApiError> {
+        self.get("/v1/remote/devices/me/favourites").await
     }
 
     /// This computer's history: the sessions it took part in and what

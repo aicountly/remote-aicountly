@@ -3,39 +3,27 @@
  *
  * The approved 2.0 identity (handoff CLAUDE-PROMPT.md §9): indigo #2F3169 from
  * the Remote mark, deep indigo #20213B, lavender #E6E8F5 / #C9C6F6. Scoped to
- * `.r2` so it does not restyle the rest of the window before the shell itself
- * moves to 2.0. Green stays reserved for a genuinely positive status.
+ * `.r2`; its colours follow the window's System / Light / Dark choice. Green
+ * stays reserved for a genuinely positive status.
  */
 .r2 {
+  /* Fixed: the "Allow remote access" card is deep indigo in both appearances. */
   --r2-brand: #2f3169;
   --r2-brand-deep: #20213b;
-  --r2-brand-soft: #e6e8f5;
   --r2-lavender: #c9c6f6;
-  --r2-panel: #ffffff;
-  --r2-text: #202238;
-  --r2-muted: #666b80;
-  --r2-line: #e3e5ed;
-  --r2-ok: #227448;
-  --r2-ok-bg: #eaf6ef;
-  --r2-warn: #936015;
-  --r2-warn-bg: #fff5df;
-  --r2-danger: #b3263d;
+  /* The rest follow the window's appearance (tokens.css, `data-theme`). */
+  --r2-brand-soft: var(--brand-soft);
+  --r2-panel: var(--bg-surface);
+  --r2-text: var(--text-primary);
+  --r2-muted: var(--text-secondary);
+  --r2-line: var(--border);
+  --r2-ok: var(--ok);
+  --r2-ok-bg: var(--ok-soft);
+  --r2-warn: var(--warning);
+  --r2-warn-bg: var(--warning-soft);
+  --r2-danger: var(--danger);
   --r2-radius: 14px;
   font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-color-scheme: dark) {
-  .r2 {
-    --r2-panel: #202135;
-    --r2-text: #eeeffb;
-    --r2-muted: #b0b2c9;
-    --r2-line: #383a51;
-    --r2-brand-soft: #34365b;
-    --r2-ok: #91dcb2;
-    --r2-ok-bg: #214133;
-    --r2-warn: #f3ce83;
-    --r2-warn-bg: #463b27;
-  }
 }
 
 .r2-receive {

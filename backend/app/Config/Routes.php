@@ -282,6 +282,9 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
     // device row the credential names — nothing in the request names a person, a company or another device.
     $routes->get('devices/me/computers', 'DeviceAgentController::computers', ['filter' => 'device-auth:device.self']);
     $routes->get('devices/me/history', 'DeviceAgentController::history', ['filter' => 'device-auth:device.self']);
+    // Remote 2.0: the owner's saved Remote IDs, for the desktop app's Home and Favourites (read-only here; they are
+    // added, renamed and removed on the web, where the person is signed in).
+    $routes->get('devices/me/favourites', 'DeviceAgentController::favourites', ['filter' => 'device-auth:device.self']);
     // "Give your code": a session started at this computer, for a helper to join by its code and the person at
     // the machine to admit. The agent joins it as its host through devices/me/sessions/{uuid}/join above, and
     // answers control through devices/me/sessions/{uuid}/control, as for any session it shares. Each of these

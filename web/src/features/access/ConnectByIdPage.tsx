@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { MonitorUp, Pencil, Pin, PinOff, Star, Trash2 } from 'lucide-react'
 
@@ -25,7 +25,10 @@ import type { RemoteAccessMode, RemoteFavourite } from '../../types/remote'
  * connect without asking; otherwise it is proof the request is expected.
  *
  * `?remoteId=` and `?mode=` prefill the form (the desktop app's "Connect"
- * screen opens this page). A password is never taken from the address.
+ * screen opens this page). With `?go=1` as well (the desktop app's Connect
+ * button, where the ID was already typed or picked), the request is sent at
+ * once instead of asking for a second click. A password is never taken from
+ * the address.
  */
 export default function ConnectByIdPage() {
   const navigate = useNavigate()
@@ -63,6 +66,19 @@ export default function ConnectByIdPage() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
+    await connect()
+  }
+
+  // `?go=1`: the ID was chosen in the desktop app already; ask straight away, once.
+  const autoStarted = useRef(false)
+  useEffect(() => {
+    if (autoStarted.current || params.get('go') !== '1' || digits.length !== 9) return
+    autoStarted.current = true
+    void connect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the address the page opened with
+  }, [])
+
+  async function connect() {
     if (!complete || !passwordComplete || connecting) return
 
     setConnecting(true)

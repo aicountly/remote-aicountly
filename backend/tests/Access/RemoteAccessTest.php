@@ -442,6 +442,23 @@ final class RemoteAccessTest extends RemoteTestCase
         $this->assertSame('INVALID_REMOTE_ID', $this->errorOf($this->postJson($this->asPerson($host), 'favourites', ['remoteId' => '12']), 400));
     }
 
+    public function testTheDesktopAppReadsItsOwnersFavouritesAndNobodyElses(): void
+    {
+        [$host, $device, $remoteId] = $this->onlineComputer('Meera', 'Office PC');
+        [, $strangerDevice, $strangerId] = $this->onlineComputer('Stranger', 'Their PC');
+
+        $this->dataOf($this->postJson($this->asPerson($host), 'favourites', ['remoteId' => $remoteId, 'label' => 'My office']), 201);
+        $this->dataOf($this->postJson($this->asPerson($host), 'favourites', ['remoteId' => $strangerId, 'label' => 'Client']), 201);
+
+        $mine = $this->dataOf($this->getJson($this->asDevice($device), 'devices/me/favourites'))['favourites'];
+        $byLabel = array_column($mine, null, 'label');
+        $this->assertEqualsCanonicalizing(['My office', 'Client'], array_keys($byLabel));
+        $this->assertSame('ONLINE', $byLabel['My office']['presence'], 'their own computer shows whether it is there');
+        $this->assertSame('UNKNOWN', $byLabel['Client']['presence'], 'somebody else\'s never does');
+
+        $this->assertSame([], $this->dataOf($this->getJson($this->asDevice($strangerDevice), 'devices/me/favourites'))['favourites']);
+    }
+
     // ------------------------------------------------------------- helpers
 
     /** @return array{0: \App\Domain\Auth\RemoteIdentity, 1: array<string, mixed>, 2: string} */

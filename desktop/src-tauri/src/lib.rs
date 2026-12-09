@@ -288,6 +288,7 @@ pub fn run() {
             commands::access::answer_request,
             commands::access::rename_this_computer,
             commands::computers::list_computers,
+            commands::computers::list_favourites,
             commands::computers::computer_history,
             commands::computers::start_help_session,
             commands::computers::help_participants,

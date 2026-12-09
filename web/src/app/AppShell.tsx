@@ -8,10 +8,8 @@ import {
   History,
   LayoutDashboard,
   LifeBuoy,
-  Link2,
   Menu,
   MonitorSmartphone,
-  MonitorUp,
   ScreenShare,
   ScrollText,
   Search,
@@ -146,26 +144,20 @@ function SignedInShell() {
     ORGANISATIONS_ENABLED &&
     (can(PERMISSIONS.POLICY_VIEW) || can(PERMISSIONS.POLICY_MANAGE) || can(PERMISSIONS.AUDIT_VIEW))
 
-  const isSupportAgent = bootstrap?.user.isSupportAgent ?? false
 
+  // Remote 2.0: one way to connect (by Remote ID, from Home); session codes are under Support.
   const navItems = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-    { to: '/start', label: 'Start session', icon: MonitorUp },
-    { to: '/join', label: 'Join session', icon: Link2 },
-    // Remote 2.0: ask a computer by its permanent Remote ID.
-    { to: '/connect', label: 'Connect by ID', icon: ScreenShare, end: true },
-    ...(can(PERMISSIONS.SUPPORT_REQUEST) || isSupportAgent
-      ? [{ to: '/support', label: 'Support requests', icon: LifeBuoy }]
-      : []),
-    { to: '/sessions', label: 'Sessions', icon: History },
+    { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
     // Only for somebody who has a reason to see it: registering, managing or
-    // connecting to a machine. A person with none of the three is not shown a
-    // page that would be empty of anything they could do (§52).
+    // connecting to a machine (§52).
     ...(can(PERMISSIONS.DEVICE_MANAGE) ||
     can(PERMISSIONS.DEVICE_ENROL) ||
     can(PERMISSIONS.UNATTENDED_ACCESS)
-      ? [{ to: '/devices', label: 'Computers', icon: MonitorSmartphone }]
+      ? [{ to: '/devices', label: 'My devices', icon: MonitorSmartphone }]
       : []),
+    { to: '/connect', label: 'Favourites', icon: ScreenShare, end: true },
+    { to: '/sessions', label: 'Session history', icon: History },
+    { to: '/help', label: 'Support', icon: LifeBuoy },
     ...(showAdministration
       ? [
           { to: '/admin/policy', label: 'Remote policy', icon: ShieldCheck },
@@ -187,6 +179,19 @@ function SignedInShell() {
     // Policy differs per organisation, so a screen showing the previous one's
     // data would be misleading. Return to the dashboard, which always reloads.
     navigate('/')
+  }
+
+  // Inside the AICOUNTLY Remote desktop app the window has its own 2.0 sidebar and top bar: the
+  // portal's would be a second set of menus, with ways back to the old session-code dashboard.
+  if (isDesktopApp()) {
+    return (
+      <div className="shell shell--embedded">
+        <main className="shell__main" id="main" tabIndex={-1}>
+          <CompanyRestrictedBanner cmpId={companyId} />
+          <Outlet />
+        </main>
+      </div>
+    )
   }
 
   return (

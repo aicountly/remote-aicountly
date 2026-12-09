@@ -54,6 +54,21 @@ describe('ConnectByIdPage', () => {
     expect(nudge.nudgeDevice).toHaveBeenCalledWith(invite)
   })
 
+  it('asks at once, once, when the desktop app opens it with go=1', async () => {
+    api.connectByRemoteId.mockResolvedValue({ session: { uuid: 'sess-4' }, participant: null, controlAvailable: false, deviceInvite: null })
+    renderAt('/connect?remoteId=482719603&mode=VIEW&go=1')
+
+    expect(await screen.findByText('in the room')).toBeInTheDocument()
+    expect(api.connectByRemoteId).toHaveBeenCalledTimes(1)
+    expect(api.connectByRemoteId).toHaveBeenCalledWith({ remoteId: '482719603', mode: 'VIEW', temporaryPassword: undefined })
+  })
+
+  it('does not ask by itself without go=1, or with an incomplete ID', async () => {
+    renderAt('/connect?remoteId=48271&go=1')
+    expect(await screen.findByLabelText('Remote ID')).toHaveValue('482 71')
+    expect(api.connectByRemoteId).not.toHaveBeenCalled()
+  })
+
   it('prefills from the address but never takes a password from it', async () => {
     renderAt('/connect?remoteId=482719603&mode=VIEW&temporaryPassword=ABCDEFGHJKMN')
 
