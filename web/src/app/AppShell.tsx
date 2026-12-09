@@ -1,31 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Building2,
-  ChevronDown,
-  ClipboardList,
   Check,
-  History,
-  LayoutDashboard,
+  ChevronDown,
+  ChevronRight,
+  Clock3,
+  Home,
   LifeBuoy,
-  Link2,
-  Menu,
-  MonitorSmartphone,
-  MonitorUp,
+  Monitor,
   ScrollText,
   Search,
   Settings,
   ShieldCheck,
+  Star,
   UserCog,
   Users,
   UsersRound,
-  X,
 } from 'lucide-react'
 
 import { useAuth } from '../auth/AuthProvider'
 import AccountMenu from './AccountMenu'
 import { useRemote } from './RemoteProvider'
 import { PERMISSIONS } from '../types/remote'
+import { fetchDevices } from '../services/api/remote'
+import remoteLogo from '../features/workspace/assets/remote-logo.webp'
 import AicountlyLogo, { RemoteMark } from '../components/brand/AicountlyLogo'
 import { AppLauncher } from '../components/AppLauncher'
 import { isDesktopApp } from '../features/desktop/embedding'
@@ -87,7 +86,10 @@ function SignedInShell() {
 
   const [scopeMenuOpen, setScopeMenuOpen] = useState(false)
   const [browsingCompanies, setBrowsingCompanies] = useState(false)
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const location = useLocation()
+  const mayUseDevices =
+    can(PERMISSIONS.DEVICE_MANAGE) || can(PERMISSIONS.DEVICE_ENROL) || can(PERMISSIONS.UNATTENDED_ACCESS)
+  const [deviceCount, setDeviceCount] = useState<number | null>(null)
   const scopeRef = useRef<HTMLDivElement>(null)
 
   // AppShell mounts once per authenticated app session (it is not remounted by
@@ -137,6 +139,23 @@ function SignedInShell() {
     }
   }, [scopeMenuOpen])
 
+  // My devices shows how many computers are signed in, as in the desktop app. Read again when the
+  // context changes; nothing is shown when it cannot be read.
+  useEffect(() => {
+    if (!mayUseDevices || isDesktopApp()) return
+
+    let live = true
+    Promise.resolve()
+      .then(() => fetchDevices(scopeType === 'PERSONAL' ? null : companyId))
+      .then(
+        (listing) => live && setDeviceCount(listing.devices.filter((device) => device.status !== 'REVOKED').length),
+        () => live && setDeviceCount(null),
+      )
+    return () => {
+      live = false
+    }
+  }, [mayUseDevices, scopeType, companyId])
+
   const companies = bootstrap?.companies ?? []
   const activeCompany = companies.find((company) => company.companyId === companyId)
   const scopeLabel = scopeType === 'PERSONAL' ? 'Personal' : (activeCompany?.name ?? 'Organisation')
@@ -145,37 +164,31 @@ function SignedInShell() {
     ORGANISATIONS_ENABLED &&
     (can(PERMISSIONS.POLICY_VIEW) || can(PERMISSIONS.POLICY_MANAGE) || can(PERMISSIONS.AUDIT_VIEW))
 
-  const isSupportAgent = bootstrap?.user.isSupportAgent ?? false
 
-  const navItems = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-    { to: '/start', label: 'Start session', icon: MonitorUp },
-    { to: '/join', label: 'Join session', icon: Link2 },
-    ...(can(PERMISSIONS.SUPPORT_REQUEST) || isSupportAgent
-      ? [{ to: '/support', label: 'Support requests', icon: LifeBuoy }]
-      : []),
-    { to: '/sessions', label: 'Sessions', icon: History },
+  // Remote 2.0: the desktop app's pages, in its order. Session codes are under Support.
+  const navItems: { to: string; key: Section; label: string; icon: typeof Home; count?: number | null }[] = [
+    { to: '/', key: 'home', label: 'Home', icon: Home },
     // Only for somebody who has a reason to see it: registering, managing or
-    // connecting to a machine. A person with none of the three is not shown a
-    // page that would be empty of anything they could do (§52).
-    ...(can(PERMISSIONS.DEVICE_MANAGE) ||
-    can(PERMISSIONS.DEVICE_ENROL) ||
-    can(PERMISSIONS.UNATTENDED_ACCESS)
-      ? [{ to: '/devices', label: 'Computers', icon: MonitorSmartphone }]
-      : []),
+    // connecting to a machine (§52).
+    ...(mayUseDevices ? [{ to: '/devices', key: 'devices' as const, label: 'My devices', icon: Monitor, count: deviceCount }] : []),
+    { to: '/favourites', key: 'favourites', label: 'Favourites', icon: Star },
+    { to: '/sessions', key: 'history', label: 'Session history', icon: Clock3 },
+    { to: '/help', key: 'support', label: 'Support', icon: LifeBuoy },
     ...(showAdministration
       ? [
-          { to: '/admin/policy', label: 'Remote policy', icon: ShieldCheck },
-          { to: '/admin/permissions', label: 'User permissions', icon: Users },
-          { to: '/admin/roles', label: 'Role permissions', icon: UserCog },
-          ...(can(PERMISSIONS.AUDIT_VIEW) ? [{ to: '/admin/audit', label: 'Audit trail', icon: ScrollText }] : []),
+          { to: '/admin/policy', key: 'admin-policy' as const, label: 'Remote policy', icon: ShieldCheck },
+          { to: '/admin/permissions', key: 'admin-permissions' as const, label: 'User permissions', icon: Users },
+          { to: '/admin/roles', key: 'admin-roles' as const, label: 'Role permissions', icon: UserCog },
+          ...(can(PERMISSIONS.AUDIT_VIEW)
+            ? [{ to: '/admin/audit', key: 'admin-audit' as const, label: 'Audit trail', icon: ScrollText }]
+            : []),
         ]
       : []),
     // Company access (Manage's company registry): who may open this organisation in Remote.
     ...(ORGANISATIONS_ENABLED && scopeType === 'COMPANY'
-      ? [{ to: '/settings/users-access', label: 'Users & Access', icon: UsersRound }]
+      ? [{ to: '/settings/users-access', key: 'users-access' as const, label: 'Users & Access', icon: UsersRound }]
       : []),
-    { to: '/settings', label: 'Settings', icon: Settings },
+    { to: '/settings', key: 'settings', label: 'Settings', icon: Settings },
   ]
 
   async function chooseScope(nextScope: 'PERSONAL' | 'COMPANY', nextCompanyId: number | null) {
@@ -186,202 +199,204 @@ function SignedInShell() {
     navigate('/')
   }
 
+  // Inside the AICOUNTLY Remote desktop app the window has its own 2.0 sidebar and top bar: the
+  // portal's would be a second set of menus, with ways back to the old session-code dashboard.
+  if (isDesktopApp()) {
+    return (
+      <div className="shell shell--embedded">
+        <main className="shell__main" id="main" tabIndex={-1}>
+          <CompanyRestrictedBanner cmpId={companyId} />
+          <Outlet />
+        </main>
+      </div>
+    )
+  }
+
+  const section = sectionOf(location.pathname)
+  const title = titleOf(location.pathname)
+  const workspaceName = bootstrap?.user.displayName || 'Your workspace'
+
   return (
-    <div className="shell">
-      {/* The first thing the keyboard reaches: past the header and the navigation, to the page. */}
+    <div className="ws ws--web">
+      {/* The first thing the keyboard reaches: past the sidebar and the top bar, to the page. */}
       <a className="skip-link" href="#main">
         Skip to content
       </a>
 
-      <header className="shell__header">
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm shell__nav-toggle"
-          onClick={() => setMobileNavOpen((open) => !open)}
-          aria-expanded={mobileNavOpen}
-          aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'}
-        >
-          {mobileNavOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
-        </button>
-
-        {/*
-         * Switching AICOUNTLY apps opens another product in a browser tab —
-         * not something the Remote desktop application's portal offers.
-         */}
-        {isDesktopApp() ? null : <AppLauncher />}
-
-        <div className="shell__brand">
-          <AicountlyLogo />
-          <span className="shell__product">Remote</span>
-        </div>
-
-        {/* Always Personal for now (organisations.ts), so there is nothing to switch. */}
-        {!ORGANISATIONS_ENABLED ? null : (
-        <div className="shell__scope" ref={scopeRef}>
-          <button
-            type="button"
-            className="scope-button"
-            onClick={() => setScopeMenuOpen((open) => !open)}
-            aria-haspopup="menu"
-            aria-expanded={scopeMenuOpen}
-          >
-            <Building2 size={15} aria-hidden="true" />
-            <span className="scope-button__label truncate">{scopeLabel}</span>
-            {scopeType === 'COMPANY' ? <CompanyIdTag id={companyId} className="scope-button__id" /> : null}
-            <ChevronDown size={14} aria-hidden="true" />
-          </button>
-
-          {scopeMenuOpen ? (
-            <div className="scope-menu" role="menu">
-              <p className="scope-menu__heading">Remote session context</p>
-
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={scopeType === 'PERSONAL'}
-                className="scope-menu__item"
-                onClick={() => void chooseScope('PERSONAL', null)}
-              >
-                <span>
-                  <span className="scope-menu__name">Personal</span>
-                  <span className="scope-menu__hint">Not linked to an organisation</span>
-                </span>
-                {scopeType === 'PERSONAL' ? <Check size={15} aria-hidden="true" /> : null}
-              </button>
-
-              {companies.map((company) => (
-                <button
-                  key={company.companyId}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={companyId === company.companyId}
-                  className="scope-menu__item"
-                  onClick={() => void chooseScope('COMPANY', company.companyId)}
-                >
-                  <span>
-                    <span className="scope-menu__name">
-                      {company.name} <CompanyIdTag id={company.companyId} />
-                    </span>
-                    <span className="scope-menu__hint">
-                      {company.isCompanyAdmin ? 'Administrator' : 'Member'}
-                    </span>
-                  </span>
-                  {companyId === company.companyId ? <Check size={15} aria-hidden="true" /> : null}
-                </button>
-              ))}
-
-              {companies.length === 0 ? (
-                <p className="scope-menu__empty">
-                  No AICOUNTLY organisations are linked to your account yet. Search your workspace
-                  companies below first, or start Remote from a product such as AICOUNTLY Books to bring
-                  its organisation across.
-                </p>
-              ) : null}
-
-              <button
-                type="button"
-                role="menuitem"
-                className="scope-menu__item scope-menu__browse"
-                onClick={() => {
-                  setScopeMenuOpen(false)
-                  setBrowsingCompanies(true)
-                }}
-              >
-                <span className="scope-menu__name">
-                  <Search size={14} aria-hidden="true" /> Browse all workspace companies
-                </span>
-              </button>
-            </div>
-          ) : null}
-        </div>
-        )}
-
-        <Modal
-          open={ORGANISATIONS_ENABLED && browsingCompanies}
-          title="Workspace companies"
-          description="Every company you can see in your Aicountly workspaces. Seeing a company does not give access to it."
-          onClose={() => setBrowsingCompanies(false)}
-          size="lg"
-        >
-          {browsingCompanies ? (
-            <CompanyDirectoryPicker
-              client={getCompanyRegistry()}
-              appName={REGISTRY_APP_NAME}
-              title={null}
-              selectedCmpId={scopeType === 'COMPANY' ? companyId : null}
-              onOpen={(company) => {
-                setBrowsingCompanies(false)
-                void chooseScope('COMPANY', company.cmp_id)
-              }}
-            />
-          ) : null}
-        </Modal>
-
-        <div className="shell__actions">
-          {policy && !policy.remoteEnabled ? (
-            <span className="badge badge--danger">Remote disabled</span>
-          ) : null}
-
-          {/*
-            The name and Cust ID, the Manage-profile button and the log-out
-            button used to sit here side by side. They are now the suite-wide
-            account menu (AICOUNTLY_ACCOUNT_MENU.md), which shows the same
-            identity and also lists the other AICOUNTLY accounts signed in on
-            this browser.
-          */}
-          <AccountMenu />
-        </div>
-      </header>
-
-      <div className="shell__body">
-        <nav
-          className={mobileNavOpen ? 'shell__nav shell__nav--open' : 'shell__nav'}
-          aria-label="AICOUNTLY Remote"
-        >
-          <ul className="shell__nav-list">
-            {navItems.map(({ to, label, icon: Icon, end }) => (
-              <li key={to}>
-                <NavLink
-                  to={to}
-                  end={end}
-                  className={({ isActive }) => (isActive ? 'shell__nav-link is-active' : 'shell__nav-link')}
-                  onClick={() => setMobileNavOpen(false)}
-                >
-                  <Icon size={16} aria-hidden="true" />
-                  <span>{label}</span>
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-
-          <div className="shell__nav-foot">
-            {/* True of the browser, and the opposite of true inside the desktop application. */}
-            {isDesktopApp() ? null : (
-              <p className="shell__nav-footnote">
-                <ClipboardList size={13} aria-hidden="true" />
-                Share and view in this browser. Nothing to install.
-              </p>
-            )}
-            {/* Closes the phone's navigation drawer first, which would otherwise cover the banner. */}
-            <AnalyticsPreferencesButton
-              className="btn btn--ghost btn--sm shell__nav-preferences"
-              onOpen={() => setMobileNavOpen(false)}
-            />
+      <aside className="ws-side" aria-label="AICOUNTLY Remote">
+        <div className="ws-brand">
+          <img className="ws-brand__mark" src={remoteLogo} alt="" width={38} height={38} />
+          <div>
+            <p className="ws-brand__name">AICOUNTLY Remote</p>
+            <p className="ws-brand__tag">Your connected workspace</p>
           </div>
+        </div>
+
+        <div className="ws-account" title={`${workspaceName} · ${scopeLabel}`}>
+          <span className="ws-account__avatar" aria-hidden="true">
+            {workspaceName.charAt(0).toUpperCase()}
+          </span>
+          <span className="ws-account__text">
+            <strong>{workspaceName}</strong>
+            <small>{scopeLabel} · signed in on this browser</small>
+          </span>
+        </div>
+
+        <p className="ws-side__label">Workspace</p>
+        <nav className="ws-nav" aria-label="Workspace">
+          {navItems.map(({ to, label, icon: Icon, key, count }) => (
+            <Link
+              key={to}
+              to={to}
+              title={label}
+              className={`ws-nav__item${section === key ? ' ws-nav__item--active' : ''}`}
+              aria-current={section === key ? 'page' : undefined}
+            >
+              <span className="ws-nav__icon" aria-hidden="true">
+                <Icon size={17} />
+              </span>
+              {label}
+              {count ? <span className="ws-nav__count">{count}</span> : null}
+            </Link>
+          ))}
         </nav>
 
-        {mobileNavOpen ? (
-          <button
-            type="button"
-            className="shell__nav-scrim"
-            aria-label="Close navigation"
-            onClick={() => setMobileNavOpen(false)}
-          >
-            <X size={0} aria-hidden="true" />
-          </button>
-        ) : null}
+        <div className="ws-side__bottom">
+          <div className="ws-side__status">
+            <span className="ws-dot ws-dot--ok" aria-hidden="true" />
+            <span>
+              <strong>Web workspace</strong>
+              <small>Connect and share from this browser</small>
+            </span>
+          </div>
+          <AnalyticsPreferencesButton className="btn btn--ghost btn--sm shell__nav-preferences" />
+          <p className="ws-side__foot">Remote 2.0 · web</p>
+        </div>
+      </aside>
 
-        <main className="shell__main" id="main" tabIndex={-1}>
+      <div className="ws-body">
+        <header className="ws-top">
+          <nav className="ws-crumbs" aria-label="Breadcrumb">
+            <Link to="/" className="ws-crumbs__root">
+              Workspace
+            </Link>
+            <ChevronRight size={14} aria-hidden="true" />
+            <span aria-current="page">{title}</span>
+          </nav>
+
+          <div className="ws-top__right">
+            {/* Always Personal for now (organisations.ts), so there is nothing to switch. */}
+            {!ORGANISATIONS_ENABLED ? null : (
+            <div className="shell__scope" ref={scopeRef}>
+              <button
+                type="button"
+                className="scope-button"
+                onClick={() => setScopeMenuOpen((open) => !open)}
+                aria-haspopup="menu"
+                aria-expanded={scopeMenuOpen}
+              >
+                <Building2 size={15} aria-hidden="true" />
+                <span className="scope-button__label truncate">{scopeLabel}</span>
+                {scopeType === 'COMPANY' ? <CompanyIdTag id={companyId} className="scope-button__id" /> : null}
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+
+              {scopeMenuOpen ? (
+                <div className="scope-menu" role="menu">
+                  <p className="scope-menu__heading">Remote session context</p>
+
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={scopeType === 'PERSONAL'}
+                    className="scope-menu__item"
+                    onClick={() => void chooseScope('PERSONAL', null)}
+                  >
+                    <span>
+                      <span className="scope-menu__name">Personal</span>
+                      <span className="scope-menu__hint">Not linked to an organisation</span>
+                    </span>
+                    {scopeType === 'PERSONAL' ? <Check size={15} aria-hidden="true" /> : null}
+                  </button>
+
+                  {companies.map((company) => (
+                    <button
+                      key={company.companyId}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={companyId === company.companyId}
+                      className="scope-menu__item"
+                      onClick={() => void chooseScope('COMPANY', company.companyId)}
+                    >
+                      <span>
+                        <span className="scope-menu__name">
+                          {company.name} <CompanyIdTag id={company.companyId} />
+                        </span>
+                        <span className="scope-menu__hint">
+                          {company.isCompanyAdmin ? 'Administrator' : 'Member'}
+                        </span>
+                      </span>
+                      {companyId === company.companyId ? <Check size={15} aria-hidden="true" /> : null}
+                    </button>
+                  ))}
+
+                  {companies.length === 0 ? (
+                    <p className="scope-menu__empty">
+                      No AICOUNTLY organisations are linked to your account yet. Search your workspace
+                      companies below first, or start Remote from a product such as AICOUNTLY Books to bring
+                      its organisation across.
+                    </p>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="scope-menu__item scope-menu__browse"
+                    onClick={() => {
+                      setScopeMenuOpen(false)
+                      setBrowsingCompanies(true)
+                    }}
+                  >
+                    <span className="scope-menu__name">
+                      <Search size={14} aria-hidden="true" /> Browse all workspace companies
+                    </span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+            )}
+
+            <Modal
+              open={ORGANISATIONS_ENABLED && browsingCompanies}
+              title="Workspace companies"
+              description="Every company you can see in your Aicountly workspaces. Seeing a company does not give access to it."
+              onClose={() => setBrowsingCompanies(false)}
+              size="lg"
+            >
+              {browsingCompanies ? (
+                <CompanyDirectoryPicker
+                  client={getCompanyRegistry()}
+                  appName={REGISTRY_APP_NAME}
+                  title={null}
+                  selectedCmpId={scopeType === 'COMPANY' ? companyId : null}
+                  onOpen={(company) => {
+                    setBrowsingCompanies(false)
+                    void chooseScope('COMPANY', company.cmp_id)
+                  }}
+                />
+              ) : null}
+            </Modal>
+
+            {policy && !policy.remoteEnabled ? <span className="badge badge--danger">Remote disabled</span> : null}
+            {/* Switching AICOUNTLY apps opens another product in a browser tab. */}
+            <AppLauncher />
+            {/* The suite-wide account menu (AICOUNTLY_ACCOUNT_MENU.md): who is signed in, the other
+                AICOUNTLY accounts on this browser, Manage profile and Log out. */}
+            <AccountMenu />
+          </div>
+        </header>
+
+        <main className="ws-main" id="main" tabIndex={-1}>
           <CompanyRestrictedBanner cmpId={companyId} />
           <Outlet />
         </main>
@@ -392,4 +407,56 @@ function SignedInShell() {
       <ConnectMount />
     </div>
   )
+}
+
+type Section =
+  | 'home'
+  | 'devices'
+  | 'favourites'
+  | 'history'
+  | 'support'
+  | 'settings'
+  | 'users-access'
+  | 'admin-policy'
+  | 'admin-permissions'
+  | 'admin-roles'
+  | 'admin-audit'
+  | null
+
+/** Which sidebar entry a page belongs to: Support for /help, /start, /join and /support, and so on. */
+export function sectionOf(pathname: string): Section {
+  const path = pathname.replace(/\/+$/, '') || '/'
+  if (path === '/' || path.startsWith('/connect')) return 'home'
+  if (path.startsWith('/devices')) return 'devices'
+  if (path === '/favourites') return 'favourites'
+  if (path.startsWith('/sessions')) return 'history'
+  if (['/help', '/start', '/join', '/support'].some((p) => path === p || path.startsWith(`${p}/`))) return 'support'
+  if (path.startsWith('/settings/users-access')) return 'users-access'
+  if (path.startsWith('/settings')) return 'settings'
+  if (path.startsWith('/admin/policy')) return 'admin-policy'
+  if (path.startsWith('/admin/permissions')) return 'admin-permissions'
+  if (path.startsWith('/admin/roles')) return 'admin-roles'
+  if (path.startsWith('/admin/audit')) return 'admin-audit'
+  return null
+}
+
+/** The page's name in the top bar's breadcrumb ("Workspace > My devices"). */
+export function titleOf(pathname: string): string {
+  const path = pathname.replace(/\/+$/, '') || '/'
+  if (path === '/') return 'Home'
+  if (path.startsWith('/connect')) return 'Connect to a computer'
+  if (path === '/devices/manage') return 'Manage devices'
+  if (path.startsWith('/devices')) return 'My devices'
+  if (path === '/favourites') return 'Favourites'
+  if (path.startsWith('/sessions/')) return 'Session'
+  if (path === '/sessions') return 'Session history'
+  if (path === '/help') return 'Support'
+  if (path === '/start') return 'Get a code'
+  if (path === '/join') return 'Join with a code'
+  if (path === '/support') return 'Support requests'
+  if (path.startsWith('/settings/users-access')) return 'Users & Access'
+  if (path === '/settings') return 'Settings'
+  if (path.startsWith('/admin')) return 'Administration'
+  if (path === '/desktop-signin') return 'Sign in the desktop app'
+  return 'Not found'
 }

@@ -585,6 +585,20 @@ if (process.argv[1] !== undefined && process.argv[1].endsWith('make-manifest.mjs
 
   const manifest = await makeManifest({ dir, product, version, channel, signed, zipWindows })
 
+  // --minimum-build yyyyMMddHHmm: builds older than this must update before they are used again
+  // (remote-core update.rs `required`). Empty or absent: updating stays a choice.
+  const minimumBuild = arg('minimum-build', '').trim()
+  if (minimumBuild !== '') {
+    if (!/^\d{12}$/.test(minimumBuild)) {
+      throw new Error(`--minimum-build must be a build number like 202612091200, not '${minimumBuild}'.`)
+    }
+    const builds = manifest.files.map((file) => file.build).filter(Boolean)
+    if (!builds.some((build) => build >= minimumBuild)) {
+      throw new Error(`--minimum-build ${minimumBuild} is newer than every build published here (${builds.join(', ')}): nobody could meet it.`)
+    }
+    manifest.minimumBuild = minimumBuild
+  }
+
   await writeFile(out, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
 
   console.log(`${out}:`)

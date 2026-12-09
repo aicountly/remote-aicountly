@@ -131,6 +131,7 @@ function answers(table: Record<string, Answer>) {
     portal_set_bounds: undefined,
     computer_history: { sessions: [], events: [] },
     list_computers: { computers: [], count: 0 },
+    list_favourites: { favourites: [] },
     help_participants: { waiting: [], joined: [] },
     browser_sign_in_status: { phase: 'idle', intent: 'sign_in', message: null },
     ...table,
@@ -149,9 +150,15 @@ function called(command: string): boolean {
   return core.invoke.mock.calls.some(([name]) => name === command)
 }
 
-/** One of the tabs in the window's header. */
-async function tab(name: string): Promise<HTMLElement> {
-  return within(await screen.findByRole('navigation')).findByRole('button', { name })
+/** One of the pages in the window's sidebar. */
+async function tab(name: string | RegExp): Promise<HTMLElement> {
+  return within(await screen.findByRole('navigation', { name: 'Workspace' })).findByRole('button', { name })
+}
+
+/** Open a page of the web workspace inside the window: My devices → Manage devices. */
+async function openWorkspacePage(): Promise<void> {
+  await userEvent.click(await tab('My devices'))
+  await userEvent.click(await screen.findByRole('button', { name: 'Manage devices' }))
 }
 
 beforeEach(() => {
@@ -167,7 +174,7 @@ describe('the window', () => {
    * edge with no way to reach them. A question waiting on the person takes the
    * window over instead, and gives it back when it is answered.
    */
-  it('gives a request for control the whole window on the Remote tab, and the portal back afterwards', async () => {
+  it('gives a request for control the whole window over a web workspace page, and the page back afterwards', async () => {
     const asking = state({
       status: 'in_session',
       ...session({ control: { state: 'requested', clipboard: false, requesterUuid: 'p1', requesterName: 'Sam' } }),
@@ -189,24 +196,23 @@ describe('the window', () => {
 
     const { container } = render(<App />)
 
-    // A signed-in computer opens on Remote; the request is waiting there.
+    // The request is waiting on every page, a page of the web workspace among them.
     expect(await screen.findByRole('alertdialog', { name: 'Sam is asking to control this computer' })).toBeInTheDocument()
-
-    // (Landing on Remote happens a moment after the first state arrives.)
+    await openWorkspacePage()
     await waitFor(() => expect(container.querySelector('.portal')).toHaveClass('portal--hidden'))
 
-    const root = container.querySelector('.app')
-    expect(root).not.toHaveClass('app--portal')
+    const root = container.querySelector('.ws')
+    expect(root).not.toHaveClass('ws--portal')
     expect(called('portal_hide')).toBe(true)
     expect(called('portal_show')).toBe(false)
 
     await userEvent.click(screen.getByRole('button', { name: 'Allow control' }))
 
     // Answered: the portal is back, and the top of the window says who has the mouse and keyboard.
-    await waitFor(() => expect(root).toHaveClass('app--portal'))
+    await waitFor(() => expect(root).toHaveClass('ws--portal'))
     expect(container.querySelector('.portal')).not.toHaveClass('portal--hidden')
     expect(called('portal_show')).toBe(true)
-    expect(screen.getByRole('status')).toHaveTextContent('Sam is controlling this computer')
+    expect(screen.getByText(/Sam is controlling this computer/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Stop control' })).toBeEnabled()
   })
 
@@ -218,6 +224,7 @@ describe('the window', () => {
   it('shows the welcome screen instead of the portal sign-in page, and the workspace after signing in', async () => {
     answers({ get_state: state({ status: 'online' }) })
     const { container } = render(<App />)
+    await openWorkspacePage()
     await waitFor(() => expect(container.querySelector('.portal')).not.toBeNull())
     await waitFor(() => expect(events.has('aicountly-remote://portal-sign-in')).toBe(true))
 
@@ -230,7 +237,8 @@ describe('the window', () => {
 
     deliver('aicountly-remote://browser-sign-in', { phase: 'done', intent: 'sign_in', message: null })
 
-    await waitFor(() => expect(container.querySelector('.portal')).not.toBeNull())
+    // Back in the workspace, on Home.
+    expect(await screen.findByRole('heading', { name: 'Ready to connect?' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Welcome back.' })).toBeNull()
   })
 
@@ -243,6 +251,7 @@ describe('the window', () => {
     })
     render(<App />)
     expect(await screen.findByRole('button', { name: 'Stop control' })).toBeInTheDocument()
+    await openWorkspacePage()
     await waitFor(() => expect(events.has('aicountly-remote://portal-sign-in')).toBe(true))
 
     deliver('aicountly-remote://portal-sign-in', null)
@@ -256,9 +265,10 @@ describe('the window', () => {
    * and the welcome screen stands in. The computer stays registered — nothing
    * that unregisters it is called.
    */
-  it('signs out of the app only, from the header, and shows the welcome screen', async () => {
+  it('signs out of the app only, from the top bar, and shows the welcome screen', async () => {
     answers({ get_state: state({ status: 'online' }), portal_sign_out: undefined })
     const { container } = render(<App />)
+    await openWorkspacePage()
     await waitFor(() => expect(container.querySelector('.portal')).not.toBeNull())
     await waitFor(() => expect(events.has('aicountly-remote://portal-sign-in')).toBe(true))
 
@@ -288,7 +298,7 @@ describe('the window', () => {
     render(<App />)
     expect(await screen.findByRole('button', { name: 'Stop control' })).toBeInTheDocument()
 
-    await userEvent.click(await tab('App settings'))
+    await userEvent.click(await tab('Settings'))
     await userEvent.click(screen.getByRole('button', { name: 'Sign out of this app' }))
 
     await waitFor(() => expect(called('portal_sign_out')).toBe(true))
@@ -309,7 +319,7 @@ describe('the window', () => {
 
     render(<App />)
 
-    await userEvent.click(await tab('Get help'))
+    await userEvent.click(await tab('Support'))
     await userEvent.click(screen.getByRole('button', { name: 'Get a code' }))
 
     expect(
@@ -329,13 +339,64 @@ describe('the window', () => {
     expect(await screen.findByText('This computer is not connected to AICountly Remote')).toBeInTheDocument()
     expect(screen.getByText(/The network connection was lost\./)).toBeInTheDocument()
 
-    await userEvent.click(await tab('Get help'))
+    await userEvent.click(await tab('Support'))
 
     expect(screen.getByText('This computer is not connected to AICountly Remote')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Get a code' })).toBeDisabled()
   })
 
   /** A Mac shows its own screen now, and was being asked about Windows' prompts. */
+  /** Remote 2.0: Home is where somebody connects, by Remote ID, with no second click on the web page. */
+  it('opens Home, and connects by Remote ID straight to the request', async () => {
+    answers({ get_state: state({ status: 'online' }) })
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Ready to connect?' })).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Remote ID'), '391825074')
+    await userEvent.click(screen.getByRole('radio', { name: 'View only' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Connect/ }))
+
+    await waitFor(() =>
+      expect(core.invoke).toHaveBeenCalledWith(
+        'portal_show',
+        expect.objectContaining({ path: '/connect?remoteId=391825074&mode=VIEW&go=1' }),
+      ),
+    )
+  })
+
+  it('lists the owner computers with their Remote IDs, and saved computers under Favourites', async () => {
+    answers({
+      get_state: state({ status: 'online' }),
+      list_computers: {
+        count: 2,
+        computers: [
+          { uuid: 'a', deviceName: 'PRIYA-LAPTOP', remoteId: '482 719 603', operatingSystem: 'Windows', osVersion: '11', status: 'ACTIVE', online: true, lastSeenAt: null, enrolledAt: null, unattendedAccessEnabled: false, isThisComputer: true },
+          { uuid: 'b', deviceName: 'Accounts PC', remoteId: '391 825 074', operatingSystem: 'Windows', osVersion: '11', status: 'ACTIVE', online: true, lastSeenAt: null, enrolledAt: null, unattendedAccessEnabled: true, isThisComputer: false },
+        ],
+      },
+      list_favourites: {
+        favourites: [
+          { uuid: 'f', remoteId: '730 164 285', label: 'Client laptop', pinned: false, ownComputer: false, presence: 'UNKNOWN', deviceName: null, operatingSystem: null, unattendedAccessEnabled: false },
+        ],
+      },
+    })
+    render(<App />)
+
+    await userEvent.click(await tab(/^My devices/))
+    expect(await screen.findByText('391 825 074')).toBeInTheDocument()
+    expect(screen.getByText('You are here')).toBeInTheDocument()
+
+    // Unattended access connects with nobody there (the portal's /connect/:uuid), not by a request to accept.
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    await waitFor(() =>
+      expect(core.invoke).toHaveBeenCalledWith('portal_show', expect.objectContaining({ path: '/connect/b' })),
+    )
+
+    await userEvent.click(await tab('Favourites'))
+    expect(await screen.findByText('Client laptop')).toBeInTheDocument()
+    expect(screen.getByText('Asks the person there')).toBeInTheDocument()
+  })
+
   it('does not offer a Mac the Windows administrator-prompt tick', async () => {
     answers({
       about: about({ platform: 'macOS', supportsSecureDesktop: false, stopShortcut: '⌘⌥⇧S' }),

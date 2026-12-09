@@ -14,6 +14,8 @@ import { listen } from '@tauri-apps/api/event'
 
 import type {
   About,
+  AccessState,
+  AccessUpdate,
   AgentConfig,
   AgentState,
   CodecChoice,
@@ -27,7 +29,9 @@ import type {
   HostedParticipant,
   HostedParticipants,
   OwnComputers,
+  Favourites,
   PermissionSummary,
+  RevealedPassword,
   UpdateInfo,
   UpdateStarted,
 } from '../types/agent'
@@ -192,6 +196,11 @@ export function requestPermission(permission: 'input_injection' | 'screen_captur
 /** The signed-in person's computers, this one first, and how many. */
 export function listComputers(): Promise<OwnComputers> {
   return invoke<OwnComputers>('list_computers')
+}
+
+/** Remote 2.0: the signed-in person's saved Remote IDs (read-only here; managed on the web). */
+export function listFavourites(): Promise<Favourites> {
+  return invoke<Favourites>('list_favourites')
 }
 
 /** This computer's sessions and changes, newest first. */
@@ -445,4 +454,34 @@ export function openPublicSupport(): Promise<void> {
 /** An email to support@aicountly.com. Rejects if no mail application opened. */
 export function emailSupport(): Promise<void> {
   return invoke<void>('email_support')
+}
+
+// ------------------------------------------------------------ Remote 2.0 access
+
+/** The temporary password, for an explicit Reveal or Copy; `null` when none is held. */
+export function revealTemporaryPassword(): Promise<RevealedPassword | null> {
+  return invoke<RevealedPassword | null>('reveal_temporary_password')
+}
+
+/** A new temporary password; the old one stops working at once. */
+export function regenerateTemporaryPassword(): Promise<RevealedPassword> {
+  return invoke<RevealedPassword>('regenerate_temporary_password')
+}
+
+export function updateAccess(update: AccessUpdate): Promise<AccessState> {
+  return invoke<AccessState>('update_access', { update })
+}
+
+/** "Stop all incoming access". */
+export function stopAllIncoming(): Promise<AgentState> {
+  return invoke<AgentState>('stop_all_incoming')
+}
+
+/** Accept or decline a request made by this computer's Remote ID. */
+export function answerRequest(sessionUuid: string, accept: boolean, allowControl: boolean): Promise<void> {
+  return invoke<void>('answer_request', { sessionUuid, accept, allowControl })
+}
+
+export function renameThisComputer(name: string, expectedVersion: number | null): Promise<void> {
+  return invoke<void>('rename_this_computer', { name, expectedVersion })
 }

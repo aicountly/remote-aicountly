@@ -292,6 +292,17 @@ const EVENT_LABELS: Record<string, string> = {
   TWO_STEP_RECOVERY_CODES_REGENERATED: 'New two-step recovery codes',
   TWO_STEP_DISABLED: 'Two-step verification turned off',
   TWO_STEP_RESET: 'Two-step verification reset by support',
+  // Remote 2.0: connect by Remote ID.
+  REMOTE_ACCESS_REQUESTED: 'Asked to connect by Remote ID',
+  REMOTE_ACCESS_ACCEPTED: 'The person at the computer accepted',
+  REMOTE_ACCESS_DECLINED: 'The person at the computer declined',
+  REMOTE_ACCESS_EXPIRED: 'The request was not answered in time',
+  REMOTE_ACCESS_CANCELLED: 'The request was withdrawn',
+  TEMPORARY_PASSWORD_ROTATED: 'A new temporary password was made',
+  TEMPORARY_PASSWORD_REJECTED: 'A wrong temporary password was entered',
+  DEVICE_ACCESS_SETTINGS_CHANGED: 'Incoming access settings changed',
+  INCOMING_ACCESS_STOPPED: 'All incoming access was stopped at the computer',
+  SESSION_ENDED_DEVICE_REVOKED: 'Session ended because the computer was removed',
 }
 
 export function describeEvent(eventType: string): string {

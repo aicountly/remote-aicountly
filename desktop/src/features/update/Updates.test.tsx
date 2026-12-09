@@ -91,6 +91,34 @@ describe('the update check when the window opens', () => {
   })
 })
 
+describe('a required update', () => {
+  it('says Update required and offers no Skip, and Esc does not put it away', async () => {
+    bridge.checkForUpdate.mockResolvedValue(update({ required: true, installer: null }))
+    render(<Updates sessionActive={false} />)
+
+    const dialog = await screen.findByRole('dialog', { name: 'Update required' })
+    expect(dialog).toHaveTextContent('is no longer supported')
+    expect(screen.queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument()
+
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'Update required' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Download page' }))
+    expect(bridge.openUrl).toHaveBeenCalledWith(DOWNLOAD_PAGE)
+  })
+
+  it('waits for a running session to end, with a banner meanwhile', async () => {
+    bridge.checkForUpdate.mockResolvedValue(update({ required: true }))
+    const { rerender } = render(<Updates sessionActive />)
+
+    expect(await screen.findByText('Update required: install it when this session ends')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    rerender(<Updates sessionActive={false} />)
+    expect(await screen.findByRole('dialog', { name: 'Update required' })).toBeInTheDocument()
+  })
+})
+
 describe('Skip', () => {
   /** The prompt is in front of the window: the keyboard is its, and Esc is Skip. */
   it('takes the keyboard when it opens, and Esc skips it', async () => {

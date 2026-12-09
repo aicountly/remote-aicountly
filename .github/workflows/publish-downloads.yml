@@ -60,6 +60,15 @@ on:
         default: beta
         type: choice
         options: [beta, production]
+      minimum_build:
+        description: >-
+          Optional. A build number (yyyyMMddHHmm): every older build of the app
+          must update before it is used again (Update required, no Skip). Empty
+          = updating stays a choice. Only builds that have the check (from
+          Remote 2.0) can be forced.
+        required: false
+        default: ''
+        type: string
       mode:
         description: >-
           files-and-manifest publishes a release. manifest-only re-points the
@@ -299,6 +308,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           CHANNEL: ${{ inputs.channel }}
+          MINIMUM_BUILD: ${{ inputs.minimum_build }}
         run: |
           set -euo pipefail
           node desktop/scripts/make-manifest.mjs \
@@ -306,6 +316,7 @@ jobs:
             --product "${PRODUCT}" \
             --version "${VERSION}" \
             --channel "${CHANNEL}" \
+            --minimum-build "${MINIMUM_BUILD}" \
             --out manifest.json \
             --zip-windows
           cat manifest.json

@@ -5,6 +5,7 @@ import App from './app/App'
 import { IdentifyOverlay, identifyName } from './features/companion/IdentifyOverlay'
 import './styles/tokens.css'
 import './styles/app.css'
+import './styles/workspace.css'
 
 const root = document.getElementById('root')
 

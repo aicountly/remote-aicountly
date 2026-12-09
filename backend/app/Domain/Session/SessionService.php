@@ -377,7 +377,7 @@ class SessionService
     {
         foreach ([
             'allow_audio', 'allow_system_audio', 'allow_chat', 'allow_annotation',
-            'allow_file_transfer', 'allow_recording', 'allow_external_guest',
+            'allow_file_transfer', 'allow_recording', 'allow_external_guest', 'requested_control',
         ] as $column) {
             if (array_key_exists($column, $row)) {
                 $row[$column] = Presenter::bool($row[$column]);
@@ -480,6 +480,45 @@ class SessionService
         }
 
         return $closed;
+    }
+
+    /**
+     * Close a session for a reason nobody in it chose by pressing End: a request the computer declined or let
+     * expire, a request its sender withdrew, a computer stopping all incoming access or being unlinked.
+     *
+     * The same close as {@see end()} — status, code cleared, everybody closed out, relay released — with the
+     * reason and actor recorded. Idempotent on a finished session.
+     *
+     * @param  array<string, mixed> $session
+     * @return array<string, mixed>
+     */
+    public function closeAs(
+        array $session,
+        string $status,
+        string $reason,
+        ?int $actorUserId,
+        string $actorType,
+        string $eventType = EventType::SESSION_ENDED,
+    ): array {
+        if (SessionStatus::isTerminal((string) $session['status'])) {
+            return $session;
+        }
+
+        if (! SessionStatus::canTransition((string) $session['status'], $status)) {
+            $status = SessionStatus::ENDED;
+        }
+
+        $updated = $this->transition($session, $status, [
+            'ended_at'         => Clock::now(),
+            'ended_by_user_id' => $actorUserId,
+            'end_reason'       => substr($reason, 0, 40),
+            'session_code'     => null,
+        ]);
+
+        $this->closeOut($updated);
+        $this->audit->record($updated, $eventType, $actorUserId, $actorType, null, null, ['reason' => $reason]);
+
+        return $updated;
     }
 
     /**
@@ -1021,10 +1060,11 @@ class SessionService
                 $this->db,
                 $companyId,
                 PlanEntitlements::MAX_SESSIONS_PER_MONTH,
-                fn (): int => $this->db->table('remote_sessions')
-                    ->where('created_at >=', gmdate('Y-m-01 00:00:00') . '+00')
-                    ->where('company_id', $companyId)
-                    ->countAllResults(),
+                fn (): int => $this->countingTowardsQuota(
+                    $this->db->table('remote_sessions')
+                        ->where('created_at >=', gmdate('Y-m-01 00:00:00') . '+00')
+                        ->where('company_id', $companyId),
+                )->countAllResults(),
                 'session a month',
                 'sessions a month',
             );
@@ -1040,13 +1080,28 @@ class SessionService
         $builder = $this->db->table('remote_sessions')->where('created_at >=', gmdate('Y-m-01 00:00:00') . '+00');
         $companyId === null ? $builder->where('company_id', null) : $builder->where('company_id', $companyId);
 
-        if ($builder->countAllResults() >= (int) $allowance) {
+        if ($this->countingTowardsQuota($builder)->countAllResults() >= (int) $allowance) {
             throw ApiException::forbidden(
                 'SESSION_QUOTA_REACHED',
                 'This organisation has used all its Remote sessions for the month.',
                 ['plan' => $entitlement['plan_code'], 'allowance' => (int) $allowance],
             );
         }
+    }
+
+    /**
+     * A Remote ID request counts towards the month's sessions only once the computer accepts it. Anybody who
+     * knows an online computer's Remote ID can ask; requests nobody accepted (waiting, declined, withdrawn,
+     * expired) must not use up the organisation's allowance.
+     */
+    private function countingTowardsQuota(\CodeIgniter\Database\BaseBuilder $builder): \CodeIgniter\Database\BaseBuilder
+    {
+        return $builder
+            ->groupStart()
+                ->where('access_mode', null)
+                ->orWhere('access_mode !=', 'REQUEST')
+                ->orWhere('host_decision', 'ACCEPTED')
+            ->groupEnd();
     }
 
     private function surfaceRefusalMessage(string $surface): string

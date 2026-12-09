@@ -30,7 +30,7 @@ const MAX_HISTORY: u32 = 50;
 
 /// The sentence for a failed call: the API's own when it refused, which is
 /// written for a person, and the error's otherwise.
-fn say(error: ApiError) -> String {
+pub(crate) fn say(error: ApiError) -> String {
     match error {
         ApiError::Refused { message, .. } if !message.is_empty() => message,
         error => error.to_string(),
@@ -47,7 +47,7 @@ fn is_id(id: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || character == '-')
 }
 
-fn checked(id: &str) -> Result<&str, String> {
+pub(crate) fn checked(id: &str) -> Result<&str, String> {
     if is_id(id) {
         Ok(id)
     } else {
@@ -55,7 +55,7 @@ fn checked(id: &str) -> Result<&str, String> {
     }
 }
 
-fn client(agent: &Agent) -> Result<remote_core::ApiClient, String> {
+pub(crate) fn client(agent: &Agent) -> Result<remote_core::ApiClient, String> {
     agent
         .device_client()
         .ok_or_else(|| "This computer is not signed in to AICountly Remote yet.".into())
@@ -65,6 +65,14 @@ fn client(agent: &Agent) -> Result<remote_core::ApiClient, String> {
 #[tauri::command]
 pub async fn list_computers(agent: tauri::State<'_, Arc<Agent>>) -> Result<OwnComputers, String> {
     client(&agent)?.own_computers().await.map_err(say)
+}
+
+/// Remote 2.0: the owner's saved Remote IDs.
+#[tauri::command]
+pub async fn list_favourites(
+    agent: tauri::State<'_, Arc<Agent>>,
+) -> Result<remote_core::api::Favourites, String> {
+    client(&agent)?.own_favourites().await.map_err(say)
 }
 
 /// This computer's sessions and changes, newest first.

@@ -96,7 +96,7 @@ describe('the lifecycle', () => {
     expect(loadConnect).toHaveBeenCalledWith('https://connect.example.test', undefined)
     const options = initOptions(loaded)
     expect(options.getSesKey).toBe(sesKeyForEmbed)
-    expect(options).toMatchObject({ product: 'remote', position: 'bottom-right', zIndex: CONNECT_Z_INDEX })
+    expect(options).toMatchObject({ product: 'remote', position: 'bottom-right', zIndex: CONNECT_Z_INDEX, calling: false })
     expect(options.advisorUrl).toMatch(/^https:\/\/advisor\.(gh\.)?aicountly\.com$/)
     expect(connect.getConnectStatus()).toBe('ready')
   })

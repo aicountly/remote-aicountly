@@ -12,7 +12,8 @@ declare(strict_types=1);
  *
  *   company_tables  EVERYTHING company-scoped (key company_id): the company's sessions with their
  *                   participants, invitations, messages, file-transfer records, recording records,
- *                   events, feedback and control-companion links; support requests; devices with their challenges; desktop
+ *                   events, feedback and control-companion links; support requests; devices with their challenges and
+ *                   (Remote 2.0) their hashed temporary passwords; desktop
  *                   sign-in codes; launch-context tokens; policy, entitlements, role and user
  *                   permissions, memberships, the directory projection; and Remote's own audit log (no
  *                   statute keeps it). Archived first, children before parents.
@@ -23,7 +24,8 @@ declare(strict_types=1);
  *                   purgeAccount): the person's PERSONAL sessions (no company), personal devices,
  *                   desktop sign-in codes and two-step verification (remote_user_two_step and the
  *                   recovery-code and verified-browser rows that hang off it — migration
- *                   2026-11-01-000100; no company_id, so the company scope never sees them) are
+ *                   2026-11-01-000100; no company_id, so the company scope never sees them) and
+ *                   (Remote 2.0) the person's saved Remote IDs, remote_favourites, are
  *                   deleted and the identity projection is anonymised — every
  *                   row it deletes or changes archived first ($ctx->archiveRows, kit 1.1), so
  *                   `--restore` puts them back — docs/COMPANY_LIFECYCLE.md.
@@ -41,6 +43,9 @@ return [
         // A session's children reach the company only through it (session_id, ON DELETE CASCADE).
         // Control-companion links (migration 2026-10-25-000100) point at the session, its participants and the
         // device, so they are archived before all three.
+        // Remote 2.0 temporary passwords (migration 2026-12-08-000100): hashes only, hanging off the device and
+        // pointing at the session they were used for (ON DELETE SET NULL), so archived before both.
+        ['table' => 'remote_device_access_credentials', 'via' => ['column' => 'device_id', 'parent' => 'remote_devices', 'parent_column' => 'id']],
         ['table' => 'remote_control_companions', 'via' => ['column' => 'session_id', 'parent' => 'remote_sessions', 'parent_column' => 'id']],
         ['table' => 'remote_file_transfers', 'via' => ['column' => 'session_id', 'parent' => 'remote_sessions', 'parent_column' => 'id']],
         ['table' => 'remote_messages', 'via' => ['column' => 'session_id', 'parent' => 'remote_sessions', 'parent_column' => 'id']],

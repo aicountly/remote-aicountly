@@ -205,6 +205,9 @@ class DeviceService
 
         $this->db->table('remote_devices')->insert([
             'uuid'                   => $uuid,
+            // The computer's permanent address (Remote 2.0). Allocated once, kept through re-enrolment of the
+            // same key, never reused — see \App\Domain\Access\RemoteIds.
+            'remote_id'              => \App\Domain\Access\RemoteIds::allocate($this->db),
             'company_id'             => $companyId,
             'user_id'                => $identity->id,
             'enrolled_by_user_id'    => $identity->id,
@@ -314,7 +317,7 @@ class DeviceService
      *
      * @return array{items: list<array<string, mixed>>, total: int}
      */
-    public function forCompany(RemoteIdentity $identity, int $companyId, int $limit = 50, int $offset = 0): array
+    public function forCompany(RemoteIdentity $identity, int $companyId, int $limit = 50, int $offset = 0, ?string $search = null, bool $includeRevoked = true): array
     {
         $policy = $this->policies->resolve($identity, 'COMPANY', $companyId);
 
@@ -328,6 +331,8 @@ class DeviceService
             $builder->where('d.user_id', $identity->id);
         }
 
+        $this->narrow($builder, $search, $includeRevoked);
+
         return $this->page($builder, $limit, $offset);
     }
 
@@ -340,7 +345,7 @@ class DeviceService
      *
      * @return array{items: list<array<string, mixed>>, total: int}
      */
-    public function forPerson(RemoteIdentity $identity, int $limit = 50, int $offset = 0): array
+    public function forPerson(RemoteIdentity $identity, int $limit = 50, int $offset = 0, ?string $search = null, bool $includeRevoked = true): array
     {
         $builder = $this->db->table('remote_devices d')
             ->select('d.*, i.display_name AS owner_name, e.display_name AS enrolled_by_name')
@@ -348,6 +353,8 @@ class DeviceService
             ->join('remote_identities e', 'e.id = d.enrolled_by_user_id', 'left')
             ->where('d.company_id', null)
             ->where('d.user_id', $identity->id);
+
+        $this->narrow($builder, $search, $includeRevoked);
 
         return $this->page($builder, $limit, $offset);
     }
@@ -422,6 +429,31 @@ class DeviceService
      *
      * @return array{items: list<array<string, mixed>>, total: int}
      */
+    /**
+     * Search by name or Remote ID (spaces and dashes in an ID ignored), and leave unlinked computers out when
+     * asked — the Remote 2.0 "My devices" list shows only computers that are still linked.
+     */
+    private function narrow(BaseBuilder $builder, ?string $search, bool $includeRevoked): void
+    {
+        if (! $includeRevoked) {
+            $builder->where('d.status !=', self::STATUS_REVOKED);
+        }
+
+        $search = trim((string) $search);
+        if ($search === '') {
+            return;
+        }
+
+        $search = mb_substr($search, 0, 80);
+        $digits = preg_replace('/[\s\-]+/', '', $search) ?? '';
+
+        $builder->groupStart()->like('d.device_name', $search, 'both', null, true);
+        if ($digits !== '' && ctype_digit($digits)) {
+            $builder->orLike('d.remote_id', $digits, 'after');
+        }
+        $builder->groupEnd();
+    }
+
     private function page(BaseBuilder $builder, int $limit, int $offset): array
     {
         $total = (clone $builder)->countAllResults(false);
@@ -501,7 +533,23 @@ class DeviceService
         $update = [];
 
         if (isset($input['deviceName']) && is_string($input['deviceName'])) {
-            $update['device_name'] = $this->cleanName($input['deviceName']);
+            // A rename made from a page that had read an older name is refused rather than silently
+            // overwriting the newer one (the desktop app and the web can both rename).
+            if (isset($input['expectedNameVersion'])
+                && (int) $input['expectedNameVersion'] !== (int) ($device['name_version'] ?? 1)
+            ) {
+                throw ApiException::conflict(
+                    'DEVICE_NAME_CHANGED',
+                    'This computer was renamed somewhere else a moment ago. Reload to see its current name.',
+                    ['deviceName' => $device['device_name'], 'nameVersion' => (int) ($device['name_version'] ?? 1)],
+                );
+            }
+
+            $name = $this->cleanName($input['deviceName']);
+            if ($name !== (string) $device['device_name']) {
+                $update['device_name']  = $name;
+                $update['name_version'] = (int) ($device['name_version'] ?? 1) + 1;
+            }
         }
 
         if (isset($input['status']) && is_string($input['status'])) {
@@ -532,9 +580,20 @@ class DeviceService
         $update['updated_at'] = Clock::now();
 
         $this->db->transException(true)->transStart();
-        $this->db->table('remote_devices')->where('id', $device['id'])->update($update);
+        $write = $this->db->table('remote_devices')->where('id', $device['id']);
+        if (isset($update['name_version'])) {
+            // Two renames that read the same version (desktop and web at once): only the first one lands.
+            $write->where('name_version', (int) ($device['name_version'] ?? 1));
+        }
+        $write->update($update);
 
-        $touched = array_diff_key($update, ['updated_at' => 1, 'unattended_enabled_at' => 1]);
+        if (isset($update['name_version']) && $this->db->affectedRows() === 0) {
+            $this->db->transRollback();
+
+            throw $this->nameChanged($uuid);
+        }
+
+        $touched = array_diff_key($update, ['updated_at' => 1, 'unattended_enabled_at' => 1, 'name_version' => 1]);
         $changes = AuditService::diff($device, $touched, ['device_name' => 'Device name']);
         $this->audit->recordMaterial(
             EventType::DEVICE_UPDATED,
@@ -551,6 +610,71 @@ class DeviceService
         $this->db->transComplete();
 
         return $this->findByUuidOrFail($uuid);
+    }
+
+    /**
+     * The person at the computer renaming it in the desktop app. The same name rules and version as
+     * {@see update()}; only the name can change this way.
+     *
+     * @return array<string, mixed>
+     */
+    public function renameByDevice(DevicePrincipal $principal, string $name, ?int $expectedNameVersion): array
+    {
+        $device = $this->findByUuidOrFail($principal->deviceUuid);
+
+        if ($expectedNameVersion !== null && $expectedNameVersion !== (int) ($device['name_version'] ?? 1)) {
+            throw ApiException::conflict(
+                'DEVICE_NAME_CHANGED',
+                'This computer was renamed somewhere else a moment ago. Reload to see its current name.',
+                ['deviceName' => $device['device_name'], 'nameVersion' => (int) ($device['name_version'] ?? 1)],
+            );
+        }
+
+        $clean = $this->cleanName($name);
+        if ($clean === (string) $device['device_name']) {
+            return $device;
+        }
+
+        $this->db->table('remote_devices')
+            ->where('id', $device['id'])
+            ->where('name_version', (int) ($device['name_version'] ?? 1))
+            ->update([
+                'device_name'  => $clean,
+                'name_version' => (int) ($device['name_version'] ?? 1) + 1,
+                'updated_at'   => Clock::now(),
+            ]);
+
+        // Renamed on the web between the read above and this write: that rename stands.
+        if ($this->db->affectedRows() === 0) {
+            throw $this->nameChanged($principal->deviceUuid);
+        }
+
+        $this->audit->recordMaterial(
+            EventType::DEVICE_UPDATED,
+            $device['user_id'] !== null ? (int) $device['user_id'] : null,
+            'DEVICE',
+            $device['company_id'] !== null ? (int) $device['company_id'] : null,
+            null,
+            null,
+            null,
+            ['deviceUuid' => (string) $device['uuid'], 'changes' => AuditService::diff($device, ['device_name' => $clean], ['device_name' => 'Device name'])],
+            ['type' => 'device', 'id' => (string) $device['uuid'], 'label' => $clean],
+            'Renamed device to ' . $clean,
+        );
+
+        return $this->findByUuidOrFail($principal->deviceUuid);
+    }
+
+    /** The 409 for a rename that lost to another one, with the name that won. */
+    private function nameChanged(string $uuid): ApiException
+    {
+        $current = $this->findByUuidOrFail($uuid);
+
+        return ApiException::conflict(
+            'DEVICE_NAME_CHANGED',
+            'This computer was renamed somewhere else a moment ago. Reload to see its current name.',
+            ['deviceName' => $current['device_name'], 'nameVersion' => (int) ($current['name_version'] ?? 1)],
+        );
     }
 
     /**
@@ -668,7 +792,20 @@ class DeviceService
             ['type' => 'device', 'id' => $uuid, 'label' => (string) $device['device_name']],
             'Revoked device ' . $device['device_name'],
         );
+
+        // Unlinking takes everything with it (Remote 2.0): its temporary password, and every session it hosts
+        // or was asked to host — waiting, accepted or running. Its signalling and relay credentials are
+        // short-lived and refused at the next renewal; the agent's own next call fails on the REVOKED status.
+        \Config\Services::temporaryPasswords()->revokeLive((int) $device['id'], 'DEVICE_REVOKED');
         $this->db->transComplete();
+
+        \Config\Services::remoteAccess()->closeAllFor(
+            $this->findByUuidOrFail($uuid),
+            'DEVICE_REVOKED',
+            $actorUserId,
+            $actorType,
+            EventType::SESSION_ENDED_DEVICE_REVOKED,
+        );
 
         return $this->findByUuidOrFail($uuid);
     }
@@ -973,6 +1110,30 @@ class DeviceService
         return $row === null ? null : $this->castRow($row);
     }
 
+    /**
+     * The computer a Remote ID belongs to, whatever its status — callers decide what a revoked one means.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findByRemoteId(string $remoteId): ?array
+    {
+        if (! \App\Domain\Access\RemoteIds::isValid($remoteId)) {
+            return null;
+        }
+
+        $row = $this->db->table('remote_devices')->where('remote_id', $remoteId)->get()->getRowArray();
+
+        return $row === null ? null : $this->castRow($row);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findById(int $id): ?array
+    {
+        $row = $this->db->table('remote_devices')->where('id', $id)->get()->getRowArray();
+
+        return $row === null ? null : $this->castRow($row);
+    }
+
     /** @return array<string, mixed> */
     public function findByUuidOrFail(string $uuid): array
     {
@@ -994,6 +1155,13 @@ class DeviceService
     public function castRow(array $row): array
     {
         $row['unattended_access_enabled'] = Presenter::bool($row['unattended_access_enabled'] ?? false);
+
+        // Remote 2.0 access switches (2026-12-08 migration). Defaults match the column defaults for a row
+        // read before the migration ran.
+        $row['incoming_requests_enabled']        = Presenter::bool($row['incoming_requests_enabled'] ?? true);
+        $row['temporary_password_enabled']       = Presenter::bool($row['temporary_password_enabled'] ?? true);
+        $row['temporary_password_auto_accept']   = Presenter::bool($row['temporary_password_auto_accept'] ?? false);
+        $row['temporary_password_allow_control'] = Presenter::bool($row['temporary_password_allow_control'] ?? true);
 
         $capabilities = $row['capabilities'] ?? '{}';
         if (is_string($capabilities)) {

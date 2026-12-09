@@ -309,6 +309,25 @@ exists.
 people to click past exactly the dialog that would warn them about an
 impersonation of it. Replace it with a signed build as soon as one exists.
 
+## Requiring an update
+
+`publish-downloads.yml` takes `minimum_build` (a build number, `yyyyMMddHHmm`).
+It is written into the manifest as `minimumBuild`, and every app build older
+than it shows **Update required** with no Skip (remote-core `update.rs`,
+`required`; the window's `Updates.tsx`) until the newer build is installed. A
+running session is not interrupted: the app says so in a banner and asks when
+the session ends. An open window checks again every six hours.
+
+- Leave it empty and updating stays a choice (Update available, with Skip).
+- Only builds that carry the check can be forced: from Remote 2.0 on. Builds
+  published before it (b202612061640 and older) only ever show Update
+  available.
+- It is refused when it is newer than every build being published, which no
+  machine could meet. A platform whose newest build is older than the minimum
+  (the Mac, today) is not required to update.
+- An unsigned Windows build is not installed by the app itself: Update
+  required then sends the person to the download page.
+
 ## Publishing is not releasing
 
 A published manifest is not a visible download. `aicountly.com` has its own

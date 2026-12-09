@@ -23,18 +23,69 @@ export function formatSessionCode(code: string): string {
  */
 export function ConnectScreen({
   onConnect,
+  onConnectById,
   onJoin,
   onManage,
 }: {
   onConnect: (computer: OwnComputer) => void
+  /** Remote 2.0: ask a computer by its Remote ID, in Remote inside this window. */
+  onConnectById?: (remoteId: string) => void
   onJoin: (code: string) => void
   onManage: () => void
 }) {
   return (
     <>
+      {onConnectById ? <ConnectById onConnect={onConnectById} /> : null}
       <YourComputers onConnect={onConnect} onManage={onManage} />
       <HelpSomeone onJoin={onJoin} />
     </>
+  )
+}
+
+/**
+ * Remote 2.0: connect to any computer by its permanent Remote ID. The person
+ * there accepts on their screen; a temporary password, if they gave one, is
+ * typed on the next page — never carried in an address.
+ */
+export function ConnectById({ onConnect }: { onConnect: (remoteId: string) => void }) {
+  const [typed, setTyped] = useState('')
+  const digits = sessionCodeDigits(typed)
+  const ready = digits.length === 9
+
+  return (
+    <section className="card" aria-labelledby="connect-by-id-title">
+      <h2 className="card__title" id="connect-by-id-title">
+        Connect to a computer
+      </h2>
+      <p className="card__subtitle">Type the Remote ID shown in AICountly Remote on the other computer.</p>
+
+      <form
+        className="join-code"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (ready) onConnect(digits)
+        }}
+      >
+        <label className="field">
+          <span className="field__label">Remote ID</span>
+          <input
+            className="join-code__input"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="482 719 603"
+            value={formatSessionCode(digits)}
+            onChange={(event) => setTyped(event.target.value)}
+            aria-describedby="connect-by-id-hint"
+          />
+        </label>
+        <button type="submit" className="btn btn--primary" disabled={!ready}>
+          Connect
+        </button>
+      </form>
+      <p className="field__hint" id="connect-by-id-hint">
+        The person there is asked first. You see their screen as soon as they accept.
+      </p>
+    </section>
   )
 }
 
@@ -50,7 +101,7 @@ export function HelpSomeone({ onJoin }: { onJoin: (code: string) => void }) {
         Help someone
       </h2>
       <p className="card__subtitle">
-        Ask them to open AICountly Remote and choose <strong>Get help</strong>, then type the code they read out.
+        Ask them to open AICountly Remote, go to <strong>Support</strong> and choose <strong>Get a code</strong>, then type the code they read out.
       </p>
 
       <form

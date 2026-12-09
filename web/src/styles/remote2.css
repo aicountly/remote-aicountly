@@ -1,0 +1,19 @@
+/**
+ * Remote 2.0 in the browser: the portal without its own menus inside the desktop app
+ * (`shell--embedded`, which has its own). The workspace itself is `workspace.css`.
+ */
+
+/* --- Inside the desktop app: the page only ------------------------------------------------ */
+.shell--embedded {
+  min-height: 100vh;
+}
+
+.shell--embedded .shell__main {
+  width: 100%;
+}
+
+/* --- The sidebar's Cookie preferences button --------------------------------------------- */
+.ws-side__bottom .shell__nav-preferences:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}

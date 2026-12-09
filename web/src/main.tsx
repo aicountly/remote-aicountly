@@ -14,6 +14,8 @@ import './styles/tokens.css'
 import './styles/base.css'
 import './styles/app.css'
 import './styles/room.css'
+import './styles/remote2.css'
+import './styles/workspace.css'
 // The shared company-access screens' styles (Users & Access, the company directory), served as a
 // same-origin stylesheet; while it is applied the package injects no <style> of its own (its README).
 import './company-access/company-access.css'

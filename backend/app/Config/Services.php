@@ -324,6 +324,45 @@ class Services extends BaseService
         );
     }
 
+    /** Remote 2.0: temporary passwords a computer issues (docs/remote-2.0/CONTRACTS.md). */
+    public static function temporaryPasswords(bool $getShared = true): \App\Domain\Access\TemporaryPasswords
+    {
+        if ($getShared) {
+            return static::getSharedInstance('temporaryPasswords');
+        }
+
+        return new \App\Domain\Access\TemporaryPasswords(db_connect(), static::remoteConfig());
+    }
+
+    /** Remote 2.0: connecting by Remote ID, the computer's answer, stop-all. */
+    public static function remoteAccess(bool $getShared = true): \App\Domain\Access\RemoteAccessService
+    {
+        if ($getShared) {
+            return static::getSharedInstance('remoteAccess');
+        }
+
+        return new \App\Domain\Access\RemoteAccessService(
+            db_connect(),
+            static::deviceService(),
+            static::deviceSessionService(),
+            static::sessionService(),
+            static::participantService(),
+            static::policyResolver(),
+            static::auditService(),
+            static::temporaryPasswords(),
+        );
+    }
+
+    /** Remote 2.0: a person's saved Remote IDs. */
+    public static function favourites(bool $getShared = true): \App\Domain\Access\FavouriteService
+    {
+        if ($getShared) {
+            return static::getSharedInstance('favourites');
+        }
+
+        return new \App\Domain\Access\FavouriteService(db_connect(), static::deviceService());
+    }
+
     /** A computer's sessions and the things done to it, for the desktop app and the owner's console. */
     public static function deviceHistory(bool $getShared = true): DeviceHistory
     {

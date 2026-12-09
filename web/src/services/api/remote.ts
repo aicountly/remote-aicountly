@@ -32,7 +32,10 @@ import type {
   SignallingCredentials,
   SupportRequest,
   DeviceListing,
+  RemoteAccessMode,
+  RemoteAccessRequest,
   RemoteDevice,
+  RemoteFavourite,
   SessionControlState,
   CompanionLink,
   DeviceHistory,
@@ -515,8 +518,14 @@ export function setClipboardSharing(
 // --- Devices (§52) ----------------------------------------------------------
 
 /** A company's computers, or — with no company — the person's own. */
-export function fetchDevices(companyId: number | null): Promise<DeviceListing> {
-  return apiFetch<DeviceListing>(companyId === null ? '/devices' : `/devices?companyId=${companyId}`)
+export function fetchDevices(companyId: number | null, search?: string): Promise<DeviceListing> {
+  const query = new URLSearchParams()
+  if (companyId !== null) query.set('companyId', String(companyId))
+  // A name, or the first digits of a Remote ID.
+  if (search && search.trim() !== '') query.set('q', search.trim())
+  const tail = query.toString()
+
+  return apiFetch<DeviceListing>(tail === '' ? '/devices' : `/devices?${tail}`)
 }
 
 export function fetchDevice(uuid: string): Promise<{
@@ -527,8 +536,20 @@ export function fetchDevice(uuid: string): Promise<{
   return apiFetch(`/devices/${uuid}`)
 }
 
-export function renameDevice(uuid: string, deviceName: string): Promise<{ device: RemoteDevice }> {
-  return apiFetch(`/devices/${uuid}`, { method: 'PATCH', body: { deviceName } })
+/**
+ * Rename a computer. With `expectedNameVersion` the API refuses (409
+ * `DEVICE_NAME_CHANGED`) when the name was changed elsewhere meanwhile — on
+ * the computer itself, say — instead of silently overwriting it.
+ */
+export function renameDevice(
+  uuid: string,
+  deviceName: string,
+  expectedNameVersion?: number,
+): Promise<{ device: RemoteDevice }> {
+  return apiFetch(`/devices/${uuid}`, {
+    method: 'PATCH',
+    body: expectedNameVersion === undefined ? { deviceName } : { deviceName, expectedNameVersion },
+  })
 }
 
 export function setDeviceStatus(
@@ -595,6 +616,52 @@ export function rebootDevice(
   sessionUuid: string,
 ): Promise<{ accepted: boolean; command: { type: string; sessionUuid: string } }> {
   return apiFetch(`/devices/${uuid}/reboot`, { method: 'POST', body: { sessionUuid } })
+}
+
+// --- Remote 2.0: connect by Remote ID (docs/remote-2.0/CONTRACTS.md) -------
+
+/**
+ * Ask to connect to a computer by its Remote ID.
+ *
+ * Nothing is shared until the person at that computer accepts on its screen —
+ * or, with a temporary password, unless they set that password to connect
+ * without asking. Every reason the computer cannot be asked (no such ID,
+ * offline, paused, too many requests) is the same `COMPUTER_UNAVAILABLE`, and
+ * every wrong password is the same `INVALID_CREDENTIAL`, so neither says which
+ * IDs exist.
+ */
+export function connectByRemoteId(input: {
+  remoteId: string
+  mode: RemoteAccessMode
+  temporaryPassword?: string
+}): Promise<RemoteAccessRequest> {
+  const body: Record<string, string> = { remoteId: input.remoteId, mode: input.mode }
+  if (input.temporaryPassword && input.temporaryPassword.trim() !== '') body.temporaryPassword = input.temporaryPassword
+  return apiFetch<RemoteAccessRequest>('/connect', { method: 'POST', body })
+}
+
+/** Withdraw a request that has not been answered yet. */
+export function cancelRemoteRequest(sessionUuid: string): Promise<{ session: RemoteSession }> {
+  return apiFetch(`/connect/${encodeURIComponent(sessionUuid)}/cancel`, { method: 'POST' })
+}
+
+export function fetchFavourites(): Promise<{ favourites: RemoteFavourite[] }> {
+  return apiFetch('/favourites')
+}
+
+export function saveFavourite(remoteId: string, label?: string | null): Promise<{ favourite: RemoteFavourite }> {
+  return apiFetch('/favourites', { method: 'POST', body: { remoteId, label: label ?? null } })
+}
+
+export function updateFavourite(
+  uuid: string,
+  change: { label?: string | null; pinned?: boolean },
+): Promise<{ favourite: RemoteFavourite }> {
+  return apiFetch(`/favourites/${encodeURIComponent(uuid)}`, { method: 'PATCH', body: change })
+}
+
+export function removeFavourite(uuid: string): Promise<void> {
+  return apiFetch<void>(`/favourites/${encodeURIComponent(uuid)}`, { method: 'DELETE' })
 }
 
 // --- Invitations ------------------------------------------------------------

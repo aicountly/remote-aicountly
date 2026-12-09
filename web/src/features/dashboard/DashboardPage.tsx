@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { LifeBuoy, Link2, MonitorUp, ShieldOff } from 'lucide-react'
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, ShieldOff, Star } from 'lucide-react'
 
 import { useRemote } from '../../app/RemoteProvider'
-import { PERMISSIONS } from '../../types/remote'
 import type { RemoteSession } from '../../types/remote'
 import StatusBadge from '../../components/ui/StatusBadge'
 import EmptyState from '../../components/ui/EmptyState'
@@ -11,19 +10,19 @@ import RestrictionNotice from '../../components/ui/RestrictionNotice'
 import { RemoteApiError } from '../../services/api/client'
 import { describeScope, formatDuration, formatRelative } from '../../utils/format'
 import { describeCaptureLimitation } from '../../services/browser/capabilities'
-import WelcomeCard from './WelcomeCard'
+import { DESKTOP_APP_DOWNLOAD_URL } from '../desktop/DesktopAppDownload'
+import { ConnectCard, FavouriteCard, PageHead, connectNowPath, useFavourites } from '../workspace/Workspace'
 
 /**
- * The dashboard (§31, §68, §88).
- *
- * Deliberately operational rather than analytical: three actions, three numbers
- * that mean something, and the sessions this person actually took part in. No
- * decorative charts — a support session that is waiting right now is worth more
- * than a sparkline of last month.
+ * Home, laid out as the desktop app's (desktop/src/app/pages.tsx `HomePage`): getting a computer
+ * ready to be reached and connecting to one side by side, the saved computers, then recent sessions
+ * and the account at a glance. The one-off session codes ("Share my screen", "Join with a code")
+ * are under Support, so Home shows one way to connect, not two.
  */
 export default function DashboardPage() {
-  const { bootstrap, policy, scopeType, capabilities, can, status, error, refresh } = useRemote()
+  const { bootstrap, policy, capabilities, status, error, refresh } = useRemote()
   const navigate = useNavigate()
+  const { favourites, failed: favouritesFailed } = useFavourites()
   const [greeting, setGreeting] = useState('Hello')
 
   useEffect(() => {
@@ -33,20 +32,18 @@ export default function DashboardPage() {
 
   if (status === 'loading') {
     return (
-      <div className="page" aria-busy="true">
-        <span className="sr-only">Loading your dashboard…</span>
-        <div className="stack stack--lg">
-          <div className="skeleton" style={{ height: 96 }} />
-          <div className="skeleton" style={{ height: 120 }} />
-          <div className="skeleton" style={{ height: 260 }} />
-        </div>
+      <div className="ws-page" aria-busy="true">
+        <span className="sr-only">Loading your workspace…</span>
+        <div className="skeleton" style={{ height: 72 }} />
+        <div className="skeleton" style={{ height: 220 }} />
+        <div className="skeleton" style={{ height: 180 }} />
       </div>
     )
   }
 
   if (status === 'error') {
     return (
-      <div className="page">
+      <div className="ws-page">
         <RestrictionNotice
           error={error ?? new RemoteApiError('UNKNOWN', 'AICOUNTLY Remote could not be loaded.', 0)}
           action={
@@ -59,21 +56,11 @@ export default function DashboardPage() {
     )
   }
 
-  const metrics = bootstrap?.metrics
-  const recent = bootstrap?.recentSessions ?? []
-  const firstName = (bootstrap?.user.displayName ?? '').split(' ')[0] || 'there'
-
-  const captureLimitation = describeCaptureLimitation(capabilities)
-  const mayShare = can(PERMISSIONS.SCREEN_SHARE) && (policy?.allowedShareModes.length ?? 0) > 0
-  // Allowed to, and able to: a phone's browser cannot capture a screen at all. There, "Share my
-  // screen" used to be the highlighted first action, and led to a session with no Share button.
-  const canShare = mayShare && !captureLimitation
-
   // §39 — when the organisation has switched Remote off, say so properly rather
   // than showing buttons that will refuse.
   if (policy && !policy.remoteEnabled) {
     return (
-      <div className="page">
+      <div className="ws-page">
         <div className="card">
           <div className="card__body">
             <EmptyState
@@ -87,159 +74,160 @@ export default function DashboardPage() {
     )
   }
 
+  const metrics = bootstrap?.metrics
+  const recent = (bootstrap?.recentSessions ?? []).slice(0, 4)
+  const firstName = (bootstrap?.user.displayName ?? '').split(' ')[0] || 'there'
+  const captureLimitation = describeCaptureLimitation(capabilities)
+  const shown = (favourites ?? []).slice(0, 3)
+  const connect = (remoteId: string, mode: 'CONTROL' | 'VIEW' = 'CONTROL') => navigate(connectNowPath(remoteId, mode))
+
   return (
-    <div className="page">
-      <div className="stack stack--lg">
-        <header className="dashboard__intro">
-          <h1>
-            {greeting}, {firstName}
-          </h1>
-          <p className="muted">Secure assistance when you need it.</p>
-        </header>
+    <div className="ws-page">
+      <PageHead
+        eyebrow={`${greeting}, ${firstName}`}
+        title="Ready to connect?"
+        lead="Reach your computers, or someone you are helping, with a Remote ID."
+      />
 
-        {captureLimitation ? (
-          <div className="notice notice--info" role="status">
-            <p className="notice__title">Screen sharing isn’t available in this browser</p>
-            {/* The sentence already says what still works where that is true; it was said twice. */}
-            <p className="notice__body">{captureLimitation}</p>
-          </div>
-        ) : null}
-
-        {/* What this browser can do comes first: where it cannot share, joining leads. */}
-        <div className={canShare ? 'dashboard__actions' : 'dashboard__actions dashboard__actions--join-first'}>
-          <button
-            type="button"
-            className={canShare ? 'action-card action-card--primary' : 'action-card'}
-            onClick={() => navigate('/start')}
-            disabled={!canShare}
-            aria-describedby={!mayShare ? 'share-restricted' : undefined}
-          >
-            <MonitorUp size={20} aria-hidden="true" />
-            <span className="action-card__label">Share my screen</span>
-            <span className="action-card__hint">
-              {canShare
-                ? 'Start a secure session someone can view'
-                : mayShare
-                  ? 'Not available in this browser'
-                  : 'Not permitted for your account'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={canShare ? 'action-card' : 'action-card action-card--primary action-card--first'}
-            onClick={() => navigate('/join')}
-          >
-            <Link2 size={20} aria-hidden="true" />
-            <span className="action-card__label">Join session</span>
-            <span className="action-card__hint">Enter a session code or open an invitation</span>
-          </button>
-
-          {can(PERMISSIONS.SUPPORT_REQUEST) ? (
-            <button type="button" className="action-card" onClick={() => navigate('/support?new=1')}>
-              <LifeBuoy size={20} aria-hidden="true" />
-              <span className="action-card__label">Request AICOUNTLY Support</span>
-              <span className="action-card__hint">
-                {scopeType === 'PERSONAL' ? 'For your personal workspace' : `For ${policy?.companyName ?? 'your organisation'}`}
-              </span>
-            </button>
-          ) : null}
+      {captureLimitation ? (
+        <div className="notice notice--info" role="status">
+          <p className="notice__title">Screen sharing isn’t available in this browser</p>
+          <p className="notice__body">{captureLimitation}</p>
         </div>
+      ) : null}
 
-        {!mayShare ? (
-          <p id="share-restricted" className="sr-only">
-            Screen sharing is not permitted for your account.
+      <div className="ws-grid ws-grid--two">
+        <section className="card ws-card ws-get ws-get--dark" aria-labelledby="ws-receive-title">
+          <h2 className="ws-card-title" id="ws-receive-title">
+            <span className="ws-card-icon" aria-hidden="true">
+              <ArrowDownLeft size={16} />
+            </span>
+            Allow remote access
+          </h2>
+          <p className="card__subtitle">
+            A computer gets its own permanent <strong>Remote ID</strong> and a temporary password from the AICOUNTLY
+            Remote app. Install it on any computer you, or somebody helping you, should be able to reach.
           </p>
-        ) : null}
-
-        {/* After the greeting and the actions, not above them: it pushed "Join session" off a
-            phone's first screen, and put a second-level heading before the page's own. */}
-        <WelcomeCard />
-
-        <section className="metric-row" aria-label="Remote activity">
-          <Metric label="Active sessions" value={metrics?.activeSessions ?? 0} />
-          <Metric label="Support requests waiting" value={metrics?.pendingSupportRequests ?? 0} />
-          <Metric label="Sessions this month" value={metrics?.sessionsThisMonth ?? 0} />
-          <Metric
-            label="Average duration"
-            value={metrics?.averageDurationSeconds ? formatDuration(metrics.averageDurationSeconds) : '—'}
-          />
+          <a
+            className="btn btn--secondary ws-get__btn"
+            href={DESKTOP_APP_DOWNLOAD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Get the desktop app <ArrowUpRight size={15} aria-hidden="true" />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+          <p className="field__hint">Nothing is shared until the person at that computer accepts on its screen.</p>
         </section>
 
-        <section className="card">
-          <div className="card__header">
-            <div>
-              <h2 className="card__title">Recent sessions</h2>
-              <p className="card__subtitle">The Remote sessions you took part in most recently.</p>
-            </div>
-            <Link to="/sessions" className="btn btn--secondary btn--sm">
-              View all
+        <ConnectCard onConnect={connect} />
+      </div>
+
+      <section className="ws-section" aria-labelledby="ws-favourites-title">
+        <div className="ws-section__head">
+          <h2 id="ws-favourites-title">Favourite computers</h2>
+          <Link to="/favourites" className="ws-link">
+            View favourites <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        </div>
+        {favourites === null ? (
+          <p className="empty">
+            {favouritesFailed ? 'Your saved computers could not be loaded.' : 'Loading your saved computers…'}
+          </p>
+        ) : shown.length === 0 ? (
+          <div className="ws-emptycard">
+            <Star size={18} aria-hidden="true" />
+            <p>
+              No saved computers yet. Connect to one and tick <strong>Save to favourites</strong>, or{' '}
+              <Link to="/connect" className="ws-link">
+                add one by its Remote ID
+              </Link>
+              .
+            </p>
+          </div>
+        ) : (
+          <div className="ws-grid ws-grid--three">
+            {shown.map((favourite) => (
+              <FavouriteCard key={favourite.uuid} favourite={favourite} onConnect={(id) => connect(id)} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="ws-grid ws-grid--wide">
+        <section className="card ws-card" aria-labelledby="ws-recent-title">
+          <div className="ws-section__head">
+            <h2 className="card__title" id="ws-recent-title">
+              Recent sessions
+            </h2>
+            <Link to="/sessions" className="ws-link">
+              View all <ArrowRight size={14} aria-hidden="true" />
             </Link>
           </div>
-
           {recent.length === 0 ? (
-            <div className="card__body">
-              <EmptyState
-                title="No sessions yet"
-                description="Your completed Remote sessions will appear here."
-                action={
-                  canShare ? (
-                    <Link to="/start" className="btn btn--primary">
-                      Start a session
-                    </Link>
-                  ) : null
-                }
-              />
-            </div>
+            <p className="empty">No sessions yet. Your Remote sessions will appear here.</p>
           ) : (
-            <ul className="session-list">
+            <ul className="ws-recent">
               {recent.map((session) => (
-                <SessionRow key={session.uuid} session={session} />
+                <RecentRow key={session.uuid} session={session} />
               ))}
             </ul>
           )}
+        </section>
+
+        <section className="card ws-card ws-this" aria-labelledby="ws-glance-title">
+          <div className="ws-section__head">
+            <h2 className="card__title" id="ws-glance-title">
+              At a glance
+            </h2>
+            <Link to="/settings" className="ws-link">
+              Settings <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+          <dl className="ws-facts">
+            <div>
+              <dt>Active sessions</dt>
+              <dd>{metrics?.activeSessions ?? 0}</dd>
+            </div>
+            <div>
+              <dt>Support requests waiting</dt>
+              <dd>{metrics?.pendingSupportRequests ?? 0}</dd>
+            </div>
+            <div>
+              <dt>Sessions this month</dt>
+              <dd>{metrics?.sessionsThisMonth ?? 0}</dd>
+            </div>
+            <div>
+              <dt>Average duration</dt>
+              <dd>{metrics?.averageDurationSeconds ? formatDuration(metrics.averageDurationSeconds) : '—'}</dd>
+            </div>
+          </dl>
         </section>
       </div>
     </div>
   )
 }
 
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="metric">
-      <span className="metric__value">{value}</span>
-      <span className="metric__label">{label}</span>
-    </div>
-  )
-}
+const LIVE_STATUSES = ['WAITING', 'JOIN_REQUESTED', 'CONNECTING', 'ACTIVE', 'PAUSED', 'RECONNECTING']
 
-function SessionRow({ session }: { session: RemoteSession }) {
-  const liveStatuses = ['WAITING', 'JOIN_REQUESTED', 'CONNECTING', 'ACTIVE', 'PAUSED', 'RECONNECTING']
-  const isLive = liveStatuses.includes(session.status)
+function RecentRow({ session }: { session: RemoteSession }) {
+  const isLive = LIVE_STATUSES.includes(session.status)
 
   return (
-    <li className="session-list__item">
-      <Link
-        to={isLive ? `/room/${session.uuid}` : `/sessions/${session.uuid}`}
-        className="session-list__link"
-      >
-        <div className="session-list__main">
-          <span className="session-list__id mono">{session.displayId}</span>
-          <span className="session-list__context">
+    <li>
+      <Link to={isLive ? `/room/${session.uuid}` : `/sessions/${session.uuid}`}>
+        <span>
+          <strong className="mono">{session.displayId}</strong>
+          <small>
             {session.sourceProductLabel ? `${session.sourceProductLabel} · ` : ''}
             {describeScope(session.scopeType, session.companyName)}
-          </span>
-        </div>
-
-        <div className="session-list__meta">
-          <StatusBadge status={session.status} />
-          <span className="tiny muted">
-            {session.durationSeconds !== null
-              ? formatDuration(session.durationSeconds)
-              : formatRelative(session.createdAt)}
-          </span>
-        </div>
+          </small>
+        </span>
       </Link>
+      <span className="ws-recent__when">
+        <StatusBadge status={session.status} />{' '}
+        {session.durationSeconds !== null ? formatDuration(session.durationSeconds) : formatRelative(session.createdAt)}
+      </span>
     </li>
   )
 }

@@ -275,6 +275,20 @@ pub struct AgentState {
     pub agent_version: String,
     /// The last few sessions, for the home screen.
     pub recent_sessions: Vec<SessionSummary>,
+    /// Remote 2.0: this computer's permanent Remote ID (`482 719 603`), once
+    /// the server has said it.
+    #[serde(default)]
+    pub remote_id: Option<String>,
+    /// Remote 2.0: the name version the server last reported, sent back with
+    /// a rename so a newer name set elsewhere is not overwritten.
+    #[serde(default)]
+    pub name_version: i64,
+    /// Remote 2.0: what the person here allows. `None` until the server says.
+    #[serde(default)]
+    pub access: Option<crate::api::AccessState>,
+    /// Remote 2.0: requests by Remote ID waiting for an answer here.
+    #[serde(default)]
+    pub incoming_requests: Vec<crate::api::IncomingRequest>,
 }
 
 impl AgentState {
@@ -291,6 +305,10 @@ impl AgentState {
             allowed_capabilities: None,
             agent_version: agent_version.into(),
             recent_sessions: Vec::new(),
+            remote_id: None,
+            name_version: 0,
+            access: None,
+            incoming_requests: Vec::new(),
         }
     }
 
@@ -652,6 +670,25 @@ impl AgentState {
 
                 status
             }
+
+            (
+                status,
+                AgentEvent::AccessChanged {
+                    remote_id,
+                    device_name,
+                    name_version,
+                    access,
+                    incoming_requests,
+                },
+            ) => {
+                self.remote_id = remote_id;
+                self.device_name = Some(device_name);
+                self.name_version = name_version;
+                self.access = access;
+                self.incoming_requests = incoming_requests;
+
+                status
+            }
         };
 
         self
@@ -712,6 +749,20 @@ pub enum AgentEvent {
     },
     /// Unattended access was switched on or off, here or in the console.
     UnattendedChanged(UnattendedState),
+    /// Remote 2.0: a fresh read of this computer's Remote ID, name, access
+    /// settings and waiting requests, from `GET /devices/me`.
+    AccessChanged {
+        /// The permanent Remote ID, grouped for reading.
+        remote_id: Option<String>,
+        /// The current name.
+        device_name: String,
+        /// Its version.
+        name_version: i64,
+        /// What the person here allows.
+        access: Option<crate::api::AccessState>,
+        /// Requests waiting for an answer.
+        incoming_requests: Vec<crate::api::IncomingRequest>,
+    },
     /// What the organisation currently allows changed — a fresh read of
     /// `GET /devices/me`, not necessarily a different value.
     CapabilitiesChanged(AgentCapabilities),

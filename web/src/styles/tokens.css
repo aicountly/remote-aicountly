@@ -30,10 +30,28 @@
   --aicountly-green-border: #c6e8bb;
 
   /* --- Surfaces --------------------------------------------------------- */
-  --bg-app: #f6f8f6;
+  /* Remote 2.0 brand (the 2.0 handoff): indigo carries actions and selection; green is kept
+     for what is live or fine (a computer online, a check that passed). */
+  --brand: #2f3169;
+  --brand-deep: #20213b;
+  --brand-soft: #e6e8f5;
+  --brand-border: #c9c6f6;
+  --lavender: #c9c6f6;
+  --sidebar-bg: #22233f;
+  --sidebar-text: #c6c8e0;
+  --sidebar-strong: #f0f0fc;
+  --sidebar-muted: #9a9dbb;
+  --sidebar-active: #464773;
+  --sidebar-accent: #c2c2f8;
+  --brand-on: #ffffff;
+  /* Live or fine (a computer online), as in the desktop app. */
+  --ok: #227448;
+  --ok-soft: #eaf6ef;
+
+  --bg-app: #f5f6fa;
   --bg-surface: #ffffff;
-  --bg-muted: #f1f4f1;
-  --bg-inset: #fafbfa;
+  --bg-muted: #f4f4fa;
+  --bg-inset: #fafafd;
   --bg-overlay: rgba(16, 24, 16, 0.48);
 
   /* The session room is dark on purpose: a shared screen is the content, and
@@ -46,15 +64,15 @@
   --text-stage-muted: #9aa79a;
 
   /* --- Text ------------------------------------------------------------- */
-  --text-primary: #172018;
-  --text-secondary: #667068;
+  --text-primary: #202238;
+  --text-secondary: #666b80;
   /* 5.0:1 on white and 4.7:1 on the page background; it was 3.1:1. */
-  --text-muted: #68726a;
+  --text-muted: #666b80;
   --text-inverse: #ffffff;
 
   /* --- Lines ------------------------------------------------------------ */
-  --border: #e2e8e2;
-  --border-strong: #cfd8cf;
+  --border: #e3e5ed;
+  --border-strong: #cfd2df;
 
   /* --- Semantic --------------------------------------------------------- */
   /* 5.1:1 as text on its soft background (was 4.5:1, on the line). */
@@ -71,8 +89,8 @@
   --info-soft: #eff4ff;
   --info-border: #c7d7fe;
 
-  --neutral-soft: #f2f4f2;
-  --neutral-border: #dde3dd;
+  --neutral-soft: #f1f2f7;
+  --neutral-border: #dcdfea;
 
   /* --- Radii ------------------------------------------------------------ */
   --radius-sm: 8px;
@@ -122,7 +140,7 @@
   /* Two rings: the surface's own colour, then a solid dark green — visible on
      white, on a coloured button and beside one. It was a 22% tint of the
      brand green, 1.3:1 against the page: there, and not to be seen. */
-  --focus-ring-colour: var(--aicountly-green-darker);
+  --focus-ring-colour: var(--brand);
   --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--focus-ring-colour);
 }
 

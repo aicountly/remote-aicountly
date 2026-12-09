@@ -274,6 +274,18 @@ pub struct DeviceResource {
     pub unattended_last_used_at: Option<String>,
     /// What the software declared.
     pub capabilities: AgentCapabilities,
+    /// Remote 2.0: this computer's permanent Remote ID, grouped for reading
+    /// (`482 719 603`). An address, not a secret. Absent from an older API.
+    #[serde(default)]
+    pub remote_id: Option<String>,
+    /// Remote 2.0: bumped on every rename, so a rename made from a stale view
+    /// is refused rather than silently overwriting a newer name.
+    #[serde(default = "first_name_version")]
+    pub name_version: i64,
+}
+
+fn first_name_version() -> i64 {
+    1
 }
 
 impl DeviceResource {
@@ -378,9 +390,18 @@ pub struct DeviceSelf {
     pub realtime: RealtimeConfig,
     /// Version and update information.
     pub agent: AgentAdvisory,
-    /// Unattended sessions waiting for this machine to join.
+    /// Sessions waiting for this machine to host: unattended connections and,
+    /// from Remote 2.0, requests the person here accepted (`access_mode`
+    /// `REQUEST`).
     #[serde(default)]
     pub pending_sessions: Vec<PendingSession>,
+    /// Remote 2.0: requests made by this computer's Remote ID, waiting for the
+    /// person here to Accept or Decline. Nothing is hosted for them until then.
+    #[serde(default)]
+    pub incoming_requests: Vec<IncomingRequest>,
+    /// Remote 2.0: what the person here allows. `None` from an older API.
+    #[serde(default)]
+    pub access: Option<AccessState>,
     /// Sessions this machine's owner is sharing from a browser and has asked
     /// this machine to join as their control companion. Each waits for the
     /// person at the machine to confirm it, here, before anything is joined.
@@ -456,6 +477,112 @@ pub struct PendingSession {
     pub owner_name: Option<String>,
     /// When it expires.
     pub expires_at: Option<String>,
+    /// `UNATTENDED`, or `REQUEST` for a request the person here accepted.
+    /// Absent from an older API, which only ever listed unattended sessions.
+    #[serde(default)]
+    pub access_mode: Option<String>,
+}
+
+impl PendingSession {
+    /// Whether nobody at this machine agreed to it at the time — an
+    /// unattended connection — as opposed to a request somebody here accepted.
+    #[must_use]
+    pub fn is_unattended(&self) -> bool {
+        self.access_mode.as_deref() != Some("REQUEST")
+    }
+}
+
+/// A request made by this computer's Remote ID, waiting for an answer here.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IncomingRequest {
+    /// The session the request is.
+    pub session_uuid: String,
+    /// The requester's seat in it.
+    pub participant_uuid: String,
+    /// The name on the requester's AICountly account.
+    pub requester_name: String,
+    /// Always true today: every request comes from a signed-in account.
+    pub requester_verified: bool,
+    /// Their organisation, where the session is a company's.
+    #[serde(default)]
+    pub company_name: Option<String>,
+    /// `APPROVAL` or `TEMPORARY_PASSWORD`.
+    pub method: String,
+    /// Whether they asked to control, not only to view.
+    pub requested_control: bool,
+    /// When the request lapses unanswered.
+    #[serde(default)]
+    pub expires_at: Option<String>,
+}
+
+/// What the person at this computer allows (Remote 2.0).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessState {
+    /// Whether requests by Remote ID reach this computer at all.
+    pub incoming_requests_enabled: bool,
+    /// When "Stop all incoming access" was last used, until requests are on again.
+    #[serde(default)]
+    pub incoming_stopped_at: Option<String>,
+    /// The temporary password's settings and whether one is live.
+    pub temporary_password: TemporaryPasswordState,
+}
+
+/// The temporary password, as `GET /devices/me` describes it — never the password itself.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemporaryPasswordState {
+    /// Whether this computer offers temporary passwords.
+    pub enabled: bool,
+    /// Connect without asking when the password is right.
+    pub auto_accept: bool,
+    /// Whether a password connection may control, or only view.
+    pub allow_control: bool,
+    /// Whether one is live now.
+    pub live: bool,
+    /// When the live one expires.
+    #[serde(default)]
+    pub expires_at: Option<String>,
+}
+
+/// A freshly issued temporary password: the only place it exists in clear.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IssuedPassword {
+    /// `K7QXM2RD9PZT`.
+    pub password: String,
+    /// `K7QX-M2RD-9PZT`, for showing.
+    pub formatted: String,
+    /// When it stops working.
+    pub expires_at: String,
+}
+
+impl std::fmt::Debug for IssuedPassword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IssuedPassword")
+            .field("password", &"<redacted>")
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
+}
+
+/// A change to what this computer allows; `None` leaves a setting as it is.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessUpdate {
+    /// Requests by Remote ID on or off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub incoming_requests_enabled: Option<bool>,
+    /// Temporary passwords on or off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temporary_password_enabled: Option<bool>,
+    /// Connect without asking when the password is right.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temporary_password_auto_accept: Option<bool>,
+    /// Whether a password connection may control.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub temporary_password_allow_control: Option<bool>,
 }
 
 /// Control, as the API currently has it for one session.
@@ -725,6 +852,9 @@ pub struct OwnComputer {
     pub uuid: String,
     /// What its owner calls it.
     pub device_name: String,
+    /// Remote 2.0: its permanent Remote ID, `482 719 603`, once it has one.
+    #[serde(default)]
+    pub remote_id: Option<String>,
     /// `Windows` or `macOS`.
     #[serde(default)]
     pub operating_system: Option<String>,
@@ -758,6 +888,48 @@ pub struct OwnComputers {
     pub computers: Vec<OwnComputer>,
     /// How many are registered.
     pub count: u32,
+}
+
+/// Remote 2.0: one of the owner's saved Remote IDs (`GET /devices/me/favourites`).
+///
+/// A label in their address book. Presence and the computer's own name are
+/// only ever filled in for the owner's own computers; for anybody else's they
+/// stay `UNKNOWN` and empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Favourite {
+    /// The favourite's own id.
+    pub uuid: String,
+    /// `482 719 603`.
+    pub remote_id: String,
+    /// What the owner calls it.
+    pub label: String,
+    /// Shown first.
+    #[serde(default)]
+    pub pinned: bool,
+    /// One of the owner's own computers.
+    #[serde(default)]
+    pub own_computer: bool,
+    /// `ONLINE`, `OFFLINE` or `UNKNOWN`.
+    #[serde(default)]
+    pub presence: Option<String>,
+    /// The computer's own name, for the owner's own computers only.
+    #[serde(default)]
+    pub device_name: Option<String>,
+    /// `Windows` or `macOS`, for the owner's own computers only.
+    #[serde(default)]
+    pub operating_system: Option<String>,
+    /// Whether it can be reached with nobody at it, for the owner's own computers only.
+    #[serde(default)]
+    pub unattended_access_enabled: bool,
+}
+
+/// The owner's saved Remote IDs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Favourites {
+    /// Pinned first, then by label.
+    pub favourites: Vec<Favourite>,
 }
 
 /// One session a computer took part in.
@@ -1369,6 +1541,12 @@ impl ApiClient {
         self.get("/v1/remote/devices/me/computers").await
     }
 
+    /// Remote 2.0: the owner's saved Remote IDs, for Home and Favourites.
+    /// Read-only: they are added, renamed and removed on the web.
+    pub async fn own_favourites(&self) -> Result<Favourites, ApiError> {
+        self.get("/v1/remote/devices/me/favourites").await
+    }
+
     /// This computer's history: the sessions it took part in and what
     /// changed on it, newest first.
     pub async fn own_history(&self, limit: u32) -> Result<DeviceHistory, ApiError> {
@@ -1457,6 +1635,124 @@ impl ApiClient {
             .await?;
 
         Ok(())
+    }
+
+    /// Remote 2.0: the person here accepts a request. Control is granted only
+    /// if it was asked for and `allow_control` is true.
+    pub async fn accept_request(
+        &self,
+        session_uuid: &str,
+        allow_control: bool,
+    ) -> Result<(), ApiError> {
+        require_identifier(session_uuid)?;
+        let _: serde_json::Value = self
+            .post(
+                &format!("/v1/remote/devices/me/requests/{session_uuid}/accept"),
+                &serde_json::json!({ "allowControl": allow_control }),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// Remote 2.0: the person here declines a request.
+    pub async fn decline_request(&self, session_uuid: &str) -> Result<(), ApiError> {
+        require_identifier(session_uuid)?;
+        let _: serde_json::Value = self
+            .post(
+                &format!("/v1/remote/devices/me/requests/{session_uuid}/decline"),
+                &serde_json::json!({}),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// Remote 2.0: a new temporary password, replacing the old one.
+    pub async fn rotate_temporary_password(&self) -> Result<IssuedPassword, ApiError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Body {
+            temporary_password: IssuedPassword,
+        }
+        let body: Body = self
+            .post(
+                "/v1/remote/devices/me/temporary-password",
+                &serde_json::json!({}),
+            )
+            .await?;
+        Ok(body.temporary_password)
+    }
+
+    /// Remote 2.0: change what this computer allows.
+    pub async fn update_access(&self, update: &AccessUpdate) -> Result<AccessState, ApiError> {
+        #[derive(Deserialize)]
+        struct Body {
+            access: AccessState,
+        }
+        let body: Body = self
+            .send_json(
+                reqwest::Method::PATCH,
+                "/v1/remote/devices/me/access",
+                &serde_json::to_value(update)
+                    .map_err(|error| ApiError::Malformed(error.to_string()))?,
+            )
+            .await?;
+        Ok(body.access)
+    }
+
+    /// Remote 2.0: "Stop all incoming access". Returns how many sessions it ended.
+    pub async fn stop_all_incoming(&self) -> Result<(u32, AccessState), ApiError> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Body {
+            ended_sessions: u32,
+            access: AccessState,
+        }
+        let body: Body = self
+            .post("/v1/remote/devices/me/stop-all", &serde_json::json!({}))
+            .await?;
+        Ok((body.ended_sessions, body.access))
+    }
+
+    /// Remote 2.0: rename this computer. `expected_version` is the name
+    /// version the caller last saw; a newer rename elsewhere is refused.
+    pub async fn rename_self(
+        &self,
+        name: &str,
+        expected_version: Option<i64>,
+    ) -> Result<DeviceResource, ApiError> {
+        #[derive(Deserialize)]
+        struct Body {
+            device: DeviceResource,
+        }
+        let mut body = serde_json::json!({ "deviceName": name });
+        if let Some(version) = expected_version {
+            body["expectedNameVersion"] = serde_json::json!(version);
+        }
+        let body: Body = self
+            .send_json(reqwest::Method::PATCH, "/v1/remote/devices/me", &body)
+            .await?;
+        Ok(body.device)
+    }
+
+    async fn send_json<T: for<'de> Deserialize<'de>>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> Result<T, ApiError> {
+        let credential = self.credential.as_ref().ok_or(ApiError::NoCredential)?;
+        let url = self.config.endpoint(path)?;
+
+        let response = self
+            .http
+            .request(method, url)
+            .header(reqwest::header::AUTHORIZATION, credential.header_value())
+            .json(body)
+            .send()
+            .await
+            .map_err(|error| ApiError::Transport(error.to_string()))?;
+
+        Self::read(response).await
     }
 
     async fn get<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Result<T, ApiError> {
@@ -2614,6 +2910,8 @@ mod tests {
             unattended_enabled_at: None,
             unattended_last_used_at: None,
             capabilities: AgentCapabilities::windows(),
+            remote_id: Some("482 719 603".into()),
+            name_version: 1,
         };
 
         assert!(active.is_active());
@@ -2663,5 +2961,81 @@ mod tests {
 
     fn hex_of(bytes: &[u8]) -> String {
         bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+}
+
+#[cfg(test)]
+mod remote_two_tests {
+    //! Remote 2.0 wire shapes (docs/remote-2.0/CONTRACTS.md).
+    use super::*;
+
+    #[test]
+    fn a_pending_session_is_unattended_unless_it_is_an_accepted_request() {
+        let pending = |mode: Option<&str>| PendingSession {
+            uuid: "s".into(),
+            display_id: "RS-1".into(),
+            company_name: None,
+            owner_name: None,
+            expires_at: None,
+            access_mode: mode.map(str::to_owned),
+        };
+
+        // An API from before 2.0 sends no mode: everything it hands out is unattended.
+        assert!(pending(None).is_unattended());
+        assert!(pending(Some("UNATTENDED")).is_unattended());
+        assert!(!pending(Some("REQUEST")).is_unattended());
+    }
+
+    #[test]
+    fn incoming_requests_and_access_read_from_the_api() {
+        let request: IncomingRequest = serde_json::from_value(serde_json::json!({
+            "sessionUuid": "s-1",
+            "participantUuid": "p-1",
+            "requesterName": "Asha Rao",
+            "requesterVerified": true,
+            "companyName": null,
+            "method": "TEMPORARY_PASSWORD",
+            "requestedControl": true,
+            "expiresAt": "2026-12-08T12:01:00+00:00",
+            "createdAt": "2026-12-08T12:00:00+00:00"
+        }))
+        .expect("an incoming request");
+        assert_eq!(request.requester_name, "Asha Rao");
+        assert!(request.requested_control);
+
+        let access: AccessState = serde_json::from_value(serde_json::json!({
+            "incomingRequestsEnabled": false,
+            "incomingStoppedAt": "2026-12-08T12:00:00+00:00",
+            "temporaryPassword": { "enabled": true, "autoAccept": false, "allowControl": true, "live": false, "expiresAt": null }
+        }))
+        .expect("access state");
+        assert!(!access.incoming_requests_enabled);
+        assert!(!access.temporary_password.live);
+    }
+
+    #[test]
+    fn a_temporary_password_never_reaches_a_log() {
+        let issued = IssuedPassword {
+            password: "ABCDEFGHJKMN".into(),
+            formatted: "ABCD-EFGH-JKMN".into(),
+            expires_at: "2026-12-08T12:15:00+00:00".into(),
+        };
+
+        let logged = format!("{issued:?}");
+        assert!(!logged.contains("ABCD"), "{logged}");
+        assert!(logged.contains("<redacted>"));
+    }
+
+    #[test]
+    fn an_access_update_sends_only_what_changed() {
+        let update = AccessUpdate {
+            incoming_requests_enabled: Some(false),
+            ..AccessUpdate::default()
+        };
+
+        assert_eq!(
+            serde_json::to_value(&update).expect("json"),
+            serde_json::json!({ "incomingRequestsEnabled": false })
+        );
     }
 }

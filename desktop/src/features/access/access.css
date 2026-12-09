@@ -1,0 +1,431 @@
+/*
+ * Remote 2.0 — "Allow remote access" and the incoming request dialog.
+ *
+ * The approved 2.0 identity (handoff CLAUDE-PROMPT.md §9): indigo #2F3169 from
+ * the Remote mark, deep indigo #20213B, lavender #E6E8F5 / #C9C6F6. Scoped to
+ * `.r2`; its colours follow the window's System / Light / Dark choice. Green
+ * stays reserved for a genuinely positive status.
+ */
+.r2 {
+  /* Fixed: the "Allow remote access" card is deep indigo in both appearances. */
+  --r2-brand: #2f3169;
+  --r2-brand-deep: #20213b;
+  --r2-lavender: #c9c6f6;
+  /* The rest follow the window's appearance (tokens.css, `data-theme`). */
+  --r2-brand-soft: var(--brand-soft);
+  --r2-panel: var(--bg-surface);
+  --r2-text: var(--text-primary);
+  --r2-muted: var(--text-secondary);
+  --r2-line: var(--border);
+  --r2-ok: var(--ok);
+  --r2-ok-bg: var(--ok-soft);
+  --r2-warn: var(--warning);
+  --r2-warn-bg: var(--warning-soft);
+  --r2-danger: var(--danger);
+  --r2-radius: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.r2-receive {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r2-radius);
+  padding: 22px;
+  color: #fff;
+  background: linear-gradient(125deg, #22233f, #36396d);
+  box-shadow: 0 8px 26px #24254b14;
+}
+
+.r2-receive::before {
+  content: '';
+  position: absolute;
+  right: -77px;
+  top: -116px;
+  width: 305px;
+  height: 305px;
+  border: 1px solid #d0d0ff16;
+  border-radius: 50%;
+  box-shadow: 0 0 0 24px #c7c7ff0c, 0 0 0 48px #c7c7ff09, 0 0 0 72px #c7c7ff06;
+  pointer-events: none;
+}
+
+.r2-receive > * {
+  position: relative;
+}
+
+.r2-cardtop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 17px;
+}
+
+.r2-cap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 680;
+  font-size: 15px;
+}
+
+.r2-cardicon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #ffffff17;
+  color: #dcdcff;
+}
+
+.r2-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-weight: 650;
+  font-size: 11px;
+  white-space: nowrap;
+  background: #ffffff17;
+  color: #dcdcff;
+}
+
+.r2-tag--ok {
+  color: #b6f1cc;
+  background: #6bca9220;
+}
+
+.r2-tag--warn {
+  color: #ffe2a6;
+  background: #f3ce8326;
+}
+
+.r2-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #c8cae1;
+}
+
+.r2-idrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 2px 0 13px;
+}
+
+.r2-remote-id {
+  font: 650 34px/1.25 'Segoe UI', -apple-system, Arial, sans-serif;
+  letter-spacing: 2.6px;
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+
+.r2-iconbtn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid #ffffff2a;
+  background: #ffffff0d;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  gap: 6px;
+  grid-auto-flow: column;
+}
+
+.r2-iconbtn:hover {
+  background: #ffffff1c;
+}
+
+.r2-iconbtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.r2-iconbtn:focus-visible,
+.r2-btn:focus-visible,
+.r2-switch:focus-visible {
+  outline: 3px solid #8889d9;
+  outline-offset: 3px;
+}
+
+.r2-credential {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-top: 1px solid #ffffff22;
+  padding-top: 12px;
+}
+
+.r2-password {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 20px;
+  letter-spacing: 1.8px;
+}
+
+.r2-mini {
+  margin: 12px 0 0;
+  font-size: 11px;
+  color: #d9dbf1;
+}
+
+.r2-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff22;
+  font-size: 12px;
+}
+
+.r2-switchrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.r2-switch {
+  width: 39px;
+  height: 23px;
+  border-radius: 20px;
+  background: #b7bac9;
+  position: relative;
+  border: 0;
+  flex: none;
+  cursor: pointer;
+}
+
+.r2-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 17px;
+  height: 17px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #0002;
+}
+
+.r2-switch[aria-checked='true'] {
+  background: var(--r2-lavender);
+}
+
+.r2-switch[aria-checked='true']::after {
+  left: 19px;
+}
+
+.r2-btn {
+  border: 1px solid transparent;
+  background: var(--r2-brand);
+  color: #fff;
+  border-radius: 9px;
+  padding: 10px 15px;
+  font-size: 13px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.r2-btn--secondary {
+  color: var(--r2-text);
+  background: var(--r2-panel);
+  border-color: var(--r2-line);
+}
+
+.r2-btn--danger {
+  background: var(--r2-danger);
+}
+
+.r2-btn--ghost-danger {
+  background: transparent;
+  color: #ffc9d1;
+  border-color: #ffc9d14d;
+  min-height: 32px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.r2-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.r2-toast {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #dcdcff;
+}
+
+.r2-warning {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #f3ce8326;
+  color: #ffe2a6;
+  font-size: 12px;
+}
+
+/* --- Incoming request dialog ------------------------------------------- */
+
+.r2-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 15px;
+  background: #17182e99;
+  backdrop-filter: blur(3px);
+}
+
+.r2-modal {
+  width: 100%;
+  max-width: 480px;
+  max-height: 92vh;
+  overflow: auto;
+  background: var(--r2-panel);
+  color: var(--r2-text);
+  border: 1px solid var(--r2-line);
+  border-radius: 17px;
+  padding: 27px;
+  box-shadow: 0 20px 80px #13142550;
+}
+
+.r2-modal h2 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.4px;
+}
+
+.r2-modal__sub {
+  margin: 7px 0 18px;
+  color: var(--r2-muted);
+  font-size: 13px;
+}
+
+.r2-facts {
+  display: grid;
+  gap: 0;
+  margin: 0 0 14px;
+  border: 1px solid var(--r2-line);
+  border-radius: 10px;
+}
+
+.r2-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--r2-line);
+  font-size: 13px;
+}
+
+.r2-facts > div:first-child {
+  border-top: 0;
+}
+
+.r2-facts dt {
+  color: var(--r2-muted);
+}
+
+.r2-facts dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.r2-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  color: var(--r2-ok);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.r2-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 0;
+  font-size: 13px;
+}
+
+.r2-check input {
+  accent-color: var(--r2-brand);
+  margin: 3px 0 0;
+}
+
+.r2-check small {
+  display: block;
+  color: var(--r2-muted);
+}
+
+.r2-modal__note {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--r2-warn-bg);
+  color: var(--r2-warn);
+  font-size: 12px;
+}
+
+.r2-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+
+.r2-countdown {
+  color: var(--r2-muted);
+  font-size: 12px;
+  margin-right: auto;
+  align-self: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .r2 * {
+    transition: none !important;
+  }
+}
+
+/* Renaming this computer, inline in the receive card. */
+.r2-switchrow input {
+  min-width: 0;
+  flex: 1;
+  padding: 6px 10px;
+  border: 1px solid var(--r2-line);
+  border-radius: 8px;
+  background: var(--r2-panel);
+  color: var(--r2-text);
+  font: inherit;
+}
+
+.r2-switchrow input:focus-visible {
+  outline: 2px solid var(--r2-brand);
+  outline-offset: 1px;
+}

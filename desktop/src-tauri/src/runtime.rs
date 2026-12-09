@@ -365,6 +365,50 @@ where
                     })),
                 );
 
+                // Remote 2.0: the Remote ID, this computer's access settings and
+                // any request waiting for an answer here. The temporary password
+                // is kept issued while it is switched on: one is issued when none
+                // is held here (a fresh start, or the last one was used, expired
+                // or revoked), and only its expiry ever reaches the window's state.
+                let mut access = description.access.clone();
+                if let Some(state) = access.as_mut() {
+                    if state.temporary_password.enabled {
+                        let held_matches = agent.temporary_password().is_some_and(|held| {
+                            state.temporary_password.live
+                                && state.temporary_password.expires_at.as_deref()
+                                    == Some(held.expires_at.as_str())
+                        });
+
+                        if !held_matches {
+                            match client.rotate_temporary_password().await {
+                                Ok(issued) => {
+                                    state.temporary_password.live = true;
+                                    state.temporary_password.expires_at =
+                                        Some(issued.expires_at.clone());
+                                    agent.hold_temporary_password(Some(issued));
+                                }
+                                Err(error) => {
+                                    agent.hold_temporary_password(None);
+                                    tracing::warn!(%error, "a temporary password could not be issued");
+                                }
+                            }
+                        }
+                    } else {
+                        agent.hold_temporary_password(None);
+                    }
+                }
+
+                emit(
+                    sink,
+                    agent.apply(AgentEvent::AccessChanged {
+                        remote_id: description.device.remote_id.clone(),
+                        device_name: description.device.device_name.clone(),
+                        name_version: description.device.name_version,
+                        access,
+                        incoming_requests: description.incoming_requests.clone(),
+                    }),
+                );
+
                 // Which sharing surfaces the organisation permits. This agent
                 // captures a whole screen and has no way to capture anything
                 // smaller — no tab, no single window — so `ENTIRE_MONITOR` is
@@ -434,10 +478,17 @@ where
 
                 if let Some(pending) = description.pending_sessions.first().filter(|_| hosting) {
                     if may_share_a_screen {
+                        // Remote 2.0: a request the person here accepted is hosted
+                        // exactly like an unattended connection — the screen is
+                        // captured as soon as the viewer's connection is up, with no
+                        // Share step — but it is shown as somebody they let in.
+                        let unattended = pending.is_unattended();
+
                         tracing::info!(
                             session = %pending.uuid,
                             display_id = %pending.display_id,
-                            "an unattended session is waiting for this computer"
+                            unattended,
+                            "a session is waiting for this computer"
                         );
 
                         let ended = session::host(
@@ -445,7 +496,7 @@ where
                             Arc::clone(sink),
                             factory.clone(),
                             pending.uuid.clone(),
-                            true,
+                            unattended,
                             Arc::clone(stopping),
                         )
                         .await;
@@ -743,7 +794,7 @@ async fn wait_for_nudge(
             return false;
         }
 
-        if agent.has_help_request() {
+        if agent.has_help_request() || agent.take_access_nudge() {
             return true;
         }
 

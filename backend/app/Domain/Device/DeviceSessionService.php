@@ -678,7 +678,7 @@ class DeviceSessionService
      * @param  array<string, bool>  $capabilities
      * @return array<string, mixed>|null
      */
-    private function attachDeviceParticipant(array $session, array $device, array $capabilities, bool $isHost): ?array
+    public function attachDeviceParticipant(array $session, array $device, array $capabilities, bool $isHost): ?array
     {
         $owner = $this->ownerIdentity($device);
         if ($owner === null) {
@@ -859,7 +859,7 @@ class DeviceSessionService
     }
 
     /** @param array<string, mixed> $device */
-    private function ownerIdentity(array $device): ?RemoteIdentity
+    public function ownerIdentity(array $device): ?RemoteIdentity
     {
         if ($device['user_id'] === null) {
             return null;
@@ -893,7 +893,7 @@ class DeviceSessionService
      *
      * @param list<string> $allowed
      */
-    private function shareModeFor(array $allowed): string
+    public function shareModeFor(array $allowed): string
     {
         foreach (['ENTIRE_MONITOR', 'APPLICATION_WINDOW', 'BROWSER_TAB', 'SAFE_SHARE'] as $mode) {
             if (in_array($mode, $allowed, true)) {
