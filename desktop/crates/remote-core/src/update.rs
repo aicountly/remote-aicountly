@@ -325,10 +325,14 @@ pub fn evaluate(
     // Required only when this build is older than the minimum AND what this platform would get
     // meets it: a Mac whose newest published build is older than a Windows-led minimum is not
     // told it must install something that does not exist yet.
-    let minimum = manifest.minimum_build.as_deref().filter(|build| parse_build(build).is_some());
+    let minimum = manifest
+        .minimum_build
+        .as_deref()
+        .filter(|build| parse_build(build).is_some());
     let required = minimum.is_some_and(|minimum| {
         is_newer_build(installed_build, Some(minimum))
-            && (is_newer(installed, &manifest.version) || !is_newer_build(latest_build, Some(minimum)))
+            && (is_newer(installed, &manifest.version)
+                || !is_newer_build(latest_build, Some(minimum)))
     });
 
     Some(UpdateInfo {
@@ -1277,30 +1281,76 @@ mod tests {
     fn a_minimum_build_makes_the_update_required_for_older_builds() {
         let mut m = built("1.0.0", "202612091200");
 
-        let optional = evaluate(&m, "1.0.0", Some("202612061640"), "windows", "x64", DOWNLOADS_BASE_URL)
-            .expect("a later build is an update");
+        let optional = evaluate(
+            &m,
+            "1.0.0",
+            Some("202612061640"),
+            "windows",
+            "x64",
+            DOWNLOADS_BASE_URL,
+        )
+        .expect("a later build is an update");
         assert!(!optional.required, "no minimum: updating stays a choice");
 
         m.minimum_build = Some("202612091200".into());
-        let required = evaluate(&m, "1.0.0", Some("202612061640"), "windows", "x64", DOWNLOADS_BASE_URL)
-            .expect("a later build is an update");
+        let required = evaluate(
+            &m,
+            "1.0.0",
+            Some("202612061640"),
+            "windows",
+            "x64",
+            DOWNLOADS_BASE_URL,
+        )
+        .expect("a later build is an update");
         assert!(required.required, "older than the minimum: required");
 
         // At or above the minimum there is nothing newer to install, so nothing to require.
-        assert!(evaluate(&m, "1.0.0", Some("202612091200"), "windows", "x64", DOWNLOADS_BASE_URL).is_none());
+        assert!(evaluate(
+            &m,
+            "1.0.0",
+            Some("202612091200"),
+            "windows",
+            "x64",
+            DOWNLOADS_BASE_URL
+        )
+        .is_none());
 
         // A minimum newer than anything this platform has published cannot be required of it.
         m.minimum_build = Some("202612150000".into());
-        let unreachable = evaluate(&m, "1.0.0", Some("202612061640"), "windows", "x64", DOWNLOADS_BASE_URL)
-            .expect("still an update");
-        assert!(!unreachable.required, "the newest build does not meet the minimum");
+        let unreachable = evaluate(
+            &m,
+            "1.0.0",
+            Some("202612061640"),
+            "windows",
+            "x64",
+            DOWNLOADS_BASE_URL,
+        )
+        .expect("still an update");
+        assert!(
+            !unreachable.required,
+            "the newest build does not meet the minimum"
+        );
 
         // Not a build number: ignored.
         m.minimum_build = Some("soon".into());
-        assert!(!evaluate(&m, "1.0.0", Some("202612061640"), "windows", "x64", DOWNLOADS_BASE_URL).unwrap().required);
+        assert!(
+            !evaluate(
+                &m,
+                "1.0.0",
+                Some("202612061640"),
+                "windows",
+                "x64",
+                DOWNLOADS_BASE_URL
+            )
+            .unwrap()
+            .required
+        );
 
         // A development build without a number is never forced.
         m.minimum_build = Some("202612091200".into());
-        assert!(evaluate(&m, "1.0.0", None, "windows", "x64", DOWNLOADS_BASE_URL).is_none_or(|info| !info.required));
+        assert!(
+            evaluate(&m, "1.0.0", None, "windows", "x64", DOWNLOADS_BASE_URL)
+                .is_none_or(|info| !info.required)
+        );
     }
 }
