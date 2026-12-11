@@ -159,6 +159,138 @@ impl Congestion {
     }
 }
 
+/// Works out, reading by reading, how much the link will carry.
+///
+/// The encoder holds an average bitrate and knows nothing about the link. A
+/// session that goes on sending 3 Mbit/s into an uplink that carries 1 does
+/// not lose packets at first: they wait — in the router, in a relay's TCP
+/// buffer — and the picture arrives later and later, seconds behind what the
+/// person at the computer is doing, until the queue overflows. This reads the
+/// three signs of that queue and lowers the rate the moment one appears:
+///
+/// * the browser's own estimate (REMB) dropping, which it does when packets
+///   start arriving later than they were sent;
+/// * the round trip rising well above the lowest this session has seen;
+/// * packets being lost.
+///
+/// Down by a quarter at a time (or straight to the browser's figure), then a
+/// reading's pause for the queue to drain; up by an eighth after two quiet
+/// readings. Multiplicative down and gentle up, the shape every congestion
+/// controller has, because the cost of too much is seconds of lag and the
+/// cost of too little is a slightly softer picture.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RateGovernor {
+    ceiling_bps: u32,
+    rate_bps: u32,
+    lowest_round_trip_ms: Option<f64>,
+    last_estimate_bps: Option<u64>,
+    quiet_readings: u32,
+    pause: u32,
+}
+
+impl RateGovernor {
+    /// Below this a screen is not worth sending.
+    pub const FLOOR_BPS: u32 = 250_000;
+
+    /// A governor that starts at `ceiling_bps` — what the chosen quality
+    /// would send on a link with room — and never goes above it.
+    #[must_use]
+    pub fn new(ceiling_bps: u32) -> Self {
+        let ceiling_bps = ceiling_bps.max(Self::FLOOR_BPS);
+
+        Self {
+            ceiling_bps,
+            rate_bps: ceiling_bps,
+            lowest_round_trip_ms: None,
+            last_estimate_bps: None,
+            quiet_readings: 0,
+            pause: 0,
+        }
+    }
+
+    /// The rate in force.
+    #[must_use]
+    pub fn rate_bps(&self) -> u32 {
+        self.rate_bps
+    }
+
+    /// The rate it never exceeds.
+    #[must_use]
+    pub fn ceiling_bps(&self) -> u32 {
+        self.ceiling_bps
+    }
+
+    /// Take a reading and return the rate to send at from here.
+    pub fn observe(&mut self, reading: &Congestion) -> u32 {
+        let round_trip = reading.round_trip_ms;
+
+        // The lowest round trip is the path with nothing queued on it. It
+        // creeps up a little each reading so a session that moves to a longer
+        // path is not held to the shorter one's figure for ever.
+        if round_trip > 0.0 {
+            let crept = self.lowest_round_trip_ms.map(|lowest| lowest * 1.02);
+            self.lowest_round_trip_ms = Some(crept.map_or(round_trip, |c| c.min(round_trip)));
+        }
+
+        let queued = round_trip > 0.0
+            && self
+                .lowest_round_trip_ms
+                .is_some_and(|lowest| round_trip > lowest + (lowest * 0.75).max(150.0));
+
+        let estimate_fell = match (self.last_estimate_bps, reading.available_bitrate_bps) {
+            (Some(before), Some(now)) => now.saturating_mul(100) < before.saturating_mul(90),
+            _ => false,
+        };
+        // The browser's figure also caps the rate outright once it is below
+        // it by a margin: it only ever rises towards what it is being sent.
+        let estimate_below = reading
+            .available_bitrate_bps
+            .is_some_and(|now| estimate_fell && now < u64::from(self.rate_bps));
+
+        if reading.available_bitrate_bps.is_some() {
+            self.last_estimate_bps = reading.available_bitrate_bps;
+        }
+
+        let lossy = reading.packet_loss > 0.04;
+
+        if self.pause > 0 {
+            // The reading after a step down describes the link as it was
+            // before the step: acting on it too would step twice for one
+            // queue.
+            self.pause -= 1;
+            self.quiet_readings = 0;
+
+            return self.rate_bps;
+        }
+
+        if queued || lossy || estimate_fell {
+            let mut next = u64::from(self.rate_bps) * 3 / 4;
+
+            if estimate_below {
+                if let Some(estimate) = reading.available_bitrate_bps {
+                    next = next.min(estimate * 9 / 10);
+                }
+            }
+
+            self.rate_bps = u32::try_from(next)
+                .unwrap_or(self.ceiling_bps)
+                .clamp(Self::FLOOR_BPS, self.ceiling_bps);
+            self.quiet_readings = 0;
+            self.pause = 1;
+
+            return self.rate_bps;
+        }
+
+        self.quiet_readings += 1;
+
+        if self.quiet_readings >= 2 && reading.packet_loss < 0.01 {
+            self.rate_bps = (self.rate_bps + self.rate_bps / 8).min(self.ceiling_bps);
+        }
+
+        self.rate_bps
+    }
+}
+
 /// A message from the signalling service, to be handed to the session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -294,6 +426,15 @@ pub trait PeerSession: Send {
     /// A session with no video track has nothing to do, which is the default.
     fn set_capture_profile(&mut self, profile: CaptureProfile) {
         let _ = profile;
+    }
+
+    /// Hold what the screen track sends to `bits_per_second`, which is what
+    /// a [`RateGovernor`] has worked out the link will carry; `None` for no
+    /// limit beyond the profile's own.
+    ///
+    /// A session with no video track has nothing to do, which is the default.
+    fn set_send_budget(&mut self, bits_per_second: Option<u32>) {
+        let _ = bits_per_second;
     }
 
     /// Send a control-protocol message on the control channel.
@@ -590,5 +731,96 @@ mod tests {
 
         assert!(rendered.contains("session_uuid"));
         assert!(!rendered.to_lowercase().contains("token"));
+    }
+
+    fn link(estimate: Option<u64>, packet_loss: f64, round_trip_ms: f64) -> Congestion {
+        Congestion {
+            available_bitrate_bps: estimate,
+            packet_loss,
+            round_trip_ms,
+        }
+    }
+
+    /// A link with room is sent the quality that was chosen, and no more.
+    #[test]
+    fn a_clear_link_is_sent_the_whole_rate() {
+        let mut governor = RateGovernor::new(3_700_000);
+
+        for _ in 0..30 {
+            assert_eq!(governor.observe(&link(None, 0.0, 40.0)), 3_700_000);
+        }
+    }
+
+    /// The round trip climbing above the path's own is a queue building:
+    /// the rate comes down before anything is lost, pauses a reading, and
+    /// keeps coming down while the queue is still there.
+    #[test]
+    fn a_growing_round_trip_brings_the_rate_down() {
+        let mut governor = RateGovernor::new(4_000_000);
+
+        governor.observe(&link(None, 0.0, 40.0));
+        assert_eq!(governor.observe(&link(None, 0.0, 400.0)), 3_000_000);
+        assert_eq!(
+            governor.observe(&link(None, 0.0, 900.0)),
+            3_000_000,
+            "the pause"
+        );
+        assert_eq!(governor.observe(&link(None, 0.0, 900.0)), 2_250_000);
+    }
+
+    /// A far-away viewer has a long round trip and no queue: not congestion.
+    #[test]
+    fn a_long_but_steady_path_is_not_a_queue() {
+        let mut governor = RateGovernor::new(4_000_000);
+
+        for _ in 0..20 {
+            assert_eq!(governor.observe(&link(None, 0.0, 320.0)), 4_000_000);
+        }
+        assert_eq!(governor.observe(&link(None, 0.0, 420.0)), 4_000_000);
+    }
+
+    /// The browser lowering its estimate is the earliest sign, and its
+    /// figure is where the rate goes.
+    #[test]
+    fn the_browsers_estimate_falling_sets_the_rate() {
+        let mut governor = RateGovernor::new(4_000_000);
+
+        governor.observe(&link(Some(3_000_000), 0.0, 40.0));
+        assert_eq!(governor.observe(&link(Some(1_000_000), 0.0, 45.0)), 900_000);
+    }
+
+    /// A low estimate that is not falling is only the browser not having
+    /// seen more yet — a still screen sends almost nothing — and is left
+    /// alone.
+    #[test]
+    fn a_low_estimate_that_is_steady_changes_nothing() {
+        let mut governor = RateGovernor::new(4_000_000);
+
+        for _ in 0..10 {
+            assert_eq!(governor.observe(&link(Some(400_000), 0.0, 40.0)), 4_000_000);
+        }
+    }
+
+    /// Loss brings it down too, never below the floor, and a link that has
+    /// cleared gets its rate back a step at a time.
+    #[test]
+    fn loss_brings_it_down_to_the_floor_and_quiet_brings_it_back() {
+        let mut governor = RateGovernor::new(1_000_000);
+
+        for _ in 0..40 {
+            governor.observe(&link(None, 0.2, 40.0));
+        }
+        assert_eq!(governor.rate_bps(), RateGovernor::FLOOR_BPS);
+
+        let mut previous = governor.rate_bps();
+        let mut rose = false;
+        for _ in 0..40 {
+            let rate = governor.observe(&link(None, 0.0, 40.0));
+            assert!(rate >= previous);
+            rose |= rate > previous;
+            previous = rate;
+        }
+        assert!(rose);
+        assert_eq!(governor.rate_bps(), 1_000_000);
     }
 }

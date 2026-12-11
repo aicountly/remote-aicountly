@@ -123,6 +123,8 @@ export class RemotePeerConnection {
     this.pc.ontrack = (event) => {
       if (this.disposed) return
 
+      playWithoutDelay(event.receiver)
+
       const [stream] = event.streams
       if (stream) this.events.onTrack(stream)
     }
@@ -614,4 +616,29 @@ function selectedPair(reports: StatsReport[]): StatsReport | null {
     [...pairs].reverse().find((pair) => pair.state === 'succeeded' && Number(pair.currentRoundTripTime ?? 0) > 0) ??
     null
   )
+}
+
+/**
+ * Ask the browser to show what arrives the moment it arrives.
+ *
+ * A browser holds received video in a jitter buffer so a film plays smoothly, and lets that buffer grow when
+ * packets arrive unevenly — which a screen does all the time: nothing for seconds, then a whole new picture at
+ * once. Left alone the buffer grows towards seconds and shrinks slowly, and the person controlling a computer
+ * sees what happened there seconds ago. A target of zero keeps it at the smallest the browser will run with;
+ * a late frame is then shown late once, rather than every later frame being held back to match.
+ *
+ * `jitterBufferTarget` (milliseconds) is the standard name; `playoutDelayHint` (seconds) is the older one some
+ * browsers still read. A browser with neither plays as it always did.
+ */
+export function playWithoutDelay(receiver: unknown): void {
+  if (!receiver || typeof receiver !== 'object') return
+
+  const tunable = receiver as { jitterBufferTarget?: number | null; playoutDelayHint?: number | null }
+
+  try {
+    if ('jitterBufferTarget' in tunable) tunable.jitterBufferTarget = 0
+    if ('playoutDelayHint' in tunable) tunable.playoutDelayHint = 0
+  } catch {
+    // A browser that refuses the value keeps its own; the picture still plays.
+  }
 }

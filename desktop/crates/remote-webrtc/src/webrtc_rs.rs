@@ -59,6 +59,7 @@ use rtc::media_stream::MediaStreamTrack;
 use rtc::peer_connection::configuration::setting_engine::SettingEngine;
 use rtc::peer_connection::transport::RTCDtlsRole;
 use rtc::rtcp::header::{PacketType, FORMAT_FIR, FORMAT_PLI};
+use rtc::rtcp::payload_feedbacks::receiver_estimated_maximum_bitrate::ReceiverEstimatedMaximumBitrate;
 use rtc::rtcp::receiver_report::ReceiverReport;
 use rtc::rtcp::reception_report::ReceptionReport;
 use rtc::rtcp::sender_report::SenderReport;
@@ -221,6 +222,9 @@ struct SharedState {
     /// What the browser's latest reception report said about the screen
     /// track. `None` until one has arrived.
     link: Mutex<Option<LinkReading>>,
+    /// What the browser last estimated the path to it will carry, in bits a
+    /// second, and when it said so (REMB). `None` until it has.
+    estimate: Mutex<Option<(u64, Instant)>>,
     /// A new remote description may have renumbered the sound codec: the
     /// sound sender reads its payload type again before its next packet.
     sound_renegotiated: AtomicBool,
@@ -355,6 +359,9 @@ pub struct WebRtcSession {
     readers: Vec<JoinHandle<()>>,
     shared: Arc<SharedState>,
     profile: CaptureProfile,
+    /// What the host has learnt the link will carry, handed to the encoder
+    /// before every frame. `None` until it has been told.
+    send_budget: Option<u32>,
 }
 
 impl WebRtcSession {
@@ -451,6 +458,7 @@ impl WebRtcSession {
             readers: Vec::new(),
             shared,
             profile,
+            send_budget: None,
         })
     }
 
@@ -747,6 +755,8 @@ impl WebRtcSession {
         if self.shared.keyframe_requested.swap(false, Ordering::SeqCst) {
             encoder.request_keyframe();
         }
+
+        encoder.set_send_budget(self.send_budget);
 
         // The encode runs on tokio's blocking pool, not on the session's own
         // thread. The host drives every session from one current-thread
@@ -1117,6 +1127,23 @@ async fn watch_feedback(track: Arc<TrackLocalStaticRTP>, shared: Arc<SharedState
                         shared.keyframe_requested.store(true, Ordering::SeqCst);
                     }
 
+                    if let Some(bits_per_second) = estimate_in(packet.as_ref()) {
+                        if let Ok(mut estimate) = shared.estimate.lock() {
+                            if estimate.is_none() {
+                                // Once: whether the browser estimates at all
+                                // is the first thing to know about a slow
+                                // session, and nothing else says.
+                                tracing::info!(
+                                    role = shared.role,
+                                    bits_per_second,
+                                    "the viewer's browser is estimating what the link carries"
+                                );
+                            }
+
+                            *estimate = Some((bits_per_second, Instant::now()));
+                        }
+                    }
+
                     if let Some(report) = report_on(packet.as_ref(), VIDEO_SSRC) {
                         let reading = link_reading(&report, SystemTime::now());
 
@@ -1136,6 +1163,25 @@ async fn watch_feedback(track: Arc<TrackLocalStaticRTP>, shared: Arc<SharedState
 }
 
 /// The reception report a receiver or sender report carries about `ssrc`.
+/// The browser's estimate of what the path to it will carry (REMB), if this
+/// packet is one that covers the screen track.
+///
+/// The offer says `goog-remb`, so a browser that watches the arrival times of
+/// the picture's packets tells us when they start arriving later and later —
+/// a queue building somewhere between here and there — by lowering this
+/// figure, well before anything is lost.
+fn estimate_in(packet: &dyn rtc::rtcp::Packet) -> Option<u64> {
+    let estimate = packet
+        .as_any()
+        .downcast_ref::<ReceiverEstimatedMaximumBitrate>()?;
+
+    if !estimate.ssrcs.is_empty() && !estimate.ssrcs.contains(&VIDEO_SSRC) {
+        return None;
+    }
+
+    (estimate.bitrate.is_finite() && estimate.bitrate > 0.0).then_some(estimate.bitrate as u64)
+}
+
 fn report_on(packet: &dyn rtc::rtcp::Packet, ssrc: u32) -> Option<ReceptionReport> {
     let any = packet.as_any();
 
@@ -1227,6 +1273,7 @@ impl<P: Interceptor> Protocol<TaggedPacket, TaggedPacket, ()> for FeedbackForwar
             let wanted = packets.iter().filter(|packet| {
                 asks_for_keyframe(packet.as_ref())
                     || report_on(packet.as_ref(), VIDEO_SSRC).is_some()
+                    || estimate_in(packet.as_ref()).is_some()
             });
 
             for packet in wanted {
@@ -1457,18 +1504,24 @@ impl PeerSession for WebRtcSession {
     }
 
     async fn refresh_picture(&mut self) -> Result<(), WebRtcError> {
-        // Only when somebody is waiting for a keyframe. Otherwise a still
-        // screen is exactly what the viewer already has.
-        if self.video.is_none() || !self.shared.keyframe_requested.load(Ordering::SeqCst) {
+        if self.video.is_none() {
             return Ok(());
         }
 
-        self.encode_and_send(|encoder, now| encoder.encode_again(now))
+        // A keyframe somebody is waiting for, or a picture that was held
+        // back for the link and never followed by another. Otherwise a still
+        // screen is exactly what the viewer already has, and the encoder
+        // says so without doing anything.
+        self.encode_and_send(|encoder, now| encoder.encode_owed(now))
             .await
     }
 
     fn request_keyframe(&mut self) {
         self.shared.keyframe_requested.store(true, Ordering::SeqCst);
+    }
+
+    fn set_send_budget(&mut self, bits_per_second: Option<u32>) {
+        self.send_budget = bits_per_second;
     }
 
     fn set_capture_profile(&mut self, profile: CaptureProfile) {
@@ -1560,8 +1613,19 @@ impl PeerSession for WebRtcSession {
         // honest answer is that we do not know.
         let reading = (*self.shared.link.lock().ok()?)?;
 
+        // An estimate the browser has stopped repeating is not one: it sends
+        // them about once a second while the picture is flowing.
+        let estimate = self
+            .shared
+            .estimate
+            .lock()
+            .ok()
+            .and_then(|estimate| *estimate)
+            .filter(|(_, at)| at.elapsed() < Duration::from_secs(5))
+            .map(|(bits_per_second, _)| bits_per_second);
+
         Some(Congestion {
-            available_bitrate_bps: None,
+            available_bitrate_bps: estimate,
             packet_loss: reading.packet_loss.clamp(0.0, 1.0),
             // Before the browser has seen a sender report there is a loss
             // figure but no round trip; zero is what the trait's readers

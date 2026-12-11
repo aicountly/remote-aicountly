@@ -121,7 +121,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_millis(400);
 const CAPTURE_RETRY: Duration = Duration::from_secs(3);
 
 /// How often the link is read to step the capture down or back up.
-const CONGESTION_INTERVAL: Duration = Duration::from_secs(2);
+const CONGESTION_INTERVAL: Duration = Duration::from_secs(1);
 
 /// How long before its token expires the signalling connection is replaced with a fresh one. The relay closes a
 /// socket when its token expires; replacing it first means the room never sees this computer leave.
@@ -839,6 +839,8 @@ struct CapturePump {
     next_frame_at: Instant,
     next_attempt_at: Instant,
     next_congestion_at: Instant,
+    /// How much the link will carry, as far as its readings say.
+    governor: remote_webrtc::RateGovernor,
     refusal_logged: bool,
     /// Whether "the H.264 codec is not installed" has been logged for this
     /// session. Once: every frame says it again.
@@ -849,6 +851,12 @@ struct CapturePump {
     /// The last `secure_desktop { active, reachable }` told to the controller,
     /// so the message goes out only when it changes.
     secure_desktop_told: Option<(bool, bool)>,
+}
+
+/// What `profile` sends on a link with room, for a 16:9 screen at its
+/// longest edge: the figure a link's rate is compared with.
+fn nominal_bitrate(profile: CaptureProfile) -> u32 {
+    profile.target_bitrate_bps(profile.max_dimension, profile.max_dimension * 9 / 16)
 }
 
 impl CapturePump {
@@ -866,6 +874,7 @@ impl CapturePump {
             next_frame_at: now,
             next_attempt_at: now,
             next_congestion_at: now + CONGESTION_INTERVAL,
+            governor: remote_webrtc::RateGovernor::new(nominal_bitrate(profile)),
             refusal_logged: false,
             codec_missing_logged: false,
             secure_desktop_was_active: false,
@@ -899,6 +908,24 @@ impl CapturePump {
     /// Whether to try starting the capture now.
     fn should_start(&self, state: PeerState, now: Instant) -> bool {
         self.layout.is_none() && state == PeerState::Connected && now >= self.next_attempt_at
+    }
+
+    /// The profile for a link that carries `rate_bps`: a rung down while the
+    /// picture would need more than twice what the link has — fewer, sharper
+    /// pixels read better than many starved ones — and never a rung up until
+    /// the link carries what the rung above needs.
+    fn fitted(&self, next: CaptureProfile, rate_bps: u32) -> CaptureProfile {
+        if nominal_bitrate(self.profile) / 2 > rate_bps {
+            return self.profile.degraded();
+        }
+
+        let wants_more = nominal_bitrate(next) > nominal_bitrate(self.profile);
+
+        if wants_more && nominal_bitrate(next) > rate_bps.saturating_add(rate_bps / 4) {
+            return self.profile;
+        }
+
+        next
     }
 
     /// The profile a congestion reading asks for, never above the ceiling.
@@ -997,7 +1024,30 @@ impl CapturePump {
             self.next_congestion_at = now + CONGESTION_INTERVAL;
 
             if let Some(congestion) = peer.congestion().await {
-                let next = self.adjusted(&congestion);
+                // First what the link carries, which the encoder keeps to by
+                // holding frames back rather than queueing them; then the
+                // picture's size and rate, fitted to that.
+                let before = self.governor.rate_bps();
+                let rate = self.governor.observe(&congestion);
+                peer.set_send_budget(Some(rate));
+
+                if rate != before {
+                    tracing::info!(
+                        from_kbps = before / 1000,
+                        to_kbps = rate / 1000,
+                        loss = congestion.packet_loss,
+                        round_trip_ms = congestion.round_trip_ms,
+                        estimate_kbps = congestion.available_bitrate_bps.map(|bps| bps / 1000),
+                        "the picture's rate follows the link"
+                    );
+                }
+
+                let next = self.fitted(self.adjusted(&congestion), rate);
+                let next = CaptureProfile {
+                    max_dimension: next.max_dimension.min(self.ceiling.max_dimension),
+                    max_fps: next.max_fps.clamp(1, self.ceiling.max_fps.max(1)),
+                    ..next
+                };
 
                 if next != self.profile {
                     match agent.reconfigure_capture(next) {
@@ -2247,6 +2297,30 @@ mod tests {
 
         pump.profile = ceiling;
         assert_eq!(pump.adjusted(&congestion(0.0, 20.0)), ceiling);
+    }
+
+    /// A link that carries less than half of what the picture needs gets a
+    /// smaller picture, and the picture does not grow back until the link
+    /// carries what the larger one needs.
+    #[test]
+    fn the_picture_is_fitted_to_what_the_link_carries() {
+        let ceiling = CaptureProfile::adaptive();
+        let mut pump = CapturePump::new(ceiling);
+        let full = nominal_bitrate(ceiling);
+
+        assert_eq!(pump.fitted(ceiling, full), ceiling);
+        assert_eq!(pump.fitted(ceiling, full * 2 / 3), ceiling);
+
+        let smaller = pump.fitted(ceiling, full / 3);
+        assert!(smaller.max_dimension < ceiling.max_dimension);
+
+        pump.profile = smaller;
+        assert_eq!(
+            pump.fitted(smaller.improved(), nominal_bitrate(smaller)),
+            smaller,
+            "not back up on a link that only carries the smaller picture"
+        );
+        assert_eq!(pump.fitted(smaller.improved(), full), smaller.improved());
     }
 
     /// The controller is told which display it is looking at, in the same
