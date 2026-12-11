@@ -45,11 +45,16 @@
 //! * **Screen-content real-time usage** — OpenH264's mode for desktops: it
 //!   tunes motion search and quantisation for text and flat colour rather
 //!   than for camera noise, and detects scrolling.
-//! * **Bitrate rate control with frame skipping** — the encoder holds to the
-//!   profile's bitrate and *skips* a frame when it is over budget, rather than
-//!   producing a large one that queues in the network. A skipped frame is
-//!   `Ok(None)`; the next one is predicted from the last one sent, so nothing
-//!   is lost but the moment.
+//! * **Bitrate rate control, and frames held back by the clock** — the
+//!   encoder aims at the profile's bitrate by quantising harder, and this
+//!   module — not OpenH264 — decides when a frame is not sent at all
+//!   ([`SendBudget`]): while the link is still carrying what went before. A
+//!   held frame is `Ok(None)`; the next one is predicted from the last one
+//!   sent, so nothing is lost but the moment. OpenH264's own frame skipping
+//!   is off because it counts frames, not time: after a large frame it
+//!   skipped the next few *whenever they came*, and a capture that delivers
+//!   only on change can bring the next one seconds later — the click after a
+//!   window opened was thrown away to pay for the window.
 //! * **IDRs on our schedule, not OpenH264's** — the first frame, the first
 //!   at a new size, every [`KEYFRAME_INTERVAL`](super::pacing::KEYFRAME_INTERVAL)
 //!   of *media time*, and on request. OpenH264's own intra period counts
@@ -82,7 +87,7 @@ use remote_device::{CaptureProfile, Frame};
 use super::annexb::{self, NAL_IDR, NAL_PPS, NAL_SPS};
 use super::codec::CodecSource;
 use super::convert::{convert_into, encoded_size, ConvertError, I420Picture};
-use super::pacing::{FrameGate, KeyframeReason, KeyframeSchedule, MediaClock};
+use super::pacing::{FrameGate, KeyframeReason, KeyframeSchedule, MediaClock, SendBudget};
 
 /// Why a frame could not be encoded.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -145,6 +150,9 @@ pub struct EncoderStats {
     pub dropped_by_pacing: u64,
     /// Frames the rate control skipped to stay inside the bitrate.
     pub skipped_by_rate_control: u64,
+    /// Frames held back because the link had not yet carried what was
+    /// already sent ([`SendBudget`]).
+    pub held_for_the_link: u64,
     /// How many times the OpenH264 encoder was built — once, plus once per
     /// size or profile change.
     pub encoder_builds: u64,
@@ -179,6 +187,16 @@ pub struct H264Encoder {
     /// carried them, so an IDR that somehow came without them can be sent
     /// with them anyway: an IDR a browser cannot decode is not a keyframe.
     parameter_sets: Vec<u8>,
+    /// What the link will carry, when the session has been told.
+    link_bps: Option<u32>,
+    /// The bytes that have left, against the lower of that and the
+    /// profile's own bitrate.
+    budget: SendBudget,
+    /// The picture in `picture` is newer than the last one sent: a frame was
+    /// held back for the link, or skipped by the rate control. If the screen
+    /// then goes still, nothing else will ever send it —
+    /// [`H264Encoder::encode_owed`] does.
+    owed: bool,
     stats: EncoderStats,
 }
 
@@ -199,8 +217,28 @@ impl H264Encoder {
             gate: FrameGate::new(),
             keyframes: KeyframeSchedule::default(),
             parameter_sets: Vec::new(),
+            link_bps: None,
+            budget: SendBudget::new(),
+            owed: false,
             stats: EncoderStats::default(),
         }
+    }
+
+    /// Hold what is sent to `bits_per_second` — what the session has learnt
+    /// the link will carry — or to nothing. The stream is not reshaped and no
+    /// IDR is spent: frames are held back while the link is still carrying
+    /// the ones before, and the next one sent is the screen as it is then.
+    pub fn set_send_budget(&mut self, bits_per_second: Option<u32>) {
+        self.link_bps = bits_per_second;
+    }
+
+    /// Set the budget for a picture of `size`: what the profile sends, or
+    /// what the link carries if that is less.
+    fn budget_for(&mut self, size: (u32, u32)) {
+        let own = self.profile.target_bitrate_bps(size.0, size.1);
+
+        self.budget
+            .set(Some(self.link_bps.map_or(own, |link| link.min(own))));
     }
 
     /// The profile frames are encoded under.
@@ -313,6 +351,66 @@ impl H264Encoder {
             self.stats.encoder_builds += 1;
         }
 
+        // After the conversion, not before: a frame held back here is still
+        // the picture the viewer is owed, and `encode_owed` sends it from
+        // the buffer if the screen goes still before the link has room.
+        self.budget_for(size);
+
+        if !self.budget.admits(now, self.keyframes.is_requested()) {
+            self.owed = true;
+            self.stats.held_for_the_link += 1;
+
+            return Ok(None);
+        }
+
+        self.encode_picture(size, media_time_us)
+    }
+
+    /// Send what the viewer is still owed while the screen is still.
+    ///
+    /// Two cases, both of a capture that delivers only on change. A keyframe
+    /// somebody asked for with no frame to ride on: the last picture again,
+    /// whole ([`H264Encoder::encode_again`]). And a picture that was held
+    /// back — for the link, or by the rate control — and then never followed
+    /// by another: without this the viewer would go on looking at the frame
+    /// before it, a screen that no longer exists, until something moved.
+    ///
+    /// `Ok(None)` when nothing is owed, or the link still has no room.
+    ///
+    /// # Errors
+    ///
+    /// As [`H264Encoder::encode`].
+    pub fn encode_owed(&mut self, now: Instant) -> Result<Option<EncodedFrame>, VideoError> {
+        if self.keyframes.is_requested() {
+            return self.encode_again(now);
+        }
+
+        if !self.owed {
+            return Ok(None);
+        }
+
+        if self.encoder.is_some() && self.codec.generation() != self.built_from {
+            self.encoder = None;
+        }
+
+        let Some(capture_us) = self.last_capture_us else {
+            return Ok(None);
+        };
+
+        let size = (self.picture.width(), self.picture.height());
+
+        if self.encoder.is_none() || self.built_for != size || size.0 == 0 || size.1 == 0 {
+            return Ok(None);
+        }
+
+        self.budget_for(size);
+
+        if !self.budget.admits(now, false) {
+            return Ok(None);
+        }
+
+        let media_time_us = self.clock.stamp(capture_us, now);
+
         self.encode_picture(size, media_time_us)
     }
 
@@ -344,6 +442,16 @@ impl H264Encoder {
         let size = (self.picture.width(), self.picture.height());
 
         if self.encoder.is_none() || self.built_for != size || size.0 == 0 || size.1 == 0 {
+            return Ok(None);
+        }
+
+        self.budget_for(size);
+
+        if !self.budget.admits(now, true) {
+            // Still asked for: the request stays in the schedule, and the
+            // next call — or the next frame — answers it.
+            self.keyframes.request();
+
             return Ok(None);
         }
 
@@ -383,9 +491,13 @@ impl H264Encoder {
 
         if matches!(frame_type, FrameType::Skip | FrameType::Invalid) || data.is_empty() {
             self.stats.skipped_by_rate_control += 1;
+            self.owed = true;
 
             return Ok(None);
         }
+
+        self.owed = false;
+        self.budget.spent(data.len());
 
         let keyframe = frame_type == FrameType::IDR;
 
@@ -457,7 +569,7 @@ impl H264Encoder {
             .rate_control_mode(RateControlMode::Bitrate)
             .bitrate(BitRate::from_bps(profile.target_bitrate_bps(width, height)))
             .max_frame_rate(FrameRate::from_hz(profile.max_fps.max(1) as f32))
-            .skip_frames(true)
+            .skip_frames(false)
             .intra_frame_period(IntraFramePeriod::from_num_frames(0))
             .sps_pps_strategy(SpsPpsStrategy::ConstantId)
             .complexity(Complexity::Low)
@@ -676,11 +788,11 @@ mod tests {
         );
     }
 
-    /// An IDR every two seconds of capture time, on its own.
+    /// An IDR every ten seconds of capture time, on its own.
     #[test]
-    fn a_keyframe_goes_out_every_two_seconds() {
+    fn a_keyframe_goes_out_every_ten_seconds() {
         let mut encoder = bundled(CaptureProfile::adaptive());
-        let frames = encode_run(&mut encoder, (64, 64), 0, 125);
+        let frames = encode_run(&mut encoder, (64, 64), 0, 620);
 
         let keyframes: Vec<u64> = frames
             .iter()
@@ -693,10 +805,65 @@ mod tests {
         for pair in keyframes.windows(2) {
             let gap = pair[1] - pair[0];
             assert!(
-                (2_000_000..2_100_000).contains(&gap),
+                (10_000_000..10_100_000).contains(&gap),
                 "{gap} µs between IDRs"
             );
         }
+    }
+
+    /// On a link that carries less than the screen produces, frames are held
+    /// back rather than queued behind one another — and the last of them is
+    /// still sent once the link has room, even though the screen has gone
+    /// still and no further frame will come.
+    #[test]
+    fn a_slow_link_holds_frames_back_and_still_gets_the_last_picture() {
+        let mut encoder = bundled(CaptureProfile::adaptive());
+        let mut decoder = Decoder::new().expect("a decoder");
+        let start = Instant::now();
+        let at = |index: u64| start + Duration::from_micros(index * FRAME_US);
+
+        // Far less than a busy 640x360 picture produces at 30 a second.
+        encoder.set_send_budget(Some(100_000));
+
+        let mut sent = 0_usize;
+        let mut last_was_held = false;
+        for index in 0..60 {
+            let frame = busy_pattern(640, 360, index, index * FRAME_US);
+            last_was_held = true;
+            if let Some(encoded) = encoder.encode(&frame, at(index)).expect("encodes") {
+                last_was_held = false;
+                sent += encoded.data.len();
+                assert!(decoder.decode(&encoded.data).expect("decodes").is_some());
+            }
+        }
+        assert!(last_was_held, "the last frame of the run was held back");
+
+        let stats = encoder.stats();
+        assert!(stats.held_for_the_link > 0, "{stats:?}");
+        assert!(stats.encoded < 60, "{stats:?}");
+        // Two seconds at 100 kbit/s is 25 kB; the first picture and the
+        // allowance come on top, a queue of sixty frames would not.
+        assert!(sent < 80_000, "{sent} bytes left for a 100 kbit/s link");
+
+        // The screen is still now. Nothing is owed while the link is busy…
+        assert!(encoder.encode_owed(at(60)).expect("no error").is_none());
+
+        // …and once it has room, the picture that was held back goes, as an
+        // ordinary frame the decoder takes.
+        encoder.set_send_budget(Some(10_000_000));
+        let later = at(60) + Duration::from_secs(1);
+        let before = encoder.stats();
+        let owed = encoder.encode_owed(later).expect("encodes");
+        let owed =
+            owed.unwrap_or_else(|| panic!("the held picture: {before:?} -> {:?}", encoder.stats()));
+        assert!(!owed.keyframe);
+        assert!(decoder.decode(&owed.data).expect("decodes").is_some());
+
+        // And then nothing more: the viewer has what is on the screen.
+        assert!(encoder
+            .encode_owed(later + Duration::from_secs(1))
+            .expect("no error")
+            .is_none());
     }
 
     /// A request is answered by the very next encoded frame.

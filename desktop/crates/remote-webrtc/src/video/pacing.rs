@@ -9,10 +9,13 @@ use std::time::{Duration, Instant};
 /// How often an IDR is sent even when nobody asked for one.
 ///
 /// A viewer that joins late, or loses a packet the NACK path cannot recover,
-/// can start decoding from the next IDR. Two seconds bounds how long a picture
-/// can stay broken; much shorter and the IDRs — several times the size of a
-/// P-frame on a busy screen — become most of the bitrate.
-pub const KEYFRAME_INTERVAL: Duration = Duration::from_secs(2);
+/// can start decoding from the next IDR — but both of those ask for one (the
+/// connection coming up, and the browser's PLI), and are answered within a
+/// frame. This is only the net under that: ten seconds, because an IDR of a
+/// real 1080p desktop measures about 70 kB, and one every two seconds was a
+/// constant 290 kbit/s spent re-sending a picture the viewer already had —
+/// most of what a slow uplink has to give.
+pub const KEYFRAME_INTERVAL: Duration = Duration::from_secs(10);
 
 /// The smallest step media time takes between two frames: one tick of the
 /// 90 kHz RTP clock, rounded up. Two frames with the same RTP timestamp are,
@@ -199,6 +202,12 @@ impl KeyframeSchedule {
         self.last_idr_us = None;
     }
 
+    /// Whether somebody has asked for an IDR that has not gone out yet.
+    #[must_use]
+    pub fn is_requested(&self) -> bool {
+        self.requested
+    }
+
     /// Whether the frame at `media_us` must be an IDR, and why.
     #[must_use]
     pub fn due(&self, media_us: u64) -> Option<KeyframeReason> {
@@ -218,6 +227,87 @@ impl KeyframeSchedule {
     pub fn produced_idr(&mut self, media_us: u64) {
         self.last_idr_us = Some(media_us);
         self.requested = false;
+    }
+}
+
+/// How much may be owed to the link before a frame is held back, as a
+/// fraction of a second's budget: 200 ms.
+const BUDGET_ALLOWANCE: f64 = 0.2;
+
+/// The same for a keyframe somebody is waiting for. A viewer with no picture
+/// is worse off than one with a late picture, so it may run further into
+/// debt — but not without limit, or a browser asking again and again on a
+/// link that cannot carry the answer would be sent the answer every time.
+const KEYFRAME_ALLOWANCE: f64 = 1.0;
+
+/// What the link will carry, kept to by not sending.
+///
+/// The encoder's own rate control holds an *average*; it knows nothing about
+/// the link. When a session is told the link carries less than the encoder is
+/// producing, the choice is between a frame that is not sent and a frame that
+/// waits — in the uplink's queue, a relay's TCP buffer, the browser's jitter
+/// buffer — and every frame behind it waits as long. The person controlling
+/// the computer then sees what happened seconds ago. So the bytes that leave
+/// are counted against the budget, and while more than a fifth of a second of
+/// it is owed, frames are held back: the picture updates less often and stays
+/// current, and the next frame sent is the screen as it is then.
+#[derive(Debug, Default)]
+pub struct SendBudget {
+    bits_per_second: Option<u32>,
+    owed_bits: f64,
+    last: Option<Instant>,
+}
+
+impl SendBudget {
+    /// No budget: everything is admitted.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Hold to `bits_per_second` from here on, or to nothing.
+    pub fn set(&mut self, bits_per_second: Option<u32>) {
+        self.bits_per_second = bits_per_second;
+    }
+
+    /// The budget in force.
+    #[must_use]
+    pub fn bits_per_second(&self) -> Option<u32> {
+        self.bits_per_second
+    }
+
+    /// Whether a frame may be sent at `now`; `keyframe` for one a viewer is
+    /// waiting on.
+    pub fn admits(&mut self, now: Instant, keyframe: bool) -> bool {
+        let Some(rate) = self.bits_per_second else {
+            self.owed_bits = 0.0;
+            self.last = Some(now);
+
+            return true;
+        };
+
+        let rate = f64::from(rate.max(1));
+
+        if let Some(last) = self.last {
+            let paid = now.saturating_duration_since(last).as_secs_f64() * rate;
+            self.owed_bits = (self.owed_bits - paid).max(0.0);
+        }
+        self.last = Some(now);
+
+        let allowance = if keyframe {
+            KEYFRAME_ALLOWANCE
+        } else {
+            BUDGET_ALLOWANCE
+        };
+
+        self.owed_bits <= rate * allowance
+    }
+
+    /// `bytes` went out.
+    pub fn spent(&mut self, bytes: usize) {
+        if self.bits_per_second.is_some() {
+            self.owed_bits += bytes as f64 * 8.0;
+        }
     }
 }
 
@@ -365,8 +455,8 @@ mod tests {
     }
 
     #[test]
-    fn a_keyframe_is_due_every_two_seconds_of_media_time() {
-        let mut schedule = KeyframeSchedule::default();
+    fn a_keyframe_is_due_every_interval_of_media_time() {
+        let mut schedule = KeyframeSchedule::new(Duration::from_secs(2));
         schedule.produced_idr(0);
 
         assert_eq!(schedule.due(1_999_999), None);
@@ -393,5 +483,70 @@ mod tests {
 
         schedule.produced_idr(3 * FRAME_US);
         assert_eq!(schedule.due(4 * FRAME_US), None);
+    }
+
+    /// Without a budget nothing is held back, whatever was sent.
+    #[test]
+    fn no_budget_admits_everything() {
+        let mut budget = SendBudget::new();
+        let now = Instant::now();
+
+        budget.spent(10_000_000);
+        assert!(budget.admits(now, false));
+    }
+
+    /// A large frame on a slow link is followed by silence until the link
+    /// has carried it — and then by the screen as it is, not by a queue.
+    #[test]
+    fn a_frame_larger_than_the_link_holds_back_the_ones_behind_it() {
+        let mut budget = SendBudget::new();
+        let start = Instant::now();
+        budget.set(Some(500_000));
+
+        assert!(budget.admits(start, false));
+        // 70 kB: 560 kbit, more than a second of this link.
+        budget.spent(70_000);
+
+        assert!(!budget.admits(start + Duration::from_millis(33), false));
+        assert!(!budget.admits(start + Duration::from_millis(900), false));
+        // 560 kbit less the 100 kbit allowance, at 500 kbit/s: 920 ms.
+        assert!(budget.admits(start + Duration::from_millis(930), false));
+    }
+
+    /// Small frames inside the budget all go.
+    #[test]
+    fn frames_within_the_budget_are_all_sent() {
+        let mut budget = SendBudget::new();
+        let start = Instant::now();
+        budget.set(Some(1_000_000));
+
+        for index in 0..90_u64 {
+            let now = start + Duration::from_millis(index * 33);
+            assert!(budget.admits(now, false), "frame {index}");
+            // 4 kB a frame at 30 a second is 960 kbit/s.
+            budget.spent(4_000);
+        }
+    }
+
+    /// A viewer with no picture gets one sooner than the budget would send
+    /// an ordinary frame, but not without limit.
+    #[test]
+    fn a_keyframe_somebody_waits_for_may_run_further_into_debt() {
+        let mut budget = SendBudget::new();
+        let start = Instant::now();
+        budget.set(Some(500_000));
+
+        assert!(budget.admits(start, false));
+        budget.spent(50_000);
+
+        let soon = start + Duration::from_millis(33);
+        assert!(!budget.admits(soon, false));
+        assert!(budget.admits(soon, true));
+
+        budget.spent(50_000);
+        assert!(
+            !budget.admits(soon, true),
+            "800 kbit owed on a 500 kbit link"
+        );
     }
 }

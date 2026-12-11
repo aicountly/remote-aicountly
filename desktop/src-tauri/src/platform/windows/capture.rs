@@ -573,12 +573,31 @@ mod imp {
             // SAFETY: `TryGetNextFrame` returns null when the pool is empty,
             // which the `Ok(None)` arm handles; everything else is a checked
             // COM call on a live object.
-            let frame: Direct3D11CaptureFrame = match self.frame_pool.TryGetNextFrame() {
+            let mut frame: Direct3D11CaptureFrame = match self.frame_pool.TryGetNextFrame() {
                 Ok(frame) => frame,
                 // An empty pool means the desktop has not changed. That is the
                 // whole point of this API: a still screen costs nothing.
                 Err(_) => return Ok(None),
             };
+
+            // The newest frame, not the oldest. The pool is a queue: Windows
+            // fills its buffers as the screen changes and then waits for one
+            // to come back, so on a busy screen every buffer holds a frame
+            // from just after the last read — and taking one per turn showed
+            // the viewer a screen as it was a pool's depth of turns ago
+            // (about 65 ms at 30 frames a second, a quarter of a second at
+            // 8). Everything waiting is taken and all but the last is handed
+            // straight back, before anything is copied.
+            // Bounded by the pool's depth, so a screen changing as fast as it
+            // can be read cannot keep this turn here.
+            for _ in 0..FRAME_POOL_DEPTH {
+                let Ok(newer) = self.frame_pool.TryGetNextFrame() else {
+                    break;
+                };
+
+                close_frame(&frame);
+                frame = newer;
+            }
 
             // A resolution change, a rotation, a DPI change or a remote
             // desktop reconnect changes the content size under a running
