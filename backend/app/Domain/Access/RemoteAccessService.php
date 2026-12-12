@@ -181,6 +181,9 @@ final class RemoteAccessService
         }
 
         $controlAvailable = ($capabilities['remote_control'] ?? false) === true && $policy->allowRemoteControl;
+        if ($grantId !== null) {
+            $controlAvailable = $controlAvailable && $this->unattended->mayControl($caller, $device);
+        }
         $requestedControl = $wantsControl && $controlAvailable;
 
         $this->db->transException(true)->transStart();

@@ -396,6 +396,25 @@ final class UnattendedAccess
         }
     }
 
+    /**
+     * Whether this person may have the mouse and keyboard as well. Nobody is there to hand control over, so
+     * it comes with the connection; on an organisation's computer that needs the organisation to let this
+     * person control computers, as asking for control in any other session does. Where it does not, they
+     * only see the screen.
+     *
+     * @param array<string, mixed> $device
+     */
+    public function mayControl(RemoteIdentity $caller, array $device): bool
+    {
+        if ($device['company_id'] === null) {
+            return true;
+        }
+
+        $theirs = $this->policies->resolve($caller, 'COMPANY', (int) $device['company_id']);
+
+        return $theirs->allowRemoteControl && $theirs->can(PermissionCatalog::CONTROL_REQUEST);
+    }
+
     private function assertRoom(int $deviceId): void
     {
         if ($this->counts([$deviceId])[$deviceId]['unattendedWaiting'] >= self::MAX_WAITING) {

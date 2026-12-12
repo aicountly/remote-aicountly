@@ -298,7 +298,19 @@ final class UnattendedAccessTest extends RemoteTestCase
         $this->grantCompanyAccess($colleague, $companyId, 'MEMBER', true);
         $this->setUserPermission($colleague, $companyId, PermissionCatalog::UNATTENDED_ACCESS, 'ALLOW');
         $key = $this->given($owner, $device, $colleague);
-        $this->dataOf($this->connect($colleague, $remoteId, $key), 201);
+        $control = static fn (array $opened): string => (string) Services::participantService()
+            ->findByUuidOrFail((string) $opened['participant']['uuid'])['control_state'];
+
+        // Not let by the organisation to control computers, as no member is at first: sees the screen, nothing more.
+        $opened = $this->dataOf($this->connect($colleague, $remoteId, $key), 201);
+        $this->assertSame('ACCEPTED', $opened['session']['hostDecision']);
+        $this->assertFalse($opened['controlAvailable']);
+        $this->assertNotSame(ControlService::STATE_GRANTED, $control($opened));
+
+        $this->setUserPermission($colleague, $companyId, PermissionCatalog::CONTROL_REQUEST, 'ALLOW');
+        $opened = $this->dataOf($this->connect($colleague, $remoteId, $key), 201);
+        $this->assertTrue($opened['controlAvailable']);
+        $this->assertSame(ControlService::STATE_GRANTED, $control($opened));
 
         // Taken away by the organisation, the access the owner gave is not enough.
         $this->setUserPermission($colleague, $companyId, PermissionCatalog::UNATTENDED_ACCESS, 'DENY');

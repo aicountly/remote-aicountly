@@ -144,7 +144,8 @@ chosen or told. (A password set by the owner did this for a few hours on 12 Dece
   fresh two-step code and `confirm`. A request waits 7 days (`409 UNATTENDED_REQUEST_GONE` after that).
 * Switching unattended access off by any route (owner, computer, stop-all, suspending, removing, re-enrolling under a
   new key or owner) closes the computer to everybody at once. Switching it on again ends all earlier access.
-* Connecting grants control if it was asked for and policy allows it, and records `UNATTENDED_SESSION_STARTED` rather
+* Connecting grants control if it was asked for and policy allows it (on an organisation's computer, also for the
+  caller: without `remote.control.request` they only see the screen), and records `UNATTENDED_SESSION_STARTED` rather
   than `REMOTE_ACCESS_ACCEPTED`. In `GET /devices/me` the session's `accessMode` is `UNATTENDED`, so the app shows the
   unattended banner and applies that computer's unattended setting for administrator prompts and the lock screen.
 * Ending access stops new connections; it does not close a session that is open.
