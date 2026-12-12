@@ -32,6 +32,7 @@ shown beside the version in the app. It is no longer what tells releases apart.
 - Your account in the top right of every page: photo or initials and your name, and behind it your registered e-mail, masked mobile, Cust ID, a "Manage profile" button that opens your profile in Manage in the browser, and Sign out.
 - Contacts: click a contact to open its card; edit it there and the change is saved in the AICountly Contacts app; merge duplicate contacts; save one of a contact's computers as a favourite with your own name for it; remove old offline computers from a contact's list (and put them back).
 - A favourite can be named when it is saved from "Connect to a computer".
+- Connecting by Remote ID now asks how you get in: send a request for the person there to accept, or enter the temporary password shown on their computer. Before, the request was sent at once and the password was never asked for.
 - "Connect again" when a session ends, to reach the same computer without retyping its Remote ID.
 - Session history shows how each session ended, the details when it ended because of a fault, and the IP addresses involved.
 

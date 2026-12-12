@@ -144,7 +144,7 @@ export function ConnectCard({ onConnect }: { onConnect: (remoteId: string, mode:
           <Eye size={14} aria-hidden="true" /> View only
         </button>
       </div>
-      <p className="field__hint">The person there is asked first, unless you have their temporary password.</p>
+      <p className="field__hint">Next you choose how to get in: they accept on their screen, or you enter their temporary password.</p>
     </section>
   )
 }

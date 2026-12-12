@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { MonitorUp, Pencil, Pin, PinOff, Star, Trash2 } from 'lucide-react'
+import { KeyRound, MonitorUp, Pencil, Pin, PinOff, Star, Trash2, UserCheck } from 'lucide-react'
 
 import {
   connectByRemoteId,
@@ -26,9 +26,12 @@ import type { RemoteAccessMode, RemoteFavourite } from '../../types/remote'
  *
  * `?remoteId=` and `?mode=` prefill the form (the desktop app's "Connect"
  * screen opens this page). With `?go=1` as well (the desktop app's Connect
- * button, where the ID was already typed or picked), the request is sent at
- * once instead of asking for a second click. A password is never taken from
- * the address.
+ * button and "Connect again", where the ID was already typed or picked), the
+ * page asks one question instead of showing the whole form: have the person
+ * there accept, or use the temporary password they gave you. Nothing is sent
+ * until one is chosen: sending the request at once left nowhere to enter a
+ * password, so the password on the other computer's screen was never asked
+ * for. A password is never taken from the address.
  */
 export default function ConnectByIdPage() {
   const navigate = useNavigate()
@@ -70,17 +73,14 @@ export default function ConnectByIdPage() {
     await connect()
   }
 
-  // `?go=1`: the ID was chosen in the desktop app already; ask straight away, once.
-  const autoStarted = useRef(false)
-  useEffect(() => {
-    if (autoStarted.current || params.get('go') !== '1' || digits.length !== 9) return
-    autoStarted.current = true
-    void connect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the address the page opened with
-  }, [])
+  // `?go=1`: the ID was chosen already, so only the way in is left to choose.
+  const [choosing, setChoosing] = useState(() => params.get('go') === '1' && onlyDigits(params.get('remoteId') ?? '').length === 9)
+  const typedPassword = normalisePassword(password)
 
-  async function connect() {
-    if (!complete || !passwordComplete || connecting) return
+  /** `usePassword` overrides the tick box: the choice step has two buttons instead of one. */
+  async function connect(usePassword: boolean = withPassword) {
+    if (!complete || connecting) return
+    if (usePassword && typedPassword.length !== 12) return
 
     setConnecting(true)
     setError(null)
@@ -89,7 +89,7 @@ export default function ConnectByIdPage() {
       const result = await connectByRemoteId({
         remoteId: digits,
         mode,
-        temporaryPassword: withPassword ? normalisePassword(password) : undefined,
+        temporaryPassword: usePassword ? typedPassword : undefined,
       })
       // Best effort: the computer's own poll finds the request anyway.
       if (result.deviceInvite) void nudgeDevice(result.deviceInvite)
@@ -115,6 +115,93 @@ export default function ConnectByIdPage() {
     } catch (err) {
       setFavouritesError(err instanceof RemoteApiError ? err.message : 'That could not be saved.')
     }
+  }
+
+  if (choosing) {
+    return (
+      <div className="page page--narrow">
+        <div className="stack stack--lg">
+          <header className="stack stack--sm">
+            <h1>
+              Connect to <span className="mono">{groupDigits(digits)}</span>
+            </h1>
+            <p className="muted">
+              {mode === 'VIEW' ? 'You will see the screen only.' : 'You will see the screen and can use the mouse and keyboard.'}{' '}
+              Choose how you get in.
+            </p>
+          </header>
+
+          {error ? <RestrictionNotice error={error} /> : null}
+
+          <section className="card" aria-labelledby="connect-ask-title">
+            <div className="card__body stack">
+              <h2 className="connect-choice__title" id="connect-ask-title">
+                <UserCheck size={18} aria-hidden="true" /> Ask them to accept
+              </h2>
+              <p className="muted">
+                The person at that computer sees your request on their screen. You are connected as soon as they accept.
+              </p>
+              <button type="button" className="btn btn--primary btn--block" disabled={connecting} onClick={() => void connect(false)}>
+                <MonitorUp size={16} aria-hidden="true" /> Send the request
+              </button>
+            </div>
+          </section>
+
+          <section className="card" aria-labelledby="connect-password-title">
+            <form
+              className="card__body stack"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void connect(true)
+              }}
+            >
+              <h2 className="connect-choice__title" id="connect-password-title">
+                <KeyRound size={18} aria-hidden="true" /> Use their temporary password
+              </h2>
+              <p className="muted">
+                It is shown in the AICountly Remote app on that computer, under its Remote ID. It works once, and only for
+                a few minutes.
+              </p>
+              <div className="field">
+                <label className="field__label" htmlFor="choice-temporary-password">
+                  Temporary password
+                </label>
+                <input
+                  id="choice-temporary-password"
+                  className="input mono"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={password}
+                  onChange={(event) => {
+                    setError(null)
+                    setPassword(event.target.value.toUpperCase().slice(0, 16))
+                  }}
+                  placeholder="XXXX-XXXX-XXXX"
+                />
+              </div>
+              <button type="submit" className="btn btn--block" disabled={connecting || typedPassword.length !== 12}>
+                Connect with the password
+              </button>
+            </form>
+          </section>
+
+          <p>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={connecting}
+              onClick={() => {
+                setPassword('')
+                setChoosing(false)
+              }}
+            >
+              Change the Remote ID or other options
+            </button>
+          </p>
+        </div>
+      </div>
+    )
   }
 
   return (
