@@ -475,6 +475,41 @@ describe('the window', () => {
     expect(labels.indexOf('Session history')).toBe(labels.indexOf('Contacts') + 1)
   })
 
+  it('keeps every page in the menu, with Support and Settings under Workspace tools', async () => {
+    answers({
+      get_state: state({ status: 'online' }),
+      list_computers: {
+        count: 2,
+        computers: [],
+      },
+    })
+    render(<App />)
+
+    const nav = await screen.findByRole('navigation', { name: 'Workspace' })
+    const labels = within(nav)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+
+    // The same pages, in the same order; the count beside My devices is the live one.
+    expect(labels.map((label) => label?.replace(/\d+$/, ''))).toEqual([
+      'Home',
+      'My devices',
+      'Favourites',
+      'Contacts',
+      'Session history',
+      'Unattended access',
+      'Support',
+      'Settings',
+    ])
+
+    const tools = within(nav).getByText('Workspace tools').closest('.ws-nav__group') as HTMLElement
+    expect(within(tools).getAllByRole('button').map((button) => button.textContent)).toEqual(['Support', 'Settings'])
+
+    // The page you are on is marked for assistive technology, and only that one.
+    expect(within(nav).getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('button', { name: 'Settings' })).not.toHaveAttribute('aria-current')
+  })
+
   it('does not offer a Mac the Windows administrator-prompt tick', async () => {
     answers({
       about: about({ platform: 'macOS', supportsSecureDesktop: false, stopShortcut: '⌘⌥⇧S' }),

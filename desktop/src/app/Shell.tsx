@@ -15,8 +15,8 @@ import {
   Clock3,
   Contact,
   Contrast,
+  Headset,
   Home,
-  LifeBuoy,
   LogOut,
   Monitor,
   Settings,
@@ -56,6 +56,9 @@ interface NavEntry {
   count?: number | null
 }
 
+/** One size for every menu icon. */
+const NAV_ICON = 19
+
 export interface SidebarProps {
   current: WorkspacePage
   /** Which sidebar entry a portal page belongs to (My devices for /devices, ...). */
@@ -88,56 +91,75 @@ export function Sidebar({
   version,
 }: SidebarProps) {
   const entries: NavEntry[] = [
-    { page: 'home', label: 'Home', icon: <Home size={17} /> },
-    { page: 'devices', label: 'My devices', icon: <Monitor size={17} />, count: deviceCount },
-    { page: 'favourites', label: 'Favourites', icon: <Star size={17} /> },
+    { page: 'home', label: 'Home', icon: <Home size={NAV_ICON} /> },
+    { page: 'devices', label: 'My devices', icon: <Monitor size={NAV_ICON} />, count: deviceCount },
+    { page: 'favourites', label: 'Favourites', icon: <Star size={NAV_ICON} /> },
     // The person's AICOUNTLY Contacts: the web workspace's page (/contacts), opened inside this window.
-    { page: 'contacts', label: 'Contacts', icon: <Contact size={17} /> },
-    { page: 'history', label: 'Session history', icon: <Clock3 size={17} /> },
-    ...(showUnattended ? [{ page: 'unattended' as const, label: 'Unattended access', icon: <ShieldCheck size={17} /> }] : []),
-    { page: 'support', label: 'Support', icon: <LifeBuoy size={17} /> },
-    { page: 'settings', label: 'Settings', icon: <Settings size={17} /> },
+    { page: 'contacts', label: 'Contacts', icon: <Contact size={NAV_ICON} /> },
+    { page: 'history', label: 'Session history', icon: <Clock3 size={NAV_ICON} /> },
+    ...(showUnattended
+      ? [{ page: 'unattended' as const, label: 'Unattended access', icon: <ShieldCheck size={NAV_ICON} /> }]
+      : []),
+  ]
+  // Help and the app's own settings, apart from the places a person works in.
+  const tools: NavEntry[] = [
+    { page: 'support', label: 'Support', icon: <Headset size={NAV_ICON} /> },
+    { page: 'settings', label: 'Settings', icon: <Settings size={NAV_ICON} /> },
   ]
   const active = current === 'portal' ? portalSection : current
 
+  const item = (entry: NavEntry) => (
+    <button
+      key={entry.page}
+      type="button"
+      className={`ws-nav__item${active === entry.page ? ' ws-nav__item--active' : ''}`}
+      aria-current={active === entry.page ? 'page' : undefined}
+      title={entry.label}
+      onClick={() => onSelect(entry.page)}
+    >
+      <span className="ws-nav__icon" aria-hidden="true">
+        {entry.icon}
+      </span>
+      <span className="ws-nav__label">{entry.label}</span>
+      {entry.count ? <span className="ws-nav__count">{entry.count}</span> : null}
+    </button>
+  )
+
   return (
     <aside className="ws-side" aria-label="AICountly Remote">
-      <div className="ws-brand">
-        <img className="ws-brand__mark" src={logo} alt="" width={38} height={38} />
-        <div>
-          <p className="ws-brand__name">AICountly Remote</p>
-          <p className="ws-brand__tag">Your connected workspace</p>
+      {/* Everything above the footer scrolls when the window is short; the footer stays put. */}
+      <div className="ws-side__scroll">
+        <div className="ws-brand">
+          <img className="ws-brand__mark" src={logo} alt="" width={50} height={50} draggable={false} />
+          <div>
+            <p className="ws-brand__name">AICountly Remote</p>
+            <p className="ws-brand__tag">Your connected workspace</p>
+          </div>
         </div>
-      </div>
 
-      <div className="ws-account" title={`${workspaceName} · this ${computerName}`}>
-        <span className="ws-account__avatar" aria-hidden="true">
-          {workspaceName.charAt(0).toUpperCase()}
-        </span>
-        <span className="ws-account__text">
-          <strong>{workspaceName}</strong>
-          <small>This {computerName} is linked</small>
-        </span>
-      </div>
+        <div className="ws-account" title={`${workspaceName} · this ${computerName}`}>
+          <span className="ws-account__avatar" aria-hidden="true">
+            {workspaceName.charAt(0).toUpperCase()}
+          </span>
+          <span className="ws-account__text">
+            <strong>{workspaceName}</strong>
+            <small>This {computerName} is linked</small>
+          </span>
+          {/* Green only while this computer really is connected to AICountly Remote. */}
+          <span className={`ws-dot ws-account__dot ${connected ? 'ws-dot--ok' : 'ws-dot--off'}`} aria-hidden="true" />
+        </div>
 
-      <p className="ws-side__label">Workspace</p>
-      <nav className="ws-nav" aria-label="Workspace">
-        {entries.map((entry) => (
-          <button
-            key={entry.page}
-            type="button"
-            className={`ws-nav__item${active === entry.page ? ' ws-nav__item--active' : ''}`}
-            aria-current={active === entry.page ? 'page' : undefined}
-            onClick={() => onSelect(entry.page)}
-          >
-            <span className="ws-nav__icon" aria-hidden="true">
-              {entry.icon}
-            </span>
-            {entry.label}
-            {entry.count ? <span className="ws-nav__count">{entry.count}</span> : null}
-          </button>
-        ))}
-      </nav>
+        <nav className="ws-nav" aria-label="Workspace">
+          <div className="ws-nav__group">
+            <p className="ws-side__label">Workspace</p>
+            {entries.map(item)}
+          </div>
+          <div className="ws-nav__group">
+            <p className="ws-side__label">Workspace tools</p>
+            {tools.map(item)}
+          </div>
+        </nav>
+      </div>
 
       <div className="ws-side__bottom">
         <div className="ws-side__status" role="status">
@@ -158,13 +180,18 @@ export function Sidebar({
             </small>
           </span>
         </div>
-        <button type="button" className="ws-nav__item" onClick={onSwitchTheme} title="Switch appearance">
+        <button
+          type="button"
+          className="ws-nav__item ws-side__appearance"
+          onClick={onSwitchTheme}
+          title="Switch appearance"
+        >
           <span className="ws-nav__icon" aria-hidden="true">
-            <Contrast size={17} />
+            <Contrast size={NAV_ICON} />
           </span>
-          {themeLabel(theme)}
+          <span className="ws-nav__label">{themeLabel(theme)}</span>
         </button>
-        <p className="ws-side__foot">Remote 2.0 · version {version}</p>
+        <p className="ws-side__foot">AICountly Remote · version {version}</p>
       </div>
     </aside>
   )
