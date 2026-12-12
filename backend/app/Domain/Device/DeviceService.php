@@ -124,6 +124,7 @@ class DeviceService
         }
 
         $fingerprint = DeviceSignature::fingerprint($publicKey);
+        $machineId   = self::machineId($input['machineId'] ?? null);
 
         // Same key, already enrolled? Then this is the same machine, and the
         // honest answer is its existing row — but only to somebody who may see
@@ -140,7 +141,12 @@ class DeviceService
                 ? $existingCompany === null && (int) $existing['user_id'] === $identity->id
                 : $existingCompany === $companyId;
 
-            if (! $sameOwner) {
+            // Somebody else signing in at a personal computer, with that computer's own credential to
+            // show for it: the computer is theirs now. Without the credential a public key is only a
+            // string anybody may have copied, and the answer stays "in use".
+            $takesOver = ! $sameOwner && $this->provesPossession($existing, $companyId, $input['deviceProof'] ?? null);
+
+            if (! $sameOwner && ! $takesOver) {
                 throw ApiException::conflict(
                     'DEVICE_KEY_IN_USE',
                     'That device key is already registered. Reinstall the agent to generate a new one.',
@@ -154,7 +160,19 @@ class DeviceService
                 );
             }
 
+            if ($takesOver) {
+                $this->changeOwner($this->castRow($existing), $identity);
+                $existing = $this->findByUuidOrFail((string) $existing['uuid']);
+            }
+
             return $this->refreshEnrolment($this->castRow($existing), $identity, $input);
+        }
+
+        // A new key from a computer this person enrolled before: AICountly Remote was removed and
+        // installed again, which makes a new key. The same computer keeps its row and its Remote ID.
+        $earlier = $this->earlierEnrolment($identity, $companyId, $machineId, $input['hostname'] ?? null);
+        if ($earlier !== null) {
+            return $this->rebind($earlier, $identity, $input, $publicKey, $fingerprint);
         }
 
         $live = [self::STATUS_PENDING, self::STATUS_ACTIVE, self::STATUS_SUSPENDED];
@@ -221,6 +239,7 @@ class DeviceService
             'key_algorithm'          => DeviceSignature::ALGORITHM,
             'public_key'             => $publicKey,
             'public_key_fingerprint' => $fingerprint,
+            'machine_id'             => $machineId,
             'capabilities'           => json_encode($declared, JSON_UNESCAPED_SLASHES),
             // ACTIVE straight away: the person doing this is signed in, holds
             // the permission, and is physically at the machine. A pending queue
@@ -283,6 +302,12 @@ class DeviceService
             'updated_at'       => Clock::now(),
         ];
 
+        // Learned the first time an agent new enough to send it enrols again; kept after that.
+        $machineId = self::machineId($input['machineId'] ?? null);
+        if ($machineId !== null) {
+            $update['machine_id'] = $machineId;
+        }
+
         // A suspended device that re-enrols with the right key becomes active
         // again; a revoked one never does — that decision was an administrator's
         // and is not undone by reinstalling software.
@@ -304,6 +329,165 @@ class DeviceService
         );
 
         return $this->findByUuidOrFail((string) $device['uuid']);
+    }
+
+    /**
+     * What the agent sends to say which machine it is: 64 hex characters, a SHA-256 of an identifier
+     * the operating system keeps. Anything else is treated as not sent.
+     */
+    private static function machineId(mixed $value): ?string
+    {
+        $value = is_string($value) ? strtolower(trim($value)) : '';
+
+        return preg_match('/^[0-9a-f]{64}$/', $value) === 1 ? $value : null;
+    }
+
+    /**
+     * Is `$proof` this very device's own credential (`device.<token>`, as it sends on every request
+     * of its own)? Only the machine holding the enrolled private key can have been issued one.
+     *
+     * Personal computers only: a company's device belongs to the company, whoever is signed in.
+     *
+     * @param array<string, mixed> $existing
+     */
+    private function provesPossession(array $existing, ?int $companyId, mixed $proof): bool
+    {
+        if ($companyId !== null || $existing['company_id'] !== null || ! is_string($proof)) {
+            return false;
+        }
+
+        $prefix = \App\Filters\DeviceAuthFilter::PREFIX;
+        if (! str_starts_with($proof, $prefix)) {
+            return false;
+        }
+
+        $principal = DevicePrincipal::verify($this->config, substr($proof, strlen($prefix)));
+
+        return $principal !== null && hash_equals((string) $existing['uuid'], $principal->deviceUuid);
+    }
+
+    /**
+     * A personal computer changes hands: the person now signed in at it becomes its owner.
+     *
+     * Unattended access is turned off with it. It was the previous owner's standing permission to
+     * connect with nobody there, and it is not theirs to keep on somebody else's computer.
+     *
+     * @param array<string, mixed> $device
+     */
+    private function changeOwner(array $device, RemoteIdentity $identity): void
+    {
+        $this->db->transException(true)->transStart();
+
+        $this->db->table('remote_devices')->where('id', $device['id'])->update([
+            'user_id'             => $identity->id,
+            'enrolled_by_user_id' => $identity->id,
+            'updated_at'          => Clock::now(),
+        ]);
+        $this->clearUnattended((int) $device['id']);
+
+        $this->audit->recordMaterial(
+            EventType::DEVICE_UPDATED,
+            $identity->id,
+            'USER',
+            null,
+            null,
+            null,
+            null,
+            [
+                'deviceUuid'      => (string) $device['uuid'],
+                'reason'          => 'OWNER_CHANGED',
+                'previousOwnerId' => $device['user_id'] !== null ? (int) $device['user_id'] : null,
+            ],
+            ['type' => 'device', 'id' => (string) $device['uuid'], 'label' => (string) $device['device_name']],
+            'Computer ' . $device['device_name'] . ' now belongs to the person signed in at it',
+        );
+
+        $this->db->transComplete();
+    }
+
+    /**
+     * The row this person already has for the machine now enrolling with a key nobody has seen.
+     *
+     * Matched on the machine identifier and the computer's name together, among this owner's
+     * computers only, and never a computer that is online at this moment: two PCs made from one
+     * disk image share the identifier, and the one that is running is plainly not the one asking.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function earlierEnrolment(RemoteIdentity $identity, ?int $companyId, ?string $machineId, mixed $hostname): ?array
+    {
+        $hostname = $this->clean($hostname, 160);
+        if ($machineId === null || $hostname === null) {
+            return null;
+        }
+
+        $builder = $this->db->table('remote_devices')
+            ->where('machine_id', $machineId)
+            ->where('LOWER(hostname)', strtolower($hostname))
+            ->where('status !=', self::STATUS_REVOKED);
+
+        if ($companyId === null) {
+            $builder->where('company_id', null)->where('user_id', $identity->id);
+        } else {
+            $builder->where('company_id', $companyId);
+        }
+
+        foreach ($builder->orderBy('id', 'DESC')->get()->getResultArray() as $row) {
+            $row = $this->castRow($row);
+            if (! $this->isOnline($row)) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Give an earlier row the key the reinstalled agent made. The Remote ID, the name the owner gave
+     * it, its favourites and its history stay; the old key stops working, and unattended access is
+     * off until the owner turns it on again for the new key.
+     *
+     * @param array<string, mixed> $device
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function rebind(array $device, RemoteIdentity $identity, array $input, string $publicKey, string $fingerprint): array
+    {
+        $this->db->transException(true)->transStart();
+
+        $this->db->table('remote_devices')->where('id', $device['id'])->update([
+            'key_algorithm'          => DeviceSignature::ALGORITHM,
+            'public_key'             => $publicKey,
+            'public_key_fingerprint' => $fingerprint,
+            'presence_state'         => 'OFFLINE',
+            'updated_at'             => Clock::now(),
+        ]);
+        $this->clearUnattended((int) $device['id']);
+
+        $this->audit->recordMaterial(
+            EventType::DEVICE_UPDATED,
+            $identity->id,
+            'USER',
+            $device['company_id'] !== null ? (int) $device['company_id'] : null,
+            null,
+            null,
+            null,
+            [
+                'deviceUuid'     => (string) $device['uuid'],
+                'reason'         => 'REINSTALLED',
+                'keyFingerprint' => DeviceSignature::displayFingerprint($fingerprint),
+            ],
+            ['type' => 'device', 'id' => (string) $device['uuid'], 'label' => (string) $device['device_name']],
+            'Computer ' . $device['device_name'] . ' was set up again and kept its Remote ID',
+        );
+
+        // The owner's own name for the computer stays: only a first enrolment takes it from the machine.
+        $input['deviceName'] = (string) $device['device_name'];
+        $device              = $this->refreshEnrolment($this->findByUuidOrFail((string) $device['uuid']), $identity, $input);
+
+        $this->db->transComplete();
+
+        return $device;
     }
 
     // ------------------------------------------------------------ management

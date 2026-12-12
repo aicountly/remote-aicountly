@@ -706,6 +706,12 @@ kbd {
   font-size: var(--text-sm);
 }
 
+.update-progress__bar {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-1);
+}
+
 .link-button {
   appearance: none;
   background: none;

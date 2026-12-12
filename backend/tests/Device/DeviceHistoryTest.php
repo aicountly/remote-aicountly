@@ -235,6 +235,53 @@ final class DeviceHistoryTest extends RemoteTestCase
         $this->assertSame(7, DeviceHistory::limit('7'));
     }
 
+    /**
+     * A session the owner ran from here to somebody else's computer is in the history too — on every
+     * computer signed in to their account — and one nobody accepted is not.
+     *
+     * Reported 12 Dec 2026: a session run from a Mac showed in the history of neither the Mac nor
+     * the owner's Windows PC, because the list was only ever "sessions on this computer".
+     */
+    public function testSessionsTheOwnerConnectedToElsewhereAreListedAsOutgoing(): void
+    {
+        $arjun  = $this->makeIdentity('Arjun');
+        $office = $this->enrolDevice($arjun, null, ['deviceName' => 'Office PC']);
+        $this->markDeviceOnline((string) $office['device']['uuid']);
+        $remoteId = (string) $office['device']['remote_id'];
+
+        // Asked, accepted at the other computer, and joined.
+        $asked = $this->dataOf($this->postJson($this->asPerson($this->owner), 'connect', ['remoteId' => $remoteId, 'mode' => 'CONTROL']), 201);
+        $uuid  = (string) $asked['session']['uuid'];
+        $this->dataOf($this->postJson($this->asDevice($office), "devices/me/requests/{$uuid}/accept", ['allowControl' => true]));
+        Services::participantService()->markJoined(
+            Services::sessionService()->findByUuidOrFail($uuid),
+            (string) $asked['participant']['uuid'],
+        );
+
+        // Asked again later, and never answered.
+        Services::sessionService()->end(Services::sessionService()->findByUuidOrFail($uuid), $this->owner);
+        $this->dataOf($this->postJson($this->asPerson($this->owner), 'connect', ['remoteId' => $remoteId, 'mode' => 'VIEW']), 201);
+
+        $history = $this->history();
+
+        $this->assertSame([$uuid], array_column($history['outgoing'], 'uuid'));
+        $this->assertSame('CONNECTED', $history['outgoing'][0]['role']);
+        $this->assertSame(['Office PC'], $history['outgoing'][0]['peers']);
+        $this->assertSame([], $history['sessions'], 'this computer was not part of it');
+
+        // A second computer of the same owner shows it as well.
+        $second = $this->enrolDevice($this->owner, null, ['deviceName' => 'Meera desktop']);
+        $this->assertSame(
+            [$uuid],
+            array_column($this->dataOf($this->getJson($this->asDevice($second), 'devices/me/history'))['outgoing'], 'uuid'),
+        );
+
+        // The computer that was reached lists it as a session on it, not as one it went out to.
+        $theirs = $this->dataOf($this->getJson($this->asDevice($office), 'devices/me/history'));
+        $this->assertContains($uuid, array_column($theirs['sessions'], 'uuid'));
+        $this->assertSame([], $theirs['outgoing']);
+    }
+
     /** The console reads the same history — for the computer's owner, and for nobody else. */
     public function testTheConsoleShowsTheOwnerTheSameHistoryAndNobodyElseAnything(): void
     {

@@ -32,17 +32,17 @@
   /* --- Surfaces --------------------------------------------------------- */
   /* Remote 2.0 brand (the 2.0 handoff): indigo carries actions and selection; green is kept
      for what is live or fine (a computer online, a check that passed). */
-  --brand: #2f3169;
-  --brand-deep: #20213b;
-  --brand-soft: #e6e8f5;
-  --brand-border: #c9c6f6;
-  --lavender: #c9c6f6;
-  --sidebar-bg: #22233f;
+  --brand: #343fb8;
+  --brand-deep: #1e2470;
+  --brand-soft: #e8eafa;
+  --brand-border: #c5caf3;
+  --lavender: #c5caf3;
+  --sidebar-bg: #1b1f4d;
   --sidebar-text: #c6c8e0;
   --sidebar-strong: #f0f0fc;
   --sidebar-muted: #9a9dbb;
-  --sidebar-active: #464773;
-  --sidebar-accent: #c2c2f8;
+  --sidebar-active: #2f3a9a;
+  --sidebar-accent: #fea604;
   --brand-on: #ffffff;
   /* Live or fine (a computer online), as in the desktop app. */
   --ok: #227448;

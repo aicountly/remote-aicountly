@@ -36,18 +36,18 @@
   /* --- Remote 2.0 brand: indigo and lavender (the 2.0 handoff) -------------------------
    * Indigo carries every action and selection. Green is kept for what is genuinely live or
    * fine: a running session, a computer online, a check that passed. */
-  --brand: #2f3169;
-  --brand-deep: #20213b;
-  --brand-soft: #e6e8f5;
-  --brand-border: #c9c6f6;
+  --brand: #343fb8;
+  --brand-deep: #1e2470;
+  --brand-soft: #e8eafa;
+  --brand-border: #c5caf3;
   --brand-on: #ffffff;
-  --lavender: #c9c6f6;
-  --sidebar-bg: #22233f;
+  --lavender: #c5caf3;
+  --sidebar-bg: #1b1f4d;
   --sidebar-text: #c6c8e0;
   --sidebar-strong: #f0f0fc;
   --sidebar-muted: #9a9dbb;
-  --sidebar-active: #464773;
-  --sidebar-accent: #c2c2f8;
+  --sidebar-active: #2f3a9a;
+  --sidebar-accent: #fea604;
   --ok: #227448;
   --ok-soft: #eaf6ef;
 
@@ -69,12 +69,12 @@
    * Dark, so the window reads as an application and the web portal inside
    * it as the web portal: the same pages a browser shows, framed by the app
    * that hosts them.                                                        */
-  --chrome-bg: #22233f;
+  --chrome-bg: #1b1f4d;
   --chrome-text: #f0f0fc;
   --chrome-muted: #9a9dbb;
   --chrome-hover: rgba(255, 255, 255, 0.08);
   --chrome-active: rgba(255, 255, 255, 0.14);
-  --chrome-border: #1b1c33;
+  --chrome-border: #141740;
 
   /* --- Lines ------------------------------------------------------------ */
   --border: #e3e5ed;
@@ -147,13 +147,13 @@
  */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --brand: #b9baf3;
-  --brand-deep: #d6d7fb;
-  --brand-soft: #34365b;
-  --brand-border: #4a4c7a;
-  --brand-on: #25264e;
-  --sidebar-bg: #1d1e32;
-  --sidebar-active: #3d3f6b;
+  --brand: #aab3f7;
+  --brand-deep: #d0d5fc;
+  --brand-soft: #2a306b;
+  --brand-border: #434c9c;
+  --brand-on: #171c57;
+  --sidebar-bg: #15183a;
+  --sidebar-active: #2c3690;
   --ok: #91dcb2;
   --ok-soft: #214133;
   --bg-app: #161728;
@@ -186,13 +186,13 @@
 @media (prefers-color-scheme: dark) {
   :root[data-theme='system'] {
     color-scheme: dark;
-    --brand: #b9baf3;
-    --brand-deep: #d6d7fb;
-    --brand-soft: #34365b;
-    --brand-border: #4a4c7a;
-    --brand-on: #25264e;
-    --sidebar-bg: #1d1e32;
-    --sidebar-active: #3d3f6b;
+    --brand: #aab3f7;
+    --brand-deep: #d0d5fc;
+    --brand-soft: #2a306b;
+    --brand-border: #434c9c;
+    --brand-on: #171c57;
+    --sidebar-bg: #15183a;
+    --sidebar-active: #2c3690;
     --ok: #91dcb2;
     --ok-soft: #214133;
     --bg-app: #161728;

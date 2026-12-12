@@ -35,6 +35,9 @@ import type {
   RemoteAccessMode,
   RemoteAccessRequest,
   RemoteDevice,
+  RemoteContact,
+  RemoteContactComputers,
+  RemoteContactPage,
   RemoteFavourite,
   SessionControlState,
   CompanionLink,
@@ -662,6 +665,45 @@ export function updateFavourite(
 
 export function removeFavourite(uuid: string): Promise<void> {
   return apiFetch<void>(`/favourites/${encodeURIComponent(uuid)}`, { method: 'DELETE' })
+}
+
+// --- Contacts (AICOUNTLY Contacts, read through Remote's API with the person's own session) ---
+
+/** A page of the person's contacts. `CONTACTS_UNAVAILABLE` (503) when Contacts could not answer; never a sign-out. */
+export async function fetchContacts(
+  query: { q?: string; page?: number; perPage?: number } = {},
+  signal?: AbortSignal,
+): Promise<{ contacts: RemoteContact[]; page: RemoteContactPage }> {
+  const params = new URLSearchParams()
+  if (query.q && query.q.trim() !== '') params.set('q', query.q.trim())
+  if (query.page && query.page > 1) params.set('page', String(query.page))
+  if (query.perPage) params.set('perPage', String(query.perPage))
+  const suffix = params.toString()
+
+  const { data, meta } = await apiFetchWithMeta<{ contacts: RemoteContact[] }>(`/contacts${suffix ? `?${suffix}` : ''}`, {
+    signal,
+  })
+  const contacts = data?.contacts ?? []
+
+  return {
+    contacts,
+    page: {
+      page: Number(meta.page ?? query.page ?? 1),
+      perPage: Number(meta.perPage ?? query.perPage ?? contacts.length),
+      total: Number(meta.total ?? contacts.length),
+      totalPages: Number(meta.totalPages ?? 1),
+    },
+  }
+}
+
+/** The computers of a contact that may be asked: only after a session together, otherwise empty with a reason. */
+export function fetchContactComputers(contactId: string): Promise<RemoteContactComputers> {
+  return apiFetch(`/contacts/${encodeURIComponent(contactId)}/computers`)
+}
+
+/** Add the people from recent sessions to the person's own AICOUNTLY Contacts, once each. */
+export function syncRemoteContacts(): Promise<{ added: number; linked: number; skipped: number; remaining: number }> {
+  return apiFetch('/contacts/sync', { method: 'POST' })
 }
 
 // --- Invitations ------------------------------------------------------------

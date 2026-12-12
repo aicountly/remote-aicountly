@@ -33,6 +33,7 @@ import type {
   PermissionSummary,
   RevealedPassword,
   UpdateInfo,
+  UpdateProgress,
   UpdateStarted,
 } from '../types/agent'
 
@@ -264,6 +265,11 @@ export function installUpdate(): Promise<UpdateStarted> {
   return invoke<UpdateStarted>('install_update')
 }
 
+/** How far the download behind `installUpdate` has got, and when setup is about to start. */
+export function onUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<() => void> {
+  return listen<UpdateProgress>('aicountly-remote://update-progress', (event) => handler(event.payload))
+}
+
 /** Where the portal is drawn, in the window's CSS pixels. */
 export interface PortalBounds {
   x: number
@@ -280,6 +286,17 @@ export function portalShow(path: string | null, bounds: PortalBounds): Promise<v
   return invoke<void>('portal_show', { path, bounds })
 }
 
+
+/**
+ * Find out, off screen, whether the workspace has somebody signed in
+ * (`portal.rs`, `check`). If it has not, `onPortalSignIn` fires and the window
+ * shows its sign-in screen straight away, instead of saying "signed in" and
+ * stopping for a sign-in when Connect or Contacts is opened. Also hands the
+ * workspace a sign-in that is waiting for it.
+ */
+export function portalCheck(): Promise<void> {
+  return invoke<void>('portal_check')
+}
 /** The space left for the portal moved or changed size. */
 export function portalSetBounds(bounds: PortalBounds): Promise<void> {
   return invoke<void>('portal_set_bounds', { bounds })

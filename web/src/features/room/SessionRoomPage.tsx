@@ -24,6 +24,7 @@ import {
 
 import { useRemote } from '../../app/RemoteProvider'
 import { useRemoteSession } from './useRemoteSession'
+import { useContactsSyncAfterSession } from '../contacts/useContactsSyncAfterSession'
 import type { AnnotationTool } from './SessionStage'
 import SessionStage from './SessionStage'
 import SessionSidePanel from './SessionSidePanel'
@@ -132,6 +133,10 @@ export default function SessionRoomPage() {
 
     return () => clearInterval(timer)
   }, [session?.startedAt])
+
+  // The other signed-in person in a session that has started is added to this person's AICOUNTLY
+  // Contacts, once. A guest has no account and no contacts.
+  useContactsSyncAfterSession(!isGuest && Boolean(session?.startedAt))
 
   // Leaving the page must not leave a capture running. `pagehide` fires in
   // cases `beforeunload` does not, including a mobile tab being discarded.

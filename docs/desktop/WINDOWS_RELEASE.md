@@ -279,8 +279,11 @@ An unsigned artifact becomes a GitHub release in **one way only, and by name**:
 the `allow_unsigned` input, added for the time before a signing identity
 exists. A build made with it says so in three places — the release notes
 ("This build is NOT code-signed"), an `UNSIGNED.txt` among the assets, and
-`signed: false` in the manifest, which is what stops the app offering it as an
-in-app update. Every build published so far was made this way. Without that
+`signed: false` in the manifest. Since 12 Dec 2026 (owner's decision) the app
+still downloads and opens such a build from Update now, after the same host,
+size and SHA-256 checks, and says on screen that the build is not code-signed;
+nothing is done to make Windows or an antivirus look at it any less. Every
+build published so far was made this way. Without that
 input the publish step is `if: inputs.channel != 'sandbox'`, the build is
 signed in the protected environment or the job fails, and the sandbox channel
 ships a file next to the installer saying what it is.

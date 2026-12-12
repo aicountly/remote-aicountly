@@ -223,3 +223,37 @@ working immediately, as before.
 
 The migration only adds columns, tables and indexes. It drops nothing, rewrites no existing data beyond the
 `remote_id` backfill, and needs no downtime.
+
+## Added 12 Dec 2026
+
+### Contacts (`api-auth`, signed-in people only)
+
+Remote keeps no contacts. These routes ask AICOUNTLY Contacts with the caller's own session; when Contacts
+cannot answer they return `503 CONTACTS_UNAVAILABLE`, never 401.
+
+* `GET /contacts?q=&page=&perPage=` returns `contacts[] {id, displayName, organisationName, emails[], phones[],
+  remoteUser}` with paging in `meta`.
+* `GET /contacts/{id}/computers` returns `computers[] {remoteId, name, operatingSystem, online,
+  acceptingRequests, available}` and `reason` (`null`, `NO_SHARED_SESSION` or `YOURSELF`). A contact's computers
+  are listed only after a session together. "Not a Remote user" and "no session yet" give the same reason.
+* `POST /contacts/sync` adds the people from the caller's sessions of the last 30 days to the caller's Contacts,
+  at most 10 per call, and returns `{added, linked, skipped, remaining}`. Support sessions are left out.
+* Migration `2026-12-12-000100_CreateRemoteContactLinks`: `remote_contact_links(user_id, peer_user_id,
+  contact_id)`. It holds no names, e-mail addresses or phone numbers.
+* Setting `remote.contactsBase` (defaults to production Contacts; the sandbox must set its own).
+
+### One Remote ID per computer
+
+* `POST /devices/enrol` and `POST /desktop-signin/start` accept `machineId` (64 lowercase hex: a hash of the
+  operating system's machine identifier, never the identifier itself). A new key from the same owner, the same
+  `machineId` and the same host name takes over the earlier row and its Remote ID (audit `DEVICE_UPDATED`,
+  reason `REINSTALLED`). Unattended access is switched off by it. A computer that is online now, or revoked,
+  is never taken over.
+* `POST /devices/enrol` accepts `deviceProof`, the computer's own device credential. With it, a personal
+  computer moves to the person who signs in on it (reason `OWNER_CHANGED`); unattended access is switched off.
+* Migration `2026-12-12-000090_BindADeviceToItsMachine`: `remote_devices.machine_id`.
+
+### History
+
+* `GET /devices/me/history` also returns `outgoing[]`: sessions the computer's owner joined on other computers
+  (`role: CONNECTED`).

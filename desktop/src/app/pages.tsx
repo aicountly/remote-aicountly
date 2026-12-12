@@ -9,7 +9,7 @@ import { ArrowRight, ArrowUpRight, Eye, Monitor, MousePointer2, Search, Star } f
 
 import * as bridge from '../services/tauri'
 import type { AgentState, DeviceHistory, Favourite, OwnComputer, OwnComputers } from '../types/agent'
-import { describeSession } from '../features/home/ComputerHistory'
+import { allSessions, describeSession } from '../features/home/ComputerHistory'
 import { formatSessionCode, sessionCodeDigits } from '../features/connect/ConnectScreen'
 import { formatDate } from '../features/unattended/UnattendedCard'
 
@@ -515,7 +515,7 @@ export function HistoryPage({ history, onAll }: { history: ReactNode; onAll: () 
       <PageHead
         eyebrow="Workspace"
         title="Session history"
-        lead="Sessions on this computer, newest first."
+        lead="Sessions you ran and sessions on this computer, newest first."
         aside={
           <button type="button" className="btn btn--secondary" onClick={onAll}>
             All sessions on the web
@@ -547,7 +547,7 @@ export function SupportPage({ children, onRequests }: { children: ReactNode; onR
 
 export { PageHead }
 
-/** The last few sessions on this computer, for Home. The full list is Session history. */
+/** The last few sessions — the owner's own and this computer's — for Home. The full list is Session history. */
 export function RecentSessionsList({ limit = 4 }: { limit?: number }) {
   const [history, setHistory] = useState<DeviceHistory | null>(null)
   const [failed, setFailed] = useState(false)
@@ -557,11 +557,12 @@ export function RecentSessionsList({ limit = 4 }: { limit?: number }) {
   }, [limit])
 
   if (!history) return <p className="empty">{failed ? 'Recent sessions could not be loaded.' : 'Loading…'}</p>
-  if (history.sessions.length === 0) return <p className="empty">No sessions on this computer yet.</p>
+  const sessions = allSessions(history)
+  if (sessions.length === 0) return <p className="empty">No sessions yet.</p>
 
   return (
     <ul className="ws-recent">
-      {history.sessions.slice(0, limit).map((session) => (
+      {sessions.slice(0, limit).map((session) => (
         <li key={session.uuid}>
           <span>
             <strong>{session.peers.length > 0 ? session.peers.join(', ') : session.displayId}</strong>

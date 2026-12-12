@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock3,
+  Contact,
   Home,
   LifeBuoy,
   Monitor,
@@ -172,6 +173,7 @@ function SignedInShell() {
     // connecting to a machine (§52).
     ...(mayUseDevices ? [{ to: '/devices', key: 'devices' as const, label: 'My devices', icon: Monitor, count: deviceCount }] : []),
     { to: '/favourites', key: 'favourites', label: 'Favourites', icon: Star },
+    { to: '/contacts', key: 'contacts', label: 'Contacts', icon: Contact },
     { to: '/sessions', key: 'history', label: 'Session history', icon: Clock3 },
     { to: '/help', key: 'support', label: 'Support', icon: LifeBuoy },
     ...(showAdministration
@@ -413,6 +415,7 @@ type Section =
   | 'home'
   | 'devices'
   | 'favourites'
+  | 'contacts'
   | 'history'
   | 'support'
   | 'settings'
@@ -429,6 +432,7 @@ export function sectionOf(pathname: string): Section {
   if (path === '/' || path.startsWith('/connect')) return 'home'
   if (path.startsWith('/devices')) return 'devices'
   if (path === '/favourites') return 'favourites'
+  if (path === '/contacts') return 'contacts'
   if (path.startsWith('/sessions')) return 'history'
   if (['/help', '/start', '/join', '/support'].some((p) => path === p || path.startsWith(`${p}/`))) return 'support'
   if (path.startsWith('/settings/users-access')) return 'users-access'
@@ -448,6 +452,7 @@ export function titleOf(pathname: string): string {
   if (path === '/devices/manage') return 'Manage devices'
   if (path.startsWith('/devices')) return 'My devices'
   if (path === '/favourites') return 'Favourites'
+  if (path === '/contacts') return 'Contacts'
   if (path.startsWith('/sessions/')) return 'Session'
   if (path === '/sessions') return 'Session history'
   if (path === '/help') return 'Support'

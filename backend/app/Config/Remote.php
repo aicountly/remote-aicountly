@@ -341,6 +341,16 @@ class Remote extends BaseConfig
     public string $manageBase = 'https://manage.aicountly.com';
     public bool $membershipEnforcement = true;
 
+    /**
+     * AICOUNTLY Contacts — the single store of a person's contacts.
+     *
+     * Remote shows a person their contacts and adds the people they have had a
+     * session with, always by asking Contacts with that person's own `ses_key`
+     * (there is no service credential, and the browser cannot ask directly).
+     * The origin only; `/api` is added by the client.
+     */
+    public string $contactsBase = 'https://contacts.aicountly.com';
+
     /** Seconds a positive Manage answer is trusted before the caller is asked about again. */
     public int $membershipVerifySeconds = 300;
 
@@ -442,6 +452,7 @@ class Remote extends BaseConfig
         $this->directoryCacheSeconds = $this->envInt('remote.directoryCacheSeconds', $this->directoryCacheSeconds);
 
         $this->manageBase              = rtrim($this->envString('remote.manageBase', $this->manageBase), '/');
+        $this->contactsBase            = rtrim($this->envString('remote.contactsBase', $this->contactsBase), '/');
         $this->membershipVerifySeconds = $this->envInt('remote.membershipVerifySeconds', $this->membershipVerifySeconds);
         $this->membershipGraceSeconds  = $this->envInt('remote.membershipGraceSeconds', $this->membershipGraceSeconds);
         // Production honesty: the switch exists for a development machine with no Manage

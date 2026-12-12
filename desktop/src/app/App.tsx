@@ -501,6 +501,31 @@ export default function App() {
   const revoked = state?.status.status === 'revoked'
   const signedOut = !state || !isEnrolled(state) || revoked
 
+  // "Signed in" has to mean the workspace is too. The registration of this
+  // computer said so alone, and a workspace with nobody signed in was found
+  // out only when Connect, Contacts or Manage devices was opened — which then
+  // stopped for a sign-in half way. It is looked at once, off screen, as the
+  // window is first looked at; `onPortalSignIn` says if it needs a sign-in.
+  const workspaceChecked = useRef(false)
+  useEffect(() => {
+    if (signedOut || workspaceChecked.current) return
+
+    const check = () => {
+      if (workspaceChecked.current || document.visibilityState !== 'visible') return
+      workspaceChecked.current = true
+      void bridge.portalCheck().catch(() => undefined)
+    }
+
+    check()
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+
+    return () => {
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('focus', check)
+    }
+  }, [signedOut])
+
   // Signing in from the welcome screen opens the workspace's Home.
   const wasSignedOut = useRef<boolean | null>(null)
   useEffect(() => {
@@ -523,6 +548,9 @@ export default function App() {
           if (waiting) setScreen('home')
           return false
         })
+        // Hand the workspace its sign-in now, off screen, so it is kept even
+        // if none of its pages is opened before the app closes.
+        void bridge.portalCheck().catch(() => undefined)
       })
       .then(keep)
 
@@ -537,7 +565,12 @@ export default function App() {
     if (signedOut && screen === 'portal') setScreen('home')
   }, [signedOut, screen])
 
-  const selectScreen = useCallback((next: Screen) => setScreen(next), [])
+  // Contacts is the web workspace's page (the person's AICOUNTLY Contacts, with Connect), shown inside
+  // this window under its own sidebar entry; every other entry is a screen of this app.
+  const selectScreen = useCallback(
+    (next: Screen) => (next === 'contacts' ? openPortal('/contacts', 'contacts', 'Contacts') : setScreen(next)),
+    [openPortal],
+  )
 
   // The owner's computers (the sidebar's count, My devices) and saved Remote IDs (Home,
   // Favourites), read again whenever one of those pages is opened.

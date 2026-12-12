@@ -93,8 +93,78 @@ final class DeviceHistory
 
         return [
             'sessions' => $this->sessionsOf($device, $limit),
+            'outgoing' => $this->outgoingOf($device, $limit),
             'events'   => $this->eventsOf($device, $limit),
         ];
+    }
+
+    // -------------------------------------------------------------- outgoing
+
+    /**
+     * Sessions the computer's owner connected to from anywhere — this computer, another of theirs,
+     * a browser — that this computer was not itself part of.
+     *
+     * The history used to be this computer's alone, so a session somebody ran from here to another
+     * PC appeared nowhere in the application: not on the computer they sat at, and not on any other
+     * computer signed in to the same account. Those are listed here. A session this computer took
+     * part in is in {@see sessionsOf()} and is not repeated.
+     *
+     * "Connected" means the owner was actually in it as somebody watching: a request nobody
+     * accepted is not a session they ran. (The person asking is a participant, never the session's
+     * initiator — a request is created in the name of the computer's owner.)
+     *
+     * @param  array<string, mixed> $device
+     * @return list<array<string, mixed>>
+     */
+    private function outgoingOf(array $device, int $limit): array
+    {
+        if ($device['user_id'] === null) {
+            return [];
+        }
+
+        $deviceId = (int) $device['id'];
+        $ownerId  = (int) $device['user_id'];
+
+        $rows = $this->db->table('remote_sessions s')
+            ->select('s.id, s.uuid, s.display_id, s.access_mode, s.status, s.started_at, s.ended_at, s.created_at, s.expires_at')
+            ->select('dv.device_name AS computer_name, o.display_name AS owner_name')
+            ->select(
+                "EXISTS (SELECT 1 FROM remote_session_events e WHERE e.session_id = s.id AND e.event_type = '"
+                . EventType::CONTROL_GRANTED . "') AS controlled",
+                false,
+            )
+            ->join('remote_devices dv', 'dv.id = s.device_id', 'left')
+            ->join('remote_identities o', 'o.id = s.owner_user_id', 'left')
+            ->where(
+                's.id IN (SELECT p.session_id FROM remote_participants p WHERE p.user_id = ' . $ownerId
+                . ' AND p.device_id IS NULL AND p.is_host = FALSE AND p.joined_at IS NOT NULL)',
+                null,
+                false,
+            )
+            ->groupStart()
+                ->where('s.device_id IS NULL', null, false)
+                ->orWhere('s.device_id !=', $deviceId)
+            ->groupEnd()
+            ->where('s.id NOT IN (SELECT p.session_id FROM remote_participants p WHERE p.device_id = ' . $deviceId . ')', null, false)
+            ->orderBy('s.created_at', 'DESC')
+            ->orderBy('s.id', 'DESC')
+            ->limit($limit)
+            ->get()
+            ->getResultArray();
+
+        return array_map(function (array $row): array {
+            $row = $this->current($row);
+
+            // The computer that was reached; for a session joined by its code, whose session it was.
+            $where = trim((string) ($row['computer_name'] ?? '')) !== ''
+                ? (string) $row['computer_name']
+                : trim((string) ($row['owner_name'] ?? ''));
+
+            $row['role']  = 'CONNECTED';
+            $row['peers'] = $where !== '' ? [$where] : [];
+
+            return $row;
+        }, $rows);
     }
 
     // -------------------------------------------------------------- sessions

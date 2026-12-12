@@ -30,6 +30,8 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 tokio.workspace = true
 time.workspace = true
+sha2.workspace = true
+hex.workspace = true
 
 remote-core.workspace = true
 # The embedded portal's per-launch nonce (`portal::launch_nonce`).
