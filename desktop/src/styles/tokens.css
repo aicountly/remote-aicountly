@@ -42,11 +42,19 @@
   --brand-border: #c5caf3;
   --brand-on: #ffffff;
   --lavender: #c5caf3;
-  --sidebar-bg: #1b1f4d;
-  --sidebar-text: #c6c8e0;
-  --sidebar-strong: #f0f0fc;
-  --sidebar-muted: #9a9dbb;
+  --sidebar-bg: #2f39ad;
+  /* The left menu is the mark's own indigo, lit from the top like its tile. */
+  --sidebar-fill: radial-gradient(120% 55% at 0% 0%, rgba(255, 255, 255, 0.16), transparent 60%),
+    linear-gradient(180deg, #3a46c6 0%, #343fb8 38%, #272f96 100%);
+  --sidebar-text: rgba(255, 255, 255, 0.86);
+  --sidebar-strong: #ffffff;
+  --sidebar-muted: rgba(255, 255, 255, 0.68);
+  --sidebar-line: rgba(255, 255, 255, 0.16);
+  --sidebar-hover: rgba(255, 255, 255, 0.12);
   --sidebar-active: #2f3a9a;
+  /* The page you are on: a white tab with the mark's orange dot. */
+  --sidebar-current-bg: #ffffff;
+  --sidebar-current-text: #27309a;
   --sidebar-accent: #fea604;
   --ok: #227448;
   --ok-soft: #eaf6ef;
@@ -153,6 +161,10 @@
   --brand-border: #434c9c;
   --brand-on: #171c57;
   --sidebar-bg: #15183a;
+  --sidebar-fill: radial-gradient(120% 55% at 0% 0%, rgba(120, 132, 255, 0.2), transparent 60%),
+    linear-gradient(180deg, #232a78 0%, #1a1f58 40%, #12153a 100%);
+  --sidebar-current-bg: #343fb8;
+  --sidebar-current-text: #ffffff;
   --sidebar-active: #2c3690;
   --ok: #91dcb2;
   --ok-soft: #214133;
@@ -192,6 +204,10 @@
     --brand-border: #434c9c;
     --brand-on: #171c57;
     --sidebar-bg: #15183a;
+    --sidebar-fill: radial-gradient(120% 55% at 0% 0%, rgba(120, 132, 255, 0.2), transparent 60%),
+      linear-gradient(180deg, #232a78 0%, #1a1f58 40%, #12153a 100%);
+    --sidebar-current-bg: #343fb8;
+    --sidebar-current-text: #ffffff;
     --sidebar-active: #2c3690;
     --ok: #91dcb2;
     --ok-soft: #214133;
