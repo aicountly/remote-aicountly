@@ -54,13 +54,43 @@ describe('ConnectByIdPage', () => {
     expect(nudge.nudgeDevice).toHaveBeenCalledWith(invite)
   })
 
-  it('asks at once, once, when the desktop app opens it with go=1', async () => {
+  it('asks how to get in when the desktop app opens it with go=1, and sends nothing until then', async () => {
     api.connectByRemoteId.mockResolvedValue({ session: { uuid: 'sess-4' }, participant: null, controlAvailable: false, deviceInvite: null })
     renderAt('/connect?remoteId=482719603&mode=VIEW&go=1')
 
+    expect(await screen.findByRole('heading', { name: 'Connect to 482 719 603' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Ask them to accept' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Use their temporary password' })).toBeInTheDocument()
+    expect(api.connectByRemoteId).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send the request' }))
     expect(await screen.findByText('in the room')).toBeInTheDocument()
     expect(api.connectByRemoteId).toHaveBeenCalledTimes(1)
     expect(api.connectByRemoteId).toHaveBeenCalledWith({ remoteId: '482719603', mode: 'VIEW', temporaryPassword: undefined })
+  })
+
+  it('connects with the temporary password from the same step, once it is complete', async () => {
+    api.connectByRemoteId.mockResolvedValue({ session: { uuid: 'sess-5' }, participant: null, controlAvailable: true, deviceInvite: null })
+    renderAt('/connect?remoteId=482719603&go=1')
+
+    const withPassword = await screen.findByRole('button', { name: 'Connect with the password' })
+    expect(withPassword).toBeDisabled()
+
+    await userEvent.type(screen.getByLabelText('Temporary password'), 'c684-x2zu-c4s5')
+    expect(withPassword).toBeEnabled()
+    await userEvent.click(withPassword)
+
+    expect(await screen.findByText('in the room')).toBeInTheDocument()
+    expect(api.connectByRemoteId).toHaveBeenCalledWith({ remoteId: '482719603', mode: 'CONTROL', temporaryPassword: 'C684X2ZUC4S5' })
+  })
+
+  it('goes back to the whole form from the choice', async () => {
+    renderAt('/connect?remoteId=482719603&go=1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change the Remote ID or other options' }))
+    expect(screen.getByRole('heading', { name: 'Connect to a computer' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Remote ID')).toHaveValue('482 719 603')
+    expect(api.connectByRemoteId).not.toHaveBeenCalled()
   })
 
   it('does not ask by itself without go=1, or with an incomplete ID', async () => {

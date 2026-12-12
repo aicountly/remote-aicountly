@@ -2153,3 +2153,12 @@
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
 }
+
+/* Connect: the two ways in (accept, or temporary password). */
+.connect-choice__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.05rem;
+}
