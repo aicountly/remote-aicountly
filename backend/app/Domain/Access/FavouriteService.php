@@ -70,7 +70,11 @@ final class FavouriteService
             ->get()->getRowArray();
 
         if ($existing !== null) {
-            return $this->update($identity, (string) $existing['uuid'], ['label' => $label, 'pinned' => true]);
+            return $this->update(
+                $identity,
+                (string) $existing['uuid'],
+                ['label' => $label, 'pinned' => true] + array_intersect_key($input, ['unattended' => 1]),
+            );
         }
 
         $count = $this->db->table('remote_favourites')->where('user_id', $identity->id)->countAllResults();
@@ -85,6 +89,8 @@ final class FavouriteService
             'remote_id' => $remoteId,
             'label'     => $label,
             'pinned'    => ($input['pinned'] ?? true) !== false,
+            // "Nobody is there: ask me for its password." A note for this person, and never a password.
+            'unattended' => ($input['unattended'] ?? false) === true,
         ]);
 
         return $this->find($identity, $uuid);
@@ -112,6 +118,13 @@ final class FavouriteService
                 throw ApiException::badRequest('INVALID_PINNED', 'pinned must be true or false.');
             }
             $update['pinned'] = $input['pinned'];
+        }
+
+        if (array_key_exists('unattended', $input)) {
+            if (! is_bool($input['unattended'])) {
+                throw ApiException::badRequest('INVALID_UNATTENDED', 'unattended must be true or false.');
+            }
+            $update['unattended'] = $input['unattended'];
         }
 
         if ($update !== []) {
@@ -192,6 +205,7 @@ final class FavouriteService
             'remoteId'  => RemoteIds::format((string) $row['remote_id']),
             'label'     => (string) $row['label'],
             'pinned'    => $row['pinned'] === true || $row['pinned'] === 't',
+            'unattended' => ($row['unattended'] ?? false) === true || ($row['unattended'] ?? null) === 't',
             // Only for the person's own computers; otherwise "unknown" and nothing else.
             'ownComputer' => $device !== null,
             'presence'    => $device === null ? 'UNKNOWN' : ($this->devices->isOnline($device) ? 'ONLINE' : 'OFFLINE'),

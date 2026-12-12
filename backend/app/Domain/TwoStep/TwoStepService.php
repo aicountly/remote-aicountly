@@ -60,6 +60,8 @@ class TwoStepService
     /** What a refusal is about, so its sentence says what to do next. */
     public const PURPOSE_UNATTENDED_ENABLE  = 'UNATTENDED_ENABLE';
     public const PURPOSE_UNATTENDED_CONNECT = 'UNATTENDED_CONNECT';
+    /** Setting the password that lets somebody else in with nobody at the computer. */
+    public const PURPOSE_UNATTENDED_PASSWORD = 'UNATTENDED_PASSWORD';
     public const PURPOSE_RECOVERY_CODES     = 'RECOVERY_CODES';
 
     /** Where the web shows the setting. Sent in a refusal so the page can link to it. */
@@ -830,6 +832,7 @@ class TwoStepService
         return match ($purpose) {
             self::PURPOSE_UNATTENDED_ENABLE  => 'Unattended access needs two-step verification. Turn it on in Settings, under Two-step verification, then turn unattended access on again.',
             self::PURPOSE_UNATTENDED_CONNECT => 'Connecting to a computer with nobody at it needs two-step verification. Turn it on in Settings, under Two-step verification, then connect again.',
+            self::PURPOSE_UNATTENDED_PASSWORD => 'Setting an unattended password needs two-step verification. Turn it on in Settings, under Two-step verification, then set the password again.',
             default                          => 'This needs two-step verification. Turn it on in Settings, under Two-step verification.',
         };
     }
@@ -843,6 +846,7 @@ class TwoStepService
         return match ($purpose) {
             self::PURPOSE_UNATTENDED_ENABLE  => "Turning on unattended access needs a code from your authenticator app{$recent}. Enter a code, then try again.",
             self::PURPOSE_UNATTENDED_CONNECT => "Connecting to a computer with nobody at it needs a code from your authenticator app{$recent}. Enter a code, then try again.",
+            self::PURPOSE_UNATTENDED_PASSWORD => "Setting an unattended password needs a code from your authenticator app{$recent}. Enter a code, then try again.",
             self::PURPOSE_RECOVERY_CODES     => "New recovery codes need a code from your authenticator app{$recent}. Enter a code, then try again.",
             default                          => "Enter a code from your authenticator app{$recent} to continue.",
         };

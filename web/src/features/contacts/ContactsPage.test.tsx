@@ -205,7 +205,7 @@ describe('Contacts page', () => {
 
     expect(await screen.findByText('Choose one of Arjun Shah’s computers')).toBeInTheDocument()
     expect(screen.queryByTestId('where')).not.toBeInTheDocument()
-    expect(screen.getByText('The person at that computer is asked first.')).toBeInTheDocument()
+    expect(screen.getByText(/The person at that computer is asked first, unless you connect with a password/)).toBeInTheDocument()
     expect(screen.getByText('Offline')).toBeInTheDocument()
     expect(screen.getByText('Online · not taking requests')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Connect to Old laptop' })).toBeDisabled()

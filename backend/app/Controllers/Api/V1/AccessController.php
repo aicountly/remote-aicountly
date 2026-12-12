@@ -33,6 +33,7 @@ class AccessController extends BaseApiController
             (string) ($body['remoteId'] ?? ''),
             $mode === 'CONTROL',
             isset($body['temporaryPassword']) && is_string($body['temporaryPassword']) ? $body['temporaryPassword'] : null,
+            isset($body['unattendedPassword']) && is_string($body['unattendedPassword']) ? $body['unattendedPassword'] : null,
         );
 
         $session = $result['session'];
@@ -65,7 +66,7 @@ class AccessController extends BaseApiController
         return $this->ok(['favourites' => Services::favourites()->listFor($this->identity())]);
     }
 
-    /** `POST /v1/remote/favourites` — `remoteId`, optional `label`, `pinned`. Saving the same ID again updates it. */
+    /** `POST /v1/remote/favourites` — `remoteId`, optional `label`, `pinned`, `unattended`. Saving the same ID again updates it. */
     public function saveFavourite(): ResponseInterface
     {
         return $this->created(['favourite' => Services::favourites()->save($this->identity(), $this->body())]);

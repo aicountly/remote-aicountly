@@ -59,6 +59,8 @@ final class DeviceHistory
         EventType::DEVICE_REVOKED,
         EventType::UNATTENDED_ACCESS_ENABLED,
         EventType::UNATTENDED_ACCESS_DISABLED,
+        EventType::UNATTENDED_PASSWORD_SET,
+        EventType::UNATTENDED_PASSWORD_REMOVED,
         EventType::DEVICE_REBOOT_REQUESTED,
     ];
 
@@ -126,7 +128,7 @@ final class DeviceHistory
         $ownerId  = (int) $device['user_id'];
 
         $rows = $this->db->table('remote_sessions s')
-            ->select('s.id, s.uuid, s.display_id, s.access_mode, s.status, s.started_at, s.ended_at, s.created_at, s.expires_at')
+            ->select('s.id, s.uuid, s.display_id, s.access_mode, s.request_method, s.status, s.started_at, s.ended_at, s.created_at, s.expires_at')
             // How it ended (SessionEndCause), and for whom "you" is: the computer's owner.
             ->select('s.end_reason, s.end_cause, s.end_detail, s.ended_by_user_id, ' . (($device['user_id'] ?? null) !== null ? (int) $device['user_id'] : 'NULL') . ' AS viewer_user_id', false)
             ->select('dv.device_name AS computer_name, o.display_name AS owner_name')
@@ -187,7 +189,7 @@ final class DeviceHistory
         $deviceId = (int) $device['id'];
 
         $rows = $this->db->table('remote_sessions s')
-            ->select('s.id, s.uuid, s.display_id, s.access_mode, s.status, s.started_at, s.ended_at, s.created_at, s.expires_at')
+            ->select('s.id, s.uuid, s.display_id, s.access_mode, s.request_method, s.status, s.started_at, s.ended_at, s.created_at, s.expires_at')
             // How it ended (SessionEndCause), and for whom "you" is: the computer's owner.
             ->select('s.end_reason, s.end_cause, s.end_detail, s.ended_by_user_id, ' . (($device['user_id'] ?? null) !== null ? (int) $device['user_id'] : 'NULL') . ' AS viewer_user_id', false)
             // Recorded, not inferred from a participant's current state: a
@@ -428,6 +430,8 @@ final class DeviceHistory
             EventType::UNATTENDED_ACCESS_DISABLED => $byDevice
                 ? 'Unattended access switched off at the computer.'
                 : 'Unattended access switched off.',
+            EventType::UNATTENDED_PASSWORD_SET     => 'An unattended password was set.',
+            EventType::UNATTENDED_PASSWORD_REMOVED => 'The unattended password was removed.',
             EventType::DEVICE_REBOOT_REQUESTED    => 'A restart was requested during a session.',
             default                               => EventType::describe($event) . '.',
         };

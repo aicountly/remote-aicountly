@@ -506,6 +506,8 @@ final class Presenter
             'unattendedAccessEnabled' => self::bool($row['unattended_access_enabled'] ?? false),
             'unattendedEnabledAt'     => Clock::iso($row['unattended_enabled_at'] ?? null),
             'unattendedLastUsedAt'    => Clock::iso($row['unattended_last_used_at'] ?? null),
+            // When a password for other people was set, or null. The password itself is never readable.
+            'unattendedPasswordSetAt' => Clock::iso($row['unattended_password_set_at'] ?? null),
             'lastSeenAt'       => Clock::iso($row['last_seen_at'] ?? null),
             'lastAuthenticatedAt' => Clock::iso($row['last_authenticated_at'] ?? null),
             'revokedAt'        => Clock::iso($row['revoked_at'] ?? null),
@@ -564,6 +566,19 @@ final class Presenter
     }
 
     /**
+     * How the computer itself should regard a session: one opened with its unattended password began with
+     * nobody there to accept it, whatever route it came by, and the computer says so on its screen.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function hostedAs(array $row): string
+    {
+        return ($row['request_method'] ?? null) === \App\Domain\Access\RemoteAccessService::METHOD_UNATTENDED
+            ? 'UNATTENDED'
+            : (string) ($row['access_mode'] ?? 'ATTENDED');
+    }
+
+    /**
      * A session in a computer's history ({@see \App\Domain\Device\DeviceHistory}).
      *
      * `startedAt` is when it started, or — for one nobody ever joined, which
@@ -582,7 +597,7 @@ final class Presenter
         return [
             'uuid'            => (string) $row['uuid'],
             'displayId'       => (string) $row['display_id'],
-            'accessMode'      => (string) ($row['access_mode'] ?? 'ATTENDED'),
+            'accessMode'      => self::hostedAs($row),
             'role'            => (string) $row['role'],
             'status'          => (string) $row['status'],
             'startedAt'       => Clock::iso($startedAt ?? ($row['created_at'] ?? null)),

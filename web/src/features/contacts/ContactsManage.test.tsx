@@ -437,4 +437,28 @@ describe('Contacts: a contact’s computers', () => {
     expect(screen.queryByLabelText(/Favourite name/)).not.toBeInTheDocument()
     expect(screen.queryByText('Saved as favourite')).not.toBeInTheDocument()
   })
+
+  it('marks a favourite as unattended, for a new one and for one saved before, and asks for no password', async () => {
+    api.fetchContactComputers.mockResolvedValue(many)
+    api.fetchFavourites.mockResolvedValue({ favourites: [{ uuid: 'f-1', remoteId: '500 000 002', label: 'Ashish laptop', unattended: false }] })
+    api.saveFavourite.mockImplementation((remoteId: string, label: string, unattended: boolean) =>
+      Promise.resolve({ favourite: { uuid: remoteId, remoteId, label, unattended } }),
+    )
+    renderPage()
+    await openComputers()
+    await screen.findByText('Saved as favourite')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save PC-22 (500 000 001) as favourite' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /Unattended: nobody is at this computer/ }))
+    expect(document.querySelector('input[type="password"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Unattended')).toBeInTheDocument()
+    expect(api.saveFavourite).toHaveBeenLastCalledWith('500000001', 'PC-22', true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change the favourite for Laptop (500 000 002)' }))
+    expect(screen.getByLabelText('Favourite name for Laptop (500 000 002)')).toHaveValue('Ashish laptop')
+    fireEvent.click(screen.getByRole('checkbox', { name: /Unattended: nobody is at this computer/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.saveFavourite).toHaveBeenLastCalledWith('500000002', 'Ashish laptop', true))
+  })
 })
