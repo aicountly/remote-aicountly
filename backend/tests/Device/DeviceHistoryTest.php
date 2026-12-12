@@ -166,9 +166,11 @@ final class DeviceHistoryTest extends RemoteTestCase
         [$companion, $help, $reached] = $history['sessions'];
 
         $this->assertSame(
-            ['uuid', 'displayId', 'accessMode', 'role', 'status', 'startedAt', 'endedAt', 'durationSeconds', 'peers', 'controlled'],
+            ['uuid', 'displayId', 'accessMode', 'role', 'status', 'startedAt', 'endedAt', 'durationSeconds', 'peers', 'controlled', 'outcome'],
             array_keys($companion),
         );
+        $this->assertSame('IN_PROGRESS', $companion['outcome']['code']);
+        $this->assertSame('ENDED_BY_YOU', $reached['outcome']['code'], '"you" is the computer’s owner, who ended it');
 
         $this->assertSame('COMPANION', $companion['role']);
         $this->assertSame('ATTENDED', $companion['accessMode']);

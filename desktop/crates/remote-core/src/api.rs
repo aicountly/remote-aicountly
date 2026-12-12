@@ -952,6 +952,45 @@ pub struct Favourites {
     pub favourites: Vec<Favourite>,
 }
 
+/// The person a computer belongs to, for the account menu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerAccount {
+    /// `None` for a computer with no owner.
+    #[serde(default)]
+    pub owner: Option<AccountCard>,
+}
+
+/// What an account menu shows about a person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountCard {
+    /// Their full name; empty until the portal has told the server.
+    #[serde(default)]
+    pub name: String,
+    /// Their registered e-mail.
+    #[serde(default)]
+    pub email: Option<String>,
+    /// Their AICountly customer id.
+    pub cust_id: String,
+    /// Their registered mobile, already masked by the server (`+91••••••••10`).
+    #[serde(default)]
+    pub mobile_masked: Option<String>,
+    /// Their profile photo, if the server keeps one.
+    #[serde(default)]
+    pub photo: Option<AccountPhoto>,
+}
+
+/// A profile photo, as the server sends it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountPhoto {
+    /// `image/png`, `image/jpeg`, `image/webp` or `image/gif`.
+    pub content_type: String,
+    /// The image, base64.
+    pub base64: String,
+}
+
 /// One session a computer took part in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1569,6 +1608,11 @@ impl ApiClient {
     /// Read-only: they are added, renamed and removed on the web.
     pub async fn own_favourites(&self) -> Result<Favourites, ApiError> {
         self.get("/v1/remote/devices/me/favourites").await
+    }
+
+    /// Who this computer belongs to, for the account menu.
+    pub async fn own_account(&self) -> Result<OwnerAccount, ApiError> {
+        self.get("/v1/remote/devices/me/owner").await
     }
 
     /// This computer's history: the sessions it took part in and what

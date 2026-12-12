@@ -6,6 +6,13 @@ const api = vi.hoisted(() => ({
   fetchContacts: vi.fn(),
   fetchContactComputers: vi.fn(),
   syncRemoteContacts: vi.fn(),
+  fetchFavourites: vi.fn(),
+  saveFavourite: vi.fn(),
+  removeContactComputers: vi.fn(),
+  restoreContactComputers: vi.fn(),
+  fetchContactCard: vi.fn(),
+  updateContact: vi.fn(),
+  mergeContacts: vi.fn(),
 }))
 vi.mock('../../services/api/remote', () => api)
 
@@ -57,8 +64,9 @@ const pageOf = (contacts: unknown[], over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   api.fetchContacts.mockReset().mockResolvedValue(pageOf([]))
-  api.fetchContactComputers.mockReset().mockResolvedValue({ computers: [], reason: 'NO_SHARED_SESSION' })
+  api.fetchContactComputers.mockReset().mockResolvedValue({ computers: [], reason: 'NO_SHARED_SESSION', removed: [] })
   api.syncRemoteContacts.mockReset().mockResolvedValue({ added: 0, linked: 0, skipped: 0, remaining: 0 })
+  api.fetchFavourites.mockReset().mockResolvedValue({ favourites: [] })
 })
 
 describe('Contacts page', () => {
@@ -85,7 +93,7 @@ describe('Contacts page', () => {
     renderPage()
 
     expect(await screen.findByText(/You have no contacts yet/)).toBeInTheDocument()
-    const links = screen.getAllByRole('link', { name: /Open AICOUNTLY Contacts/ })
+    const links = screen.getAllByRole('link', { name: /Open AICountly Contacts/ })
     expect(links.length).toBe(2)
     for (const link of links) {
       // The Contacts app of this environment: the sandbox one under test (localhost), production's on production.
@@ -93,6 +101,16 @@ describe('Contacts page', () => {
       expect(link).toHaveAttribute('target', '_blank')
     }
     expect(resolveAppOrigin(getAppById('contacts')!, false)).toBe('https://contacts.aicountly.com')
+  })
+
+  it('writes the product name as AICountly, never in capitals', async () => {
+    api.fetchContacts.mockResolvedValue(pageOf([contact()]))
+    renderPage()
+
+    expect(await screen.findByRole('columnheader', { name: 'AICountly Remote' })).toBeInTheDocument()
+    expect(screen.getByText(/^Your AICountly Contacts\./)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Open AICountly Contacts/ })).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/AICOUNTLY/)
   })
 
   it('says Contacts could not answer, keeps the person where they are, and tries again', async () => {

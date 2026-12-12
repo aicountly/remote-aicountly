@@ -117,6 +117,20 @@ describe('ConnectByIdPage', () => {
     expect(api.saveFavourite).toHaveBeenCalledWith('482719603')
   })
 
+  it('asks for a favourite name once the box is ticked, and saves the Remote ID under it', async () => {
+    api.connectByRemoteId.mockResolvedValue({ session: { uuid: 'sess-3' }, participant: null, controlAvailable: false, deviceInvite: null })
+    api.saveFavourite.mockResolvedValue({ favourite: {} })
+    renderAt('/connect?remoteId=482719603')
+
+    expect(screen.queryByLabelText('Favourite name')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: /save this remote id/i }))
+    await userEvent.type(screen.getByLabelText('Favourite name'), '  Ashish office PC ')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+
+    expect(await screen.findByText('in the room')).toBeInTheDocument()
+    expect(api.saveFavourite).toHaveBeenCalledWith('482719603', 'Ashish office PC')
+  })
+
   it('lists saved computers, with presence only for your own', async () => {
     api.fetchFavourites.mockResolvedValue({
       favourites: [

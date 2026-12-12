@@ -479,6 +479,21 @@ export interface OwnComputers {
   count: number
 }
 
+/** What the account menu shows about the person this computer belongs to. */
+export interface AccountCard {
+  /** Empty until the portal has told the server their name. */
+  name: string
+  email: string | null
+  custId: string
+  /** Already masked by the server, e.g. `+91••••••••10`. */
+  mobileMasked: string | null
+  photo: { contentType: string; base64: string } | null
+}
+
+export interface OwnerAccount {
+  owner: AccountCard | null
+}
+
 /** Remote 2.0: one of the owner's saved Remote IDs. Presence and name only for their own computers. */
 export interface Favourite {
   uuid: string

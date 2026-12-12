@@ -2065,3 +2065,91 @@
   list-style: decimal inside;
   font-family: var(--font-mono);
 }
+
+/* --- How a session ended: the outcome, and the two detail icons ------------ */
+
+.outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.info-popover {
+  position: relative;
+  display: inline-flex;
+}
+
+.info-popover__button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.info-popover__button:hover,
+.info-popover__button[aria-expanded='true'] {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.info-popover__button--danger {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.info-popover__button--danger:hover,
+.info-popover__button--danger[aria-expanded='true'] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Fixed, with coordinates from the button: the table scrolls in its own box and would clip it. */
+.info-popover__panel {
+  position: fixed;
+  z-index: 60;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+}
+
+.info-popover__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.info-popover__meta {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.address-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.address-list__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}

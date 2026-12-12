@@ -369,7 +369,7 @@ final class RemoteContactsTest extends RemoteTestCase
         $nobody  = $this->contacts->add($this->sesKey($meera), ['displayName' => 'Nobody', 'emails' => [['value' => 'nobody@example.test']]]);
         $noEmail = $this->contacts->add($this->sesKey($meera), ['displayName' => 'Plumber']);
 
-        $expected = ['computers' => [], 'reason' => 'NO_SHARED_SESSION'];
+        $expected = ['computers' => [], 'reason' => 'NO_SHARED_SESSION', 'removed' => []];
         foreach ([$his, $nobody, $noEmail] as $id) {
             // The same answer whether or not the address belongs to a Remote user.
             $this->assertSame($expected, $this->dataOf($this->getJson($this->asPerson($meera), "contacts/{$id}/computers")));
@@ -468,7 +468,7 @@ final class RemoteContactsTest extends RemoteTestCase
         $id = $this->contacts->add($this->sesKey($meera), ['displayName' => 'Shared inbox', 'emails' => [['value' => 'shared@example.test']]]);
 
         $this->assertSame(
-            ['computers' => [], 'reason' => 'NO_SHARED_SESSION'],
+            ['computers' => [], 'reason' => 'NO_SHARED_SESSION', 'removed' => []],
             $this->dataOf($this->getJson($this->asPerson($meera), "contacts/{$id}/computers")),
         );
         $this->assertFalse($this->dataOf($this->getJson($this->asPerson($meera), 'contacts'))['contacts'][0]['remoteUser']);
@@ -485,7 +485,7 @@ final class RemoteContactsTest extends RemoteTestCase
 
         $own = $this->contacts->add($this->sesKey($meera), ['displayName' => 'Me', 'emails' => [['value' => 'meera@example.test']]]);
         $this->assertSame(
-            ['computers' => [], 'reason' => 'YOURSELF'],
+            ['computers' => [], 'reason' => 'YOURSELF', 'removed' => []],
             $this->dataOf($this->getJson($this->asPerson($meera), "contacts/{$own}/computers")),
         );
     }

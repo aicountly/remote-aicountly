@@ -6,6 +6,7 @@ import { fetchSessionHistory } from '../../services/api/remote'
 import { RemoteApiError } from '../../services/api/client'
 import { useRemote } from '../../app/RemoteProvider'
 import StatusBadge from '../../components/ui/StatusBadge'
+import { SessionAddressesButton, SessionOutcomeStatus } from './SessionOutcome'
 import EmptyState from '../../components/ui/EmptyState'
 import RestrictionNotice from '../../components/ui/RestrictionNotice'
 import type { RemoteSession } from '../../types/remote'
@@ -20,8 +21,13 @@ import { ORGANISATIONS_ENABLED } from '../../app/organisations'
  * are different questions: live sessions are pulled to the top with a way back
  * into them, and everything else is the filterable record underneath.
  *
- * IP addresses are absent by design — they belong to the audit trail, behind
- * `remote.audit.view`, not to an ordinary session list.
+ * The Status column says how each session ended — by whom, or by what fault —
+ * in the API's own words (`outcome`), with an icon beside a fault whose
+ * details say what failed and when.
+ *
+ * IP addresses are not in the list itself. Each row has an icon that reads the
+ * addresses of that one session when it is opened, and the API answers it only
+ * for somebody who was in the session or owns its computer.
  */
 
 const LIVE_STATUSES = ['WAITING', 'JOIN_REQUESTED', 'CONNECTING', 'ACTIVE', 'PAUSED', 'RECONNECTING']
@@ -257,6 +263,7 @@ export default function SessionsPage() {
                     <th scope="col">Started</th>
                     <th scope="col">Duration</th>
                     <th scope="col">Status</th>
+                    <th scope="col">IP addresses</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -272,7 +279,10 @@ export default function SessionsPage() {
                       <td>{formatDateTime(session.startedAt ?? session.createdAt)}</td>
                       <td>{formatDuration(session.durationSeconds)}</td>
                       <td>
-                        <StatusBadge status={session.status} />
+                        <SessionOutcomeStatus session={session} />
+                      </td>
+                      <td>
+                        <SessionAddressesButton session={session} />
                       </td>
                     </tr>
                   ))}

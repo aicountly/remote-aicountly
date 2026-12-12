@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { CheckCircle2 } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { AlertTriangle, CheckCircle2, MonitorUp } from 'lucide-react'
 
 import { submitFeedback } from '../../services/api/remote'
-import type { SessionDetail } from '../../types/remote'
+import type { SessionDetail, SessionReconnect } from '../../types/remote'
 import { formatDuration } from '../../utils/format'
 
 /**
@@ -15,7 +15,26 @@ import { formatDuration } from '../../utils/format'
  *
  * A guest sees the summary and nothing else: no history link, no dashboard, no
  * way further into AICOUNTLY (§23).
+ *
+ * It also says how the session ended (`outcome`), and what failed when that
+ * was a fault. For the person who had connected to a computer, "Connect again"
+ * goes back through the ordinary connect screen for the same computer and the
+ * same mode: the request is sent again and the computer is asked again, exactly
+ * as for a first connection. Nothing here reconnects on its own authority.
  */
+
+/** Where "Connect again" goes: the connect screen that asks, already filled in and sent (`go=1`). */
+export function reconnectPath(reconnect: SessionReconnect): string {
+  if (reconnect.kind === 'OWN_COMPUTER') return `/connect/${reconnect.deviceUuid}`
+
+  const params = new URLSearchParams({
+    remoteId: reconnect.remoteId.replace(/\D/g, ''),
+    mode: reconnect.mode,
+    go: '1',
+  })
+
+  return `/connect?${params.toString()}`
+}
 
 interface Props {
   session: SessionDetail
@@ -23,11 +42,15 @@ interface Props {
 }
 
 export default function SessionEnded({ session, isGuest }: Props) {
+  const navigate = useNavigate()
   const [answered, setAnswered] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const participants = session.participants.filter((participant) => participant.status !== 'DENIED').length
   const isSupport = session.sessionType === 'SUPPORT'
+  const outcome = session.outcome
+  const fault = outcome?.fault === true
+  const reconnect = !isGuest ? (session.reconnect ?? null) : null
 
   async function answer(resolution: 'YES' | 'PARTIALLY' | 'NO') {
     setSubmitting(true)
@@ -48,8 +71,8 @@ export default function SessionEnded({ session, isGuest }: Props) {
     <div className="room room--message">
       <div className="room__message-card">
         <div className="ended">
-          <div className="ended__icon" aria-hidden="true">
-            <CheckCircle2 size={26} />
+          <div className={fault ? 'ended__icon ended__icon--fault' : 'ended__icon'} aria-hidden="true">
+            {fault ? <AlertTriangle size={26} /> : <CheckCircle2 size={26} />}
           </div>
 
           <h1 className="ended__title">Remote session ended</h1>
@@ -68,7 +91,19 @@ export default function SessionEnded({ session, isGuest }: Props) {
               <dt>Screen sharing</dt>
               <dd>Stopped</dd>
             </div>
+            {outcome && outcome.code !== 'IN_PROGRESS' ? (
+              <div>
+                <dt>How it ended</dt>
+                <dd>{outcome.label}</dd>
+              </div>
+            ) : null}
           </dl>
+
+          {fault ? (
+            <p className="ended__fault" role="status">
+              {outcome?.detail ?? 'No further detail was recorded.'}
+            </p>
+          ) : null}
 
           {isSupport && !isGuest ? (
             answered ? (
@@ -98,14 +133,29 @@ export default function SessionEnded({ session, isGuest }: Props) {
               You can close this tab. This invitation cannot be used again.
             </p>
           ) : (
-            <div className="row row--wrap ended__actions">
-              <Link to={`/sessions/${session.uuid}`} className="btn btn--secondary">
-                View session details
-              </Link>
-              <Link to="/start" className="btn btn--primary">
-                Start another session
-              </Link>
-            </div>
+            <>
+              <div className="row row--wrap ended__actions">
+                {reconnect ? (
+                  <button type="button" className="btn btn--primary" onClick={() => navigate(reconnectPath(reconnect))}>
+                    <MonitorUp size={16} aria-hidden="true" />
+                    Connect again
+                  </button>
+                ) : null}
+                <Link to={`/sessions/${session.uuid}`} className="btn btn--secondary">
+                  View session details
+                </Link>
+                <Link to="/start" className={reconnect ? 'btn btn--secondary' : 'btn btn--primary'}>
+                  Start another session
+                </Link>
+              </div>
+              {reconnect ? (
+                <p className="ended__reconnect-note">
+                  {reconnect.kind === 'REMOTE_ID'
+                    ? `Asks ${reconnect.computerName} (${reconnect.remoteId}) again. The person there is asked to accept, as before.`
+                    : `Connects to ${reconnect.computerName} again, with the same checks as before.`}
+                </p>
+              ) : null}
+            </>
           )}
         </div>
       </div>

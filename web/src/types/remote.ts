@@ -208,6 +208,64 @@ export interface RemoteSession {
   createdAt: string | null;
   durationSeconds: number | null;
   endReason: string | null;
+  /** How it ended, in plain language. Absent from an API older than this field. */
+  outcome?: SessionOutcome;
+}
+
+/**
+ * How a session ended (docs/remote-2.0/CONTRACTS.md, "How a session ended"). `label` is the wording to show;
+ * `code` is for styling. `fault` is true when it dropped or failed, and then `detail` says what is known.
+ */
+export interface SessionOutcome {
+  code:
+    | 'IN_PROGRESS'
+    | 'ENDED_BY_YOU'
+    | 'ENDED_BY_OTHER'
+    | 'ENDED_BY_USER'
+    | 'CONNECTION_LOST'
+    | 'ERROR'
+    | 'TIME_LIMIT'
+    | 'REQUEST_DECLINED'
+    | 'REQUEST_EXPIRED'
+    | 'REQUEST_CANCELLED'
+    | 'STOPPED_BY_OWNER'
+    | 'COMPUTER_REMOVED'
+    | 'SUPPORT_CANCELLED'
+    | 'NOT_RECORDED';
+  label: string;
+  fault: boolean;
+  detail: string | null;
+  /** When it ended. */
+  at: string | null;
+}
+
+/** What "Connect again" needs: the same computer, asked again through the ordinary connect screens. */
+export type SessionReconnect =
+  | { kind: 'REMOTE_ID'; remoteId: string; mode: RemoteAccessMode; computerName: string }
+  | { kind: 'OWN_COMPUTER'; deviceUuid: string; computerName: string };
+
+/** One address involved in a session, and whose it is (`GET /sessions/{uuid}/addresses`). */
+export interface SessionAddress {
+  kind: 'PERSON' | 'GUEST' | 'COMPUTER' | 'CONTROL_APP';
+  name: string;
+  /** For a computer: the person it is registered to. */
+  ownerName: string | null;
+  isYou: boolean;
+  /** A computer registered to the person reading. */
+  isYours: boolean;
+  /** False for somebody who asked to join and was never in the session. */
+  tookPart: boolean;
+  /** Null when no address was recorded. */
+  ip: string | null;
+  /** JOIN: kept when they joined. ACTIVITY: read from the session's security record. */
+  source: 'JOIN' | 'ACTIVITY' | null;
+}
+
+export interface SessionAddresses {
+  sessionUuid: string;
+  addresses: SessionAddress[];
+  notRecorded: number;
+  note: string | null;
 }
 
 /** What `GET /sessions/{uuid}` adds on top of the row. */
@@ -215,6 +273,8 @@ export interface SessionDetail extends RemoteSession {
   participants: Participant[];
   isHost: boolean;
   me: Participant | null;
+  /** Set for the person who connected to a computer, when it can be asked again. */
+  reconnect?: SessionReconnect | null;
   waiting?: Participant[];
   invitations?: Invitation[];
   audit?: { createdIp: string | null; createdUserAgent: string | null };
@@ -744,6 +804,25 @@ export interface RemoteContact {
   remoteUser: boolean;
 }
 
+/**
+ * A contact's card: the list's fields, the note, and the `version` an edit sends back so that a
+ * change made somewhere else meanwhile is refused and not overwritten.
+ */
+export interface RemoteContactCard extends RemoteContact {
+  note: string | null;
+  version: number | null;
+}
+
+/** What an edit may change. Only the keys present change; an empty organisation or note clears it. */
+export interface RemoteContactChange {
+  displayName?: string;
+  organisationName?: string | null;
+  emails?: string[];
+  phones?: string[];
+  note?: string | null;
+  expectedVersion?: number;
+}
+
 export interface RemoteContactPage {
   page: number;
   perPage: number;
@@ -768,4 +847,6 @@ export interface RemoteContactComputer {
 export interface RemoteContactComputers {
   computers: RemoteContactComputer[];
   reason: 'NO_SHARED_SESSION' | 'YOURSELF' | null;
+  /** The ones this person took off their own list. Still the contact's computers; they can be put back. */
+  removed: RemoteContactComputer[];
 }

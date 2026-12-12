@@ -1,0 +1,56 @@
+# AICountly Remote desktop app: releases
+
+One entry per released version, newest first. This file is part of releasing, not an afterthought.
+
+## The rule (enforced, not advisory)
+
+1. **Every release has a new version number.** Raise it in all three places, which must agree:
+   `desktop/Cargo.toml` (`[workspace.package] version`), `desktop/package.json` and
+   `desktop/src-tauri/tauri.conf.json`. Use `major.minor.patch`: patch for fixes, minor for new
+   features, major for a new generation of the product.
+2. **Every release has an entry here**, headed `## <version>`, with two sections that each say
+   something real: `### What's new` (what a person can now do) and `### What changed` (what behaves
+   differently, fixes, and anything a person or support needs to know). Placeholders such as "TODO"
+   do not count.
+3. **A release that breaks either rule is blocked automatically** by
+   `desktop/scripts/release-gate.mjs`, which runs in:
+   - `desktop/scripts/windows/release-local.ps1` (the Windows build on the release PC),
+   - `.github/workflows/release-windows.yml` and `.github/workflows/release-macos.yml`,
+   - `.github/workflows/publish-downloads.yml` (notes only: nothing reaches the download site
+     without its entry).
+
+   A version that already has a release from a different build is refused, and so is a version
+   lower than one already released. The same version and build may be released again: that is the
+   other platform built from the same commit, or the signed build following the unsigned one.
+
+The build number (`yyyyMMddHHmm`, the commit's time in UTC) still identifies the exact build and is
+shown beside the version in the app. It is no longer what tells releases apart.
+
+## 2.0.0
+
+### What's new
+- Your account in the top right of every page: photo or initials and your name, and behind it your registered e-mail, masked mobile, Cust ID, a "Manage profile" button that opens your profile in Manage in the browser, and Sign out.
+- Contacts: click a contact to open its card; edit it there and the change is saved in the AICountly Contacts app; merge duplicate contacts; save one of a contact's computers as a favourite with your own name for it; remove old offline computers from a contact's list (and put them back).
+- A favourite can be named when it is saved from "Connect to a computer".
+- "Connect again" when a session ends, to reach the same computer without retyping its Remote ID.
+- Session history shows how each session ended, the details when it ended because of a fault, and the IP addresses involved.
+
+### What changed
+- The version number now goes up with every release and is shown with its build number in the app (it had stayed at 1.0.0 for every earlier release).
+- Sign out moved from the top bar into the account menu. It still signs out of this app only; the computer stays registered.
+- The Contacts page says "AICountly" instead of "AICOUNTLY".
+- Your name, masked mobile and photo in the account menu are refreshed when you use Remote on the web; until then the menu shows what the server already has, with initials in place of a photo.
+
+## 1.0.0
+
+Every release before 2.0.0 carried this version and differed only by build number.
+
+### What's new
+- Build 202612120506: the left menu in navy to royal blue with an amber mark on the current page, and Support and Settings under "Workspace tools".
+- Build 202612120350: Contacts, one Remote ID per computer, the workspace sign-in check when the app opens, updating from inside the app, the new logo and indigo theme.
+- Build 202612110405 (Windows) and 202612110504 (macOS): smoother screen sharing on slow connections.
+- Build 202612090301: Remote 2.0, with a permanent Remote ID, temporary passwords, favourites and the new workspace layout.
+
+### What changed
+- Build 202612120350: a computer that is installed again keeps its Remote ID instead of appearing as a new computer; outgoing sessions appear in history; the Enter key connects.
+- All of these builds were unsigned betas; Windows and macOS warn on first run.

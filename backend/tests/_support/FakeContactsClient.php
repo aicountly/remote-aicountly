@@ -13,7 +13,9 @@ use App\Domain\Contacts\ContactsUnavailable;
  * One address book per `ses_key`, as Contacts keeps one per person. `down()`
  * makes every question go unanswered, `refuseSession()` answers 401 and
  * `refuseCreates()` answers 400 to a create — which is how a test asserts that
- * none of them signs anybody out or is mistaken for "no contacts". What the
+ * none of them signs anybody out or is mistaken for "no contacts". An edit or a
+ * merge changes the book as Contacts would, and `refuseWritesTo()` makes it
+ * refuse one the way Contacts does. What the
  * real HTTP answers mean is pinned one layer down, in ContactsClientContractTest.
  */
 final class FakeContactsClient extends ContactsClient
@@ -30,6 +32,15 @@ final class FakeContactsClient extends ContactsClient
 
     /** @var list<array{sesKey: string, contact: array<string, mixed>, idempotencyKey: string}> */
     public array $created = [];
+
+    /** @var list<array{sesKey: string, id: string, patch: array<string, mixed>, expectedVersion: ?int}> */
+    public array $updated = [];
+
+    /** @var list<array{sesKey: string, into: string, from: string}> */
+    public array $merged = [];
+
+    /** @var array<string, array{0: int, 1: string, 2?: array<string, mixed>}> contact id => the refusal */
+    private array $refusals = [];
 
     public function __construct()
     {
@@ -51,6 +62,8 @@ final class FakeContactsClient extends ContactsClient
             'phones'           => [],
             'tags'             => [],
             'source'           => 'aicountly',
+            'note'             => null,
+            'version'          => 1,
         ];
         $this->books[$sesKey][] = $contact;
 
@@ -147,6 +160,93 @@ final class FakeContactsClient extends ContactsClient
         $this->created[] = ['sesKey' => $sesKey, 'contact' => $stored, 'idempotencyKey' => $idempotencyKey];
 
         return $stored;
+    }
+
+    /**
+     * Refuse the next writes to one contact the way Contacts would: an HTTP
+     * status, its error code and its details. Null takes the refusal away.
+     *
+     * @param array{0: int, 1: string, 2?: array<string, mixed>}|null $answer
+     */
+    public function refuseWritesTo(string $contactId, ?array $answer): void
+    {
+        if ($answer === null) {
+            unset($this->refusals[$contactId]);
+
+            return;
+        }
+        $this->refusals[$contactId] = $answer;
+    }
+
+    public function updateContact(string $sesKey, string $contactId, array $patch, ?int $expectedVersion): array
+    {
+        $this->answerOrFail('update:' . $contactId);
+        $this->refuseIfTold($contactId);
+
+        foreach ($this->books[$sesKey] ?? [] as $index => $contact) {
+            if ($contact['id'] !== $contactId) {
+                continue;
+            }
+            // If-Match, as Contacts checks it.
+            if ($expectedVersion !== null && $expectedVersion !== ($contact['version'] ?? 1)) {
+                throw new ContactsUnavailable('precondition_failed', 412, ['currentVersion' => $contact['version'] ?? 1]);
+            }
+            if (array_key_exists('displayName', $patch) && preg_match('/[<>=]/', (string) $patch['displayName']) === 1) {
+                throw new ContactsUnavailable('validation_failed', 400, ['fields' => ['displayName' => 'invalid']]);
+            }
+
+            $contact            = array_merge($contact, $patch);
+            $contact['version'] = ($contact['version'] ?? 1) + 1;
+
+            $this->books[$sesKey][$index] = $contact;
+            $this->updated[]              = ['sesKey' => $sesKey, 'id' => $contactId, 'patch' => $patch, 'expectedVersion' => $expectedVersion];
+
+            return $contact;
+        }
+
+        // Somebody else's contact is, to Contacts, no contact at all.
+        throw new ContactsUnavailable('not_found', 404);
+    }
+
+    public function mergeContacts(string $sesKey, string $intoId, string $fromId): array
+    {
+        $this->answerOrFail('merge:' . $intoId . ':' . $fromId);
+        $this->refuseIfTold($intoId);
+        $this->refuseIfTold($fromId);
+
+        $into = $this->getStored($sesKey, $intoId);
+        $from = $this->getStored($sesKey, $fromId);
+        if ($into === [] || $from === []) {
+            throw new ContactsUnavailable('not_found', 404);
+        }
+
+        // What Contacts does: the survivor gains what the other had; the other leaves the book.
+        foreach (['emails', 'phones'] as $key) {
+            $seen = array_map(static fn (array $e) => strtolower((string) $e['value']), $into[$key]);
+            foreach ($from[$key] as $entry) {
+                if (! in_array(strtolower((string) $entry['value']), $seen, true)) {
+                    $into[$key][] = $entry;
+                }
+            }
+        }
+        $into['version'] = ($into['version'] ?? 1) + 1;
+
+        $this->books[$sesKey] = array_values(array_filter(
+            array_map(static fn (array $c) => $c['id'] === $intoId ? $into : $c, $this->books[$sesKey]),
+            static fn (array $c) => $c['id'] !== $fromId,
+        ));
+        $this->merged[] = ['sesKey' => $sesKey, 'into' => $intoId, 'from' => $fromId];
+
+        return $into;
+    }
+
+    private function refuseIfTold(string $contactId): void
+    {
+        if (isset($this->refusals[$contactId])) {
+            [$status, $code] = $this->refusals[$contactId];
+
+            throw new ContactsUnavailable($code, $status, $this->refusals[$contactId][2] ?? []);
+        }
     }
 
     /** @return list<string> the calls of one kind, e.g. `create` */

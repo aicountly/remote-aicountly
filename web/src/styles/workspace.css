@@ -1077,6 +1077,110 @@
   opacity: 0.55;
 }
 
+.ws-contacts__pc-actions,
+.ws-contacts__fav,
+.ws-contacts__tidy,
+.ws-contacts__merge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ws-contacts__pc-actions,
+.ws-contacts__fav {
+  justify-content: flex-end;
+}
+
+.ws-contacts__fav .ws-input {
+  width: 220px;
+  max-width: 100%;
+}
+
+.ws-contacts__tidy:empty {
+  display: none;
+}
+
+/* Contacts: the tick column, the name that opens the card, and the card itself. */
+.ws-table .ws-contacts__tick {
+  width: 36px;
+  padding-right: 0;
+}
+
+.ws-contacts__name {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ws-contacts__name:hover strong,
+.ws-contacts__name:focus-visible strong {
+  text-decoration: underline;
+}
+
+.ws-contacts__done {
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ws-contacts__card {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 18px;
+  margin: 0 0 12px;
+}
+
+.ws-contacts__card dt {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.ws-contacts__card dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ws-contacts__card dd > span {
+  display: block;
+}
+
+.ws-contacts__note {
+  white-space: pre-wrap;
+}
+
+.ws-contacts__alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-inset);
+}
+
+.ws-contacts__alert p {
+  margin: 0;
+}
+
+.ws-contacts__keep {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
 /* --- Web only ------------------------------------------------------------------------------ */
 /* Web cards have no padding of their own (they use card__body); the workspace's cards do. */
 .ws-card {

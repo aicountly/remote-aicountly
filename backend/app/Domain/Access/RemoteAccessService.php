@@ -208,6 +208,11 @@ final class RemoteAccessService
                 $caller,
                 $caller->displayName,
                 ParticipantService::ROLE_VIEWER,
+                null,
+                null,
+                null,
+                // Kept on the seat, so the session's address list can say where the request came from.
+                \App\Domain\Session\SessionAddresses::requestIp(),
             );
 
             if ($credentialId !== null) {

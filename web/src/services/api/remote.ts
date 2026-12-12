@@ -27,6 +27,7 @@ import type {
   RemoteSession,
   ScopeType,
   SessionDetail,
+  SessionAddresses,
   SessionEvent,
   ShareMode,
   SignallingCredentials,
@@ -36,6 +37,8 @@ import type {
   RemoteAccessRequest,
   RemoteDevice,
   RemoteContact,
+  RemoteContactCard,
+  RemoteContactChange,
   RemoteContactComputers,
   RemoteContactPage,
   RemoteFavourite,
@@ -215,6 +218,11 @@ export function fetchSessionHistory(
 
 export function fetchSessionEvents(uuid: string): Promise<SessionEvent[]> {
   return apiFetch<SessionEvent[]>(`/sessions/${uuid}/events`)
+}
+
+/** The addresses involved in a session, for somebody who was in it or owns its computer (404 otherwise). */
+export function fetchSessionAddresses(uuid: string): Promise<SessionAddresses> {
+  return apiFetch<SessionAddresses>(`/sessions/${uuid}/addresses`)
 }
 
 export function submitFeedback(
@@ -699,6 +707,34 @@ export async function fetchContacts(
 /** The computers of a contact that may be asked: only after a session together, otherwise empty with a reason. */
 export function fetchContactComputers(contactId: string): Promise<RemoteContactComputers> {
   return apiFetch(`/contacts/${encodeURIComponent(contactId)}/computers`)
+}
+
+/**
+ * Take computers off this person's own list of a contact's computers. They are the contact's
+ * computers: nothing about them changes, and nobody else's list does.
+ */
+export function removeContactComputers(contactId: string, remoteIds: string[]): Promise<RemoteContactComputers> {
+  return apiFetch(`/contacts/${encodeURIComponent(contactId)}/computers/remove`, { method: 'POST', body: { remoteIds } })
+}
+
+/** Put computers back on this person's list of a contact's computers. */
+export function restoreContactComputers(contactId: string, remoteIds: string[]): Promise<RemoteContactComputers> {
+  return apiFetch(`/contacts/${encodeURIComponent(contactId)}/computers/restore`, { method: 'POST', body: { remoteIds } })
+}
+
+/** A contact's card, read from AICountly Contacts now. */
+export function fetchContactCard(contactId: string): Promise<{ contact: RemoteContactCard }> {
+  return apiFetch(`/contacts/${encodeURIComponent(contactId)}`)
+}
+
+/** Change a contact. The change is made in AICountly Contacts; Remote keeps no copy. */
+export function updateContact(contactId: string, change: RemoteContactChange): Promise<{ contact: RemoteContactCard }> {
+  return apiFetch(`/contacts/${encodeURIComponent(contactId)}`, { method: 'PATCH', body: change })
+}
+
+/** Merge `from` into `into`, in AICountly Contacts. `into` is the contact that stays. */
+export function mergeContacts(into: string, from: string): Promise<{ contact: RemoteContactCard | null; mergedId: string }> {
+  return apiFetch('/contacts/merge', { method: 'POST', body: { into, from } })
 }
 
 /** Add the people from recent sessions to the person's own AICOUNTLY Contacts, once each. */

@@ -161,6 +161,9 @@ jobs:
           echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
           echo "Build ${build} of ${REQUESTED_VERSION}, from ${GITHUB_SHA}; release tag ${tag}"
 
+          # No release without a new version number and its notes in desktop/RELEASES.md.
+          node desktop/scripts/release-gate.mjs --version "${REQUESTED_VERSION}" --build "${build}"
+
       # Named individually, and before the build, because a 40-minute build
       # that fails at the notarisation step helps nobody.
       - name: Check the signing and notarisation credentials are present

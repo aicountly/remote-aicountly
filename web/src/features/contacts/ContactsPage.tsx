@@ -1,37 +1,41 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { ArrowUpRight, Monitor, Search, UserRound, UsersRound } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowUpRight, Combine, Search, UserRound, UsersRound } from 'lucide-react'
 
 import { fetchContactComputers, fetchContacts, syncRemoteContacts } from '../../services/api/remote'
 import { RemoteApiError } from '../../services/api/client'
 import { getAppById, resolveAppOrigin } from '../../services/appLauncher'
-import type { RemoteContact, RemoteContactComputer, RemoteContactComputers, RemoteContactPage } from '../../types/remote'
-import { PageHead, connectNowPath, groupedRemoteId, remoteIdDigits } from '../workspace/Workspace'
+import type { RemoteContact, RemoteContactPage } from '../../types/remote'
+import { PageHead, connectNowPath } from '../workspace/Workspace'
+import ContactCardDialog from './ContactCardDialog'
+import ContactComputers, { type OpenedComputers } from './ContactComputers'
+import MergeContactsDialog from './MergeContactsDialog'
+import { failureText, nameOf } from './contactText'
 
 const PAGE_SIZE = 25
 
-type Opened =
-  | { id: string; state: 'loading' }
-  | { id: string; state: 'error'; message: string }
-  | { id: string; state: 'ready'; result: RemoteContactComputers }
-
-/** The AICOUNTLY Contacts app, for this environment (sandbox or production). */
+/** The AICountly Contacts app, for this environment (sandbox or production). */
 export function contactsAppUrl(): string {
   const app = getAppById('contacts')
   return app ? resolveAppOrigin(app) : 'https://contacts.aicountly.com'
 }
 
 /**
- * `/contacts` — the person's AICOUNTLY Contacts, in Remote.
+ * `/contacts` — the person's AICountly Contacts, in Remote.
  *
  * The contacts are the Contacts app's own: this page reads them through Remote's API and stores
  * nothing. Opening it also adds the people from recent Remote sessions to Contacts, once each.
+ *
+ * A contact's name opens its card, which is where it is edited. Ticking two or more contacts offers
+ * to merge them (the same person entered twice). Both are done in AICountly Contacts, live, through
+ * Remote's API; there is no copy here to change.
  *
  * "Connect" shows a contact's computers only when the two people have had a session together;
  * until then it asks for the Remote ID they tell you. With exactly one of their computers online
  * it goes straight to it. Either way it is the ordinary request by Remote ID, so the person at
  * that computer is asked first. There is no "ask all their computers": that would ring every one
- * of them and leave requests waiting on the ones nobody answered.
+ * of them and leave requests waiting on the ones nobody answered. "See computers" on the card opens
+ * the same list without going straight to anything, so that old computers can be taken off it.
  */
 export default function ContactsPage() {
   const navigate = useNavigate()
@@ -41,7 +45,13 @@ export default function ContactsPage() {
   const [reload, setReload] = useState(0)
   const [listing, setListing] = useState<{ contacts: RemoteContact[]; page: RemoteContactPage } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [opened, setOpened] = useState<Opened | null>(null)
+  const [opened, setOpened] = useState<OpenedComputers | null>(null)
+  const [card, setCard] = useState<RemoteContact | null>(null)
+  // Ticked for merging. Kept by id with the row itself, so that a search for the second one does
+  // not lose the first.
+  const [ticked, setTicked] = useState<RemoteContact[]>([])
+  const [merging, setMerging] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
   // People from recent sessions go into Contacts when the page opens. Best effort and silent: the
   // list is shown either way, and is read again only when somebody was actually added.
@@ -92,13 +102,13 @@ export default function ContactsPage() {
     }
   }, [search, page, reload])
 
-  async function connect(contact: RemoteContact) {
+  async function connect(contact: RemoteContact, straight = true) {
     setOpened({ id: contact.id, state: 'loading' })
     try {
       const result = await fetchContactComputers(contact.id)
       const available = result.computers.filter((computer) => computer.available)
       // Exactly one computer that can be asked: no need to choose.
-      if (available.length === 1) {
+      if (straight && available.length === 1) {
         navigate(connectNowPath(available[0].remoteId))
         return
       }
@@ -106,6 +116,10 @@ export default function ContactsPage() {
     } catch (err) {
       setOpened({ id: contact.id, state: 'error', message: failureText(err) })
     }
+  }
+
+  function tick(contact: RemoteContact, on: boolean) {
+    setTicked((list) => [...list.filter((entry) => entry.id !== contact.id), ...(on ? [contact] : [])])
   }
 
   const contacts = listing?.contacts ?? []
@@ -116,10 +130,10 @@ export default function ContactsPage() {
       <PageHead
         eyebrow="Workspace"
         title="Contacts"
-        lead="Your AICOUNTLY Contacts. People you have a Remote session with are added for you, and you can connect to their computers from here."
+        lead="Your AICountly Contacts. People you have a Remote session with are added for you, and you can connect to their computers from here. Open a contact to change it, or tick the same person entered twice to merge them."
         aside={
           <a className="btn btn--secondary" href={contactsAppUrl()} target="_blank" rel="noopener noreferrer">
-            Open AICOUNTLY Contacts <ArrowUpRight size={14} aria-hidden="true" />
+            Open AICountly Contacts <ArrowUpRight size={14} aria-hidden="true" />
           </a>
         }
       />
@@ -136,7 +150,30 @@ export default function ContactsPage() {
               aria-label="Search contacts"
             />
           </label>
+          {ticked.length > 0 ? (
+            <div className="ws-contacts__merge">
+              <span className="tiny muted">{ticked.length} ticked</span>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                disabled={ticked.length < 2}
+                title={ticked.length < 2 ? 'Tick at least two contacts to merge them' : undefined}
+                onClick={() => setMerging(true)}
+              >
+                <Combine size={14} aria-hidden="true" /> Merge ticked contacts
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTicked([])}>
+                Clear
+              </button>
+            </div>
+          ) : null}
         </div>
+
+        {notice !== null ? (
+          <p className="ws-contacts__done" role="status">
+            {notice}
+          </p>
+        ) : null}
 
         {error !== null ? (
           <div className="ws-contacts__notice" role="alert">
@@ -155,10 +192,10 @@ export default function ContactsPage() {
               <div className="ws-emptycard">
                 <UsersRound size={18} aria-hidden="true" />
                 <p>
-                  You have no contacts yet. Contacts are kept in the AICOUNTLY Contacts app: add people there, and
+                  You have no contacts yet. Contacts are kept in the AICountly Contacts app: add people there, and
                   anyone you have a Remote session with is added for you.{' '}
                   <a className="ws-link" href={contactsAppUrl()} target="_blank" rel="noopener noreferrer">
-                    Open AICOUNTLY Contacts
+                    Open AICountly Contacts
                   </a>
                 </p>
               </div>
@@ -168,9 +205,12 @@ export default function ContactsPage() {
           <table className="ws-table">
             <thead>
               <tr>
+                <th scope="col" className="ws-contacts__tick">
+                  <span className="sr-only">Tick to merge</span>
+                </th>
                 <th scope="col">Name</th>
                 <th scope="col">Email or phone</th>
-                <th scope="col">AICOUNTLY Remote</th>
+                <th scope="col">AICountly Remote</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -183,13 +223,29 @@ export default function ContactsPage() {
 
                 return [
                   <tr key={contact.id}>
+                    <td className="ws-contacts__tick">
+                      <input
+                        type="checkbox"
+                        aria-label={`Tick ${name} to merge`}
+                        checked={ticked.some((entry) => entry.id === contact.id)}
+                        onChange={(event) => tick(contact, event.target.checked)}
+                      />
+                    </td>
                     <td>
                       <span className="ws-table__name">
                         <span className="ws-fav__icon" aria-hidden="true">
                           <UserRound size={16} />
                         </span>
                         <span>
-                          <strong>{name}</strong>
+                          <button
+                            type="button"
+                            className="ws-contacts__name"
+                            aria-haspopup="dialog"
+                            title="Open this contact"
+                            onClick={() => setCard(contact)}
+                          >
+                            <strong>{name}</strong>
+                          </button>
                           <small>{contact.organisationName ?? ''}</small>
                         </span>
                       </span>
@@ -217,11 +273,12 @@ export default function ContactsPage() {
                   </tr>,
                   isOpen && opened ? (
                     <tr key={`${contact.id}-computers`} className="ws-contacts__open">
-                      <td colSpan={4}>
+                      <td colSpan={5}>
                         <ContactComputers
                           name={name}
                           opened={opened}
                           onConnect={(remoteId) => navigate(connectNowPath(remoteId))}
+                          onChanged={(result) => setOpened({ id: contact.id, state: 'ready', result })}
                           onClose={() => setOpened(null)}
                         />
                       </td>
@@ -257,167 +314,49 @@ export default function ContactsPage() {
           </div>
         ) : null}
       </section>
-    </div>
-  )
-}
 
-/** What "Connect" on a contact opens: their computers, or the box for the Remote ID they tell you. */
-function ContactComputers({
-  name,
-  opened,
-  onConnect,
-  onClose,
-}: {
-  name: string
-  opened: Opened
-  onConnect: (remoteId: string) => void
-  onClose: () => void
-}) {
-  const close = (
-    <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-      Close
-    </button>
-  )
-
-  if (opened.state === 'loading') {
-    return <p className="empty">Looking for {name}’s computers…</p>
-  }
-
-  if (opened.state === 'error') {
-    return (
-      <div className="ws-contacts__panel" role="alert">
-        <p className="empty">{opened.message}</p>
-        {close}
-      </div>
-    )
-  }
-
-  const { computers, reason } = opened.result
-
-  if (reason === 'YOURSELF') {
-    return (
-      <div className="ws-contacts__panel">
-        <p className="empty">
-          This is your own card. Your computers are under{' '}
-          <Link className="ws-link" to="/devices">
-            My devices
-          </Link>
-          .
-        </p>
-        {close}
-      </div>
-    )
-  }
-
-  if (computers.length === 0) {
-    return (
-      <div className="ws-contacts__panel">
-        <div>
-          <p className="ws-contacts__ask">
-            {reason === 'NO_SHARED_SESSION'
-              ? `Ask ${name} for their Remote ID`
-              : `${name} has no computer signed in to AICOUNTLY Remote right now`}
-          </p>
-          <p className="field__hint">
-            {reason === 'NO_SHARED_SESSION'
-              ? 'Their computers are listed here once the two of you have had a session. Until then, connect with the Remote ID they tell you.'
-              : 'If they tell you a Remote ID, you can connect with it here.'}
-          </p>
-          <RemoteIdBox name={name} onConnect={onConnect} />
-        </div>
-        {close}
-      </div>
-    )
-  }
-
-  const anyAvailable = computers.some((computer) => computer.available)
-
-  return (
-    <div className="ws-contacts__panel">
-      <div className="ws-contacts__pcs">
-        <p className="ws-contacts__ask">
-          {anyAvailable ? `Choose one of ${name}’s computers` : `None of ${name}’s computers is online right now`}
-        </p>
-        <ul className="ws-contacts__list">
-          {computers.map((computer) => (
-            <li key={computer.remoteId} className={`ws-contacts__pc${computer.available ? '' : ' ws-contacts__pc--off'}`}>
-              <span className="ws-table__name">
-                <span className="ws-fav__icon" aria-hidden="true">
-                  <Monitor size={16} />
-                </span>
-                <span>
-                  <strong>{computer.name}</strong>
-                  <small className="ws-mono">
-                    {[computer.operatingSystem, computer.remoteId].filter(Boolean).join(' · ')}
-                  </small>
-                </span>
-              </span>
-              <span className="ws-state">
-                <span className={`ws-dot ${computer.available ? 'ws-dot--ok' : 'ws-dot--off'}`} aria-hidden="true" />
-                {stateOf(computer)}
-              </span>
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
-                disabled={!computer.available}
-                aria-label={`Connect to ${computer.name}`}
-                onClick={() => onConnect(computer.remoteId)}
-              >
-                Connect <ArrowUpRight size={14} aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="field__hint">The person at that computer is asked first.</p>
-      </div>
-      {close}
-    </div>
-  )
-}
-
-function RemoteIdBox({ name, onConnect }: { name: string; onConnect: (remoteId: string) => void }) {
-  const [digits, setDigits] = useState('')
-  const ready = digits.length === 9
-
-  return (
-    <form
-      className="ws-connect__form"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (ready) onConnect(digits)
-      }}
-    >
-      <label className="field ws-connect__field">
-        <span className="field__label">Remote ID</span>
-        <input
-          className="ws-input"
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="e.g. 391 825 074"
-          aria-label={`Remote ID of ${name}`}
-          value={groupedRemoteId(digits)}
-          onChange={(event) => setDigits(remoteIdDigits(event.target.value))}
+      {card ? (
+        <ContactCardDialog
+          key={card.id}
+          contact={card}
+          appUrl={contactsAppUrl()}
+          onClose={() => setCard(null)}
+          onSaved={(saved) => {
+            setNotice(`${nameOf(saved)} was saved to AICountly Contacts.`)
+            setTicked((list) => list.map((entry) => (entry.id === saved.id ? { ...entry, ...saved } : entry)))
+            setReload((count) => count + 1)
+          }}
+          onConnect={() => {
+            setCard(null)
+            void connect(card)
+          }}
+          onComputers={() => {
+            setCard(null)
+            void connect(card, false)
+          }}
         />
-      </label>
-      <button type="submit" className="btn btn--primary ws-connect__go" disabled={!ready}>
-        Connect <ArrowUpRight size={15} aria-hidden="true" />
-      </button>
-    </form>
+      ) : null}
+
+      {merging && ticked.length > 0 ? (
+        <MergeContactsDialog
+          contacts={ticked}
+          onClose={() => setMerging(false)}
+          onMerged={(mergedId) => {
+            setTicked((list) => list.filter((entry) => entry.id !== mergedId))
+            setOpened((current) => (current?.id === mergedId ? null : current))
+            setReload((count) => count + 1)
+          }}
+          onDone={(kept, count) => {
+            setMerging(false)
+            setTicked([])
+            setNotice(
+              count === 1
+                ? `1 contact was merged into ${nameOf(kept)} in AICountly Contacts.`
+                : `${count} contacts were merged into ${nameOf(kept)} in AICountly Contacts.`,
+            )
+          }}
+        />
+      ) : null}
+    </div>
   )
-}
-
-function nameOf(contact: RemoteContact): string {
-  return contact.displayName || contact.emails[0] || contact.phones[0] || 'Unnamed contact'
-}
-
-function stateOf(computer: RemoteContactComputer): string {
-  if (!computer.online) return 'Offline'
-  return computer.acceptingRequests ? 'Online' : 'Online · not taking requests'
-}
-
-function failureText(err: unknown): string {
-  if (err instanceof RemoteApiError && err.code === 'CONTACTS_UNAVAILABLE') {
-    return 'Contacts could not answer just now. You are still signed in. Try again in a moment.'
-  }
-  return err instanceof RemoteApiError ? err.message : 'Your contacts could not be loaded. Try again in a moment.'
 }

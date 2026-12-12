@@ -84,6 +84,75 @@ final class ContactsClientContractTest extends CIUnitTestCase
         );
     }
 
+    public function testAnEditIsAPartialUpdateAsTheCallerThatCarriesTheVersionItWasMadeAgainst(): void
+    {
+        $id           = '0b5f6b0e-6d0c-4f6e-9f43-0d6a1c1f2a10';
+        $this->answer = [200, ['etag' => 'W/"8"'], '{"status":1,"data":{"id":"' . $id . '","displayName":"Arjun S","version":8}}'];
+
+        $saved = $this->client()->updateContact('ses-meera', $id, ['displayName' => 'Arjun S', 'organizationName' => null], 7);
+
+        $this->assertSame(8, $saved['version']);
+        $request = $this->sent[0];
+        $this->assertSame('PATCH', $request['method']);
+        $this->assertSame('https://contacts.example.test/api/contacts/' . $id, $request['url']);
+        $this->assertSame('{"displayName":"Arjun S","organizationName":null}', $request['body']);
+        $this->assertContains('If-Match: W/"7"', $request['headers']);
+        $this->assertContains('Authorization: Bearer ses-meera', $request['headers']);
+
+        // Without a version nothing is claimed about what the card was.
+        $this->client()->updateContact('ses-meera', $id, ['displayName' => 'Arjun S'], null);
+        $this->assertSame([], array_filter($this->sent[1]['headers'], static fn (string $h) => str_starts_with($h, 'If-Match')));
+
+        // What Contacts refuses comes back with its code and what it said about the fields.
+        $this->answer = [400, [], '{"status":0,"error":{"code":"validation_failed","message":"displayName: invalid","details":{"fields":{"displayName":"invalid"}}}}'];
+        try {
+            $this->client()->updateContact('ses-meera', $id, ['displayName' => '<b>'], null);
+            $this->fail('Expected the edit to be refused.');
+        } catch (ContactsUnavailable $e) {
+            $this->assertSame([400, 'validation_failed', ['fields' => ['displayName' => 'invalid']]], [$e->httpStatus, $e->reason, $e->details]);
+        }
+
+        $this->answer = [412, [], '{"status":0,"error":{"code":"precondition_failed","message":"Changed","details":{"currentVersion":9}}}'];
+        try {
+            $this->client()->updateContact('ses-meera', $id, ['displayName' => 'Arjun'], 7);
+            $this->fail('Expected the edit to be refused.');
+        } catch (ContactsUnavailable $e) {
+            $this->assertSame(412, $e->httpStatus);
+        }
+    }
+
+    public function testAMergeIsPostedAsTheCallerAndAnswersWithTheSurvivor(): void
+    {
+        $into         = '0b5f6b0e-6d0c-4f6e-9f43-0d6a1c1f2a10';
+        $from         = '1c6a7c1f-7e1d-4a7f-8a54-1e7b2d2a3b21';
+        $this->answer = [200, [], '{"status":1,"data":{"survivor":{"id":"' . $into . '","displayName":"Ashish Jalota"},"mergedId":"' . $from . '"}}'];
+
+        $survivor = $this->client()->mergeContacts('ses-meera', $into, $from);
+
+        $this->assertSame($into, $survivor['id']);
+        $request = $this->sent[0];
+        $this->assertSame('POST', $request['method']);
+        $this->assertSame('https://contacts.example.test/api/contacts/merge', $request['url']);
+        $this->assertSame('{"into":"' . $into . '","from":"' . $from . '"}', $request['body']);
+        $this->assertContains('Authorization: Bearer ses-meera', $request['headers']);
+        $this->assertSame([], array_filter($request['headers'], static fn (string $h) => str_starts_with($h, 'X-AIC-Service')));
+
+        foreach ([
+            [404, 'not_found', 404],
+            [409, 'merge_conflict', 409],
+            [409, 'contact_merged', 409],
+            [503, 'service_unavailable', 503],
+        ] as [$status, $code, $expected]) {
+            $this->answer = [$status, [], '{"status":0,"error":{"code":"' . $code . '","message":"No"}}'];
+            try {
+                $this->client()->mergeContacts('ses-meera', $into, $from);
+                $this->fail('Expected the merge to be refused.');
+            } catch (ContactsUnavailable $e) {
+                $this->assertSame([$expected, $code], [$e->httpStatus, $e->reason]);
+            }
+        }
+    }
+
     public function testAContactThatDoesNotExistIsNullNotAnOutage(): void
     {
         $this->answer = [404, [], '{"status":0,"error":{"code":"not_found","message":"Contact not found"}}'];

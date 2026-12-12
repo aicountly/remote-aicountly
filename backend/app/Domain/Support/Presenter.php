@@ -91,10 +91,12 @@ final class Presenter
     }
 
     /**
+     * `$viewerUserId` is who the session is being presented to, so `outcome` can say "Ended by you".
+     *
      * @param  array<string, mixed> $row
      * @return array<string, mixed>
      */
-    public static function session(array $row, bool $includeAudit = false): array
+    public static function session(array $row, bool $includeAudit = false, ?int $viewerUserId = null): array
     {
         $startedAt = $row['started_at'] ?? null;
         $endedAt   = $row['ended_at'] ?? null;
@@ -141,6 +143,8 @@ final class Presenter
             'createdAt'  => Clock::iso($row['created_at'] ?? null),
             'durationSeconds' => $duration,
             'endReason'  => $row['end_reason'] ?? null,
+            // How it ended, in plain language: { code, label, fault, detail, at } (SessionEndCause).
+            'outcome'    => \App\Domain\Session\SessionEndCause::outcome($row, $viewerUserId),
             // Remote 2.0: how the session came about, and — for a request by Remote ID — the computer's answer.
             'accessMode'       => (string) ($row['access_mode'] ?? 'ATTENDED'),
             'hostDecision'     => $row['host_decision'] ?? null,
@@ -588,6 +592,11 @@ final class Presenter
                 : null,
             'peers'           => array_values(array_map('strval', (array) ($row['peers'] ?? []))),
             'controlled'      => self::bool($row['controlled'] ?? false),
+            // How it ended, as the session history has it; "you" is the computer's owner.
+            'outcome'         => \App\Domain\Session\SessionEndCause::outcome(
+                $row,
+                isset($row['viewer_user_id']) ? (int) $row['viewer_user_id'] : null,
+            ),
         ];
     }
 

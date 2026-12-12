@@ -184,6 +184,13 @@ jobs:
             exit 1
           fi
 
+      # Nothing is published without its entry in desktop/RELEASES.md: what is new and what changed.
+      - name: Check the release notes are written
+        if: inputs.mode != 'check-access'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node desktop/scripts/release-gate.mjs --version "${VERSION}" --notes-only
+
       - name: Fetch the signed release
         if: inputs.mode != 'check-access'
         env:

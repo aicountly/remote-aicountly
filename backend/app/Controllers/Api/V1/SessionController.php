@@ -9,6 +9,7 @@ use App\Domain\Audit\EventType;
 use App\Domain\Policy\PermissionCatalog;
 use App\Domain\Support\ApiException;
 use App\Domain\Support\Presenter;
+use App\Domain\Session\SessionAddresses;
 use App\Domain\Session\SessionService;
 use CodeIgniter\HTTP\ResponseInterface;
 use Config\Services;
@@ -251,6 +252,8 @@ class SessionController extends BaseApiController
             $session,
             $this->identity(),
             $this->optionalString($this->body(), 'reason', 40) ?? 'ENDED_BY_USER',
+            // With `reason` CONNECTION_LOST or ERROR: what failed, for the history (SessionEndCause).
+            $this->optionalString($this->body(), 'detail', 500),
         );
 
         return $this->ok($this->detail($updated));
@@ -271,10 +274,31 @@ class SessionController extends BaseApiController
             'offset'        => (int) ($this->request->getGet('offset') ?? 0),
         ]);
 
+        $viewer = $this->identity()->id;
+
         return $this->ok(
-            array_map(static fn (array $row) => Presenter::session($row), $result['items']),
+            array_map(static fn (array $row) => Presenter::session($row, false, $viewer), $result['items']),
             ['total' => $result['total']],
         );
+    }
+
+    /**
+     * `GET /sessions/{uuid}/addresses` — the network addresses involved in a session, and whose each is.
+     *
+     * Only for somebody who took part in it or owns the computer it was with; anybody else gets the same 404
+     * as for a session that does not exist ({@see SessionAddresses}).
+     */
+    public function addresses(string $uuid): ResponseInterface
+    {
+        $identity  = $this->identity();
+        $session   = Services::sessionService()->findForUser($uuid, $identity);
+        $addresses = new SessionAddresses(db_connect());
+
+        if (! $addresses->mayRead($session, $identity->id)) {
+            throw ApiException::notFound('That Remote session could not be found.');
+        }
+
+        return $this->ok(['sessionUuid' => (string) $session['uuid']] + $addresses->for($session, $identity->id));
     }
 
     /** `GET /sessions/{uuid}/events` */
@@ -384,7 +408,7 @@ class SessionController extends BaseApiController
 
         $isHost = $identity !== null && (int) $session['owner_user_id'] === $identity->id;
 
-        $resource = Presenter::session($session, $includeAudit);
+        $resource = Presenter::session($session, $includeAudit, $identity?->id);
         $resource['companyName'] ??= $session['company_id'] !== null
             ? Services::policyResolver()->companyName((int) $session['company_id'])
             : null;
@@ -404,6 +428,9 @@ class SessionController extends BaseApiController
         }
         $resource['me'] = $me !== null ? Presenter::participant($me) : null;
 
+        // What "Connect again" needs to ask the same computer again, for the person who connected to it.
+        $resource['reconnect'] = $identity !== null ? $this->reconnectFor($session, $me, $identity->id) : null;
+
         // Only the host needs the pending queue and the invitation list — they
         // are the only person who can act on either (§71).
         if ($isHost) {
@@ -418,6 +445,52 @@ class SessionController extends BaseApiController
         }
 
         return $resource;
+    }
+
+    /**
+     * How the caller can connect to the same computer again, or null when there is no computer to ask.
+     *
+     * Nothing is connected by this: it names what the ordinary connect screens need — the computer's Remote ID
+     * and the mode asked for (`POST /remote/connect`, where the computer is asked again), or, for a session
+     * the caller started on their own computer with nobody at it, that computer (`POST /devices/{uuid}/connect`,
+     * with its two-step check). A session joined by a code has neither: its code died with it.
+     *
+     * @param  array<string, mixed>      $session
+     * @param  array<string, mixed>|null $me
+     * @return array<string, mixed>|null
+     */
+    private function reconnectFor(array $session, ?array $me, int $userId): ?array
+    {
+        if (($session['device_id'] ?? null) === null || $me === null
+            || ($me['device_id'] ?? null) !== null || Presenter::bool($me['is_host'] ?? false)) {
+            return null;
+        }
+
+        $device = Services::deviceService()->findById((int) $session['device_id']);
+        if ($device === null || (string) $device['status'] !== \App\Domain\Device\DeviceService::STATUS_ACTIVE) {
+            return null;
+        }
+
+        $accessMode = (string) ($session['access_mode'] ?? 'ATTENDED');
+
+        if ($accessMode === 'REQUEST' && ! empty($device['remote_id'])) {
+            return [
+                'kind'         => 'REMOTE_ID',
+                'remoteId'     => \App\Domain\Access\RemoteIds::format((string) $device['remote_id']),
+                'mode'         => Presenter::bool($session['requested_control'] ?? false) ? 'CONTROL' : 'VIEW',
+                'computerName' => (string) $device['device_name'],
+            ];
+        }
+
+        if ($accessMode === 'UNATTENDED' && (int) $session['initiator_user_id'] === $userId) {
+            return [
+                'kind'         => 'OWN_COMPUTER',
+                'deviceUuid'   => (string) $device['uuid'],
+                'computerName' => (string) $device['device_name'],
+            ];
+        }
+
+        return null;
     }
 
     /**

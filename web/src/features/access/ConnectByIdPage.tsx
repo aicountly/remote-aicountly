@@ -38,6 +38,7 @@ export default function ConnectByIdPage() {
   const [withPassword, setWithPassword] = useState(false)
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(false)
+  const [favouriteName, setFavouriteName] = useState('')
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState<RemoteApiError | null>(null)
 
@@ -93,7 +94,9 @@ export default function ConnectByIdPage() {
       // Best effort: the computer's own poll finds the request anyway.
       if (result.deviceInvite) void nudgeDevice(result.deviceInvite)
       if (remember && !alreadySaved) {
-        await saveFavourite(digits).catch(() => undefined)
+        // With no name given, the API names it "Computer <Remote ID>".
+        const label = favouriteName.trim()
+        await (label !== '' ? saveFavourite(digits, label) : saveFavourite(digits)).catch(() => undefined)
       }
       setPassword('')
       navigate(`/room/${result.session.uuid}`)
@@ -208,6 +211,27 @@ export default function ConnectByIdPage() {
                 <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
                 <span>Save this Remote ID to my computers list</span>
               </label>
+            ) : null}
+
+            {!alreadySaved && remember ? (
+              <div className="field">
+                <label className="field__label" htmlFor="favourite-name">
+                  Favourite name
+                </label>
+                <input
+                  id="favourite-name"
+                  className="input"
+                  autoComplete="off"
+                  maxLength={80}
+                  value={favouriteName}
+                  onChange={(event) => setFavouriteName(event.target.value)}
+                  placeholder="e.g. Office PC"
+                  aria-describedby="favourite-name-hint"
+                />
+                <p id="favourite-name-hint" className="field__hint">
+                  The name this computer has in your saved computers. You can change it later.
+                </p>
+              </div>
             ) : null}
 
             <button

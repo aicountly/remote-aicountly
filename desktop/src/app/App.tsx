@@ -33,6 +33,7 @@ import type {
 } from '../types/agent'
 import { activeCompanion, activeSession, codecReady, isEnrolled, isUsable } from '../types/agent'
 import { WelcomeScreen } from '../features/welcome/WelcomeScreen'
+import { useOwnerAccount } from './AccountMenu'
 import { Sidebar, TopBar, type WorkspacePage } from './Shell'
 import {
   DevicesPage,
@@ -584,6 +585,11 @@ export default function App() {
     if (screen === 'home' || screen === 'favourites') reloadFavourites()
   }, [screen, signedOut, reloadComputers, reloadFavourites])
 
+  // Who is signed in, for the top bar. Read again after a workspace sign-in or sign-out, when the
+  // server may have just refreshed the name, mobile and photo.
+  const account = useOwnerAccount(!signedOut, workspaceSignIn)
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+
   const needsScreenRecording =
     about?.platform === 'macOS' && permissions !== null && !isUsable(permissions.screen_capture)
 
@@ -671,6 +677,7 @@ export default function App() {
         theme={theme}
         onSwitchTheme={switchTheme}
         version={about?.version ?? state.agentVersion}
+        build={about?.build ?? null}
       />
 
       <div className="ws-body">
@@ -679,7 +686,9 @@ export default function App() {
           portalTitle={portalTitle}
           onHome={() => selectScreen('home')}
           tools={portalMode && portalOnOwnPage ? <PortalTools /> : null}
+          account={signedOut ? undefined : account}
           onSignOut={!signedOut && !workspaceSignIn ? signOutOfApp : undefined}
+          onAccountMenu={setAccountMenuOpen}
           busy={busy}
         />
 
@@ -822,7 +831,7 @@ export default function App() {
             <PortalView
               path={portalPath}
               navigateKey={portalHome}
-              hidden={updatePrompt || decisionWaiting}
+              hidden={updatePrompt || decisionWaiting || accountMenuOpen}
               signInPage={!portalOnOwnPage}
             />
           ) : screen === 'devices' ? (

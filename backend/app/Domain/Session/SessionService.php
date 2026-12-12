@@ -407,6 +407,9 @@ class SessionService
             return $row;
         }
 
+        // Before anything is closed: whether a connection in it had already dropped (SessionEndCause).
+        $ending = SessionEndCause::forExpiry($this->db, $row);
+
         // whereNotIn, not a hand-written NOT IN: Postgres reads double quotes
         // as identifiers, so `status NOT IN ("ENDED")` asks for a column named
         // ENDED and errors instead of matching anything.
@@ -422,16 +425,20 @@ class SessionService
                 'status'       => SessionStatus::EXPIRED,
                 'ended_at'     => $endedAt = Clock::now(),
                 'end_reason'   => 'EXPIRED',
+                'end_cause'    => $ending['cause'],
+                'end_detail'   => $ending['detail'],
                 'session_code' => null,
                 'updated_at'   => Clock::now(),
             ]);
 
-        $this->audit->recordEvent((int) $row['id'], EventType::SESSION_EXPIRED, null, 'SYSTEM');
+        $this->audit->recordEvent((int) $row['id'], EventType::SESSION_EXPIRED, null, 'SYSTEM', null, ['cause' => $ending['cause']]);
         $this->releaseRelay($row);
 
         $row['status']       = SessionStatus::EXPIRED;
         $row['session_code'] = null;
         $row['end_reason']   = 'EXPIRED';
+        $row['end_cause']    = $ending['cause'];
+        $row['end_detail']   = $ending['detail'];
         // What was just written, so the read that expired it shows how long it ran — the summary said "Duration —".
         $row['ended_at']     = $endedAt;
 
@@ -512,11 +519,16 @@ class SessionService
             'ended_at'         => Clock::now(),
             'ended_by_user_id' => $actorUserId,
             'end_reason'       => substr($reason, 0, 40),
+            // Every reason passed here is its own cause (declined, withdrawn, stop-all, computer removed).
+            'end_cause'        => SessionEndCause::ofReason($reason),
             'session_code'     => null,
         ]);
 
         $this->closeOut($updated);
-        $this->audit->record($updated, $eventType, $actorUserId, $actorType, null, null, ['reason' => $reason]);
+        $this->audit->record($updated, $eventType, $actorUserId, $actorType, null, null, [
+            'reason' => $reason,
+            'cause'  => SessionEndCause::ofReason($reason),
+        ]);
 
         return $updated;
     }
@@ -633,9 +645,13 @@ class SessionService
      * screen-sharing session you are in would be a worse failure than an
      * over-permissive one.
      *
+     * How it ended is recorded with it (`end_cause`, `end_detail` — {@see SessionEndCause}): a client may say the
+     * end is a fault and give a `$detail`, and an End pressed while a connection in the session was down is
+     * recorded as the connection having been lost. Who pressed End is recorded either way.
+     *
      * @param array<string, mixed> $session
      */
-    public function end(array $session, RemoteIdentity $identity, string $reason = 'ENDED_BY_USER'): array
+    public function end(array $session, RemoteIdentity $identity, string $reason = 'ENDED_BY_USER', ?string $detail = null): array
     {
         if (SessionStatus::isTerminal((string) $session['status'])) {
             return $session; // Idempotent: ending an ended session is fine.
@@ -646,10 +662,15 @@ class SessionService
             throw ApiException::forbidden('SESSION_END_DENIED', 'You are not part of this Remote session.');
         }
 
+        // Read before the session is closed: closing marks everybody in it as having left.
+        $ending = SessionEndCause::forEnd($this->db, $session, $reason, $detail);
+
         $updated = $this->transition($session, SessionStatus::ENDED, [
             'ended_at'         => Clock::now(),
             'ended_by_user_id' => $identity->id,
             'end_reason'       => $reason,
+            'end_cause'        => $ending['cause'],
+            'end_detail'       => $ending['detail'],
             // The code must stop working the instant the session does (§6E).
             'session_code'     => null,
         ]);
@@ -658,6 +679,7 @@ class SessionService
 
         $this->audit->record($updated, EventType::SESSION_ENDED, $identity->id, 'USER', null, null, [
             'reason'          => $reason,
+            'cause'           => $ending['cause'],
             'durationSeconds' => $this->durationSeconds($updated),
         ]);
 
