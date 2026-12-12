@@ -8,7 +8,7 @@ import {
   Clock3,
   Contact,
   Home,
-  LifeBuoy,
+  Headset,
   Monitor,
   ScrollText,
   Search,
@@ -167,7 +167,8 @@ function SignedInShell() {
 
 
   // Remote 2.0: the desktop app's pages, in its order. Session codes are under Support.
-  const navItems: { to: string; key: Section; label: string; icon: typeof Home; count?: number | null }[] = [
+  type NavItem = { to: string; key: Section; label: string; icon: typeof Home; count?: number | null }
+  const navItems: NavItem[] = [
     { to: '/', key: 'home', label: 'Home', icon: Home },
     // Only for somebody who has a reason to see it: registering, managing or
     // connecting to a machine (§52).
@@ -175,7 +176,10 @@ function SignedInShell() {
     { to: '/favourites', key: 'favourites', label: 'Favourites', icon: Star },
     { to: '/contacts', key: 'contacts', label: 'Contacts', icon: Contact },
     { to: '/sessions', key: 'history', label: 'Session history', icon: Clock3 },
-    { to: '/help', key: 'support', label: 'Support', icon: LifeBuoy },
+  ]
+  // Help, administration and settings, apart from the places a person works in.
+  const toolItems: NavItem[] = [
+    { to: '/help', key: 'support', label: 'Support', icon: Headset },
     ...(showAdministration
       ? [
           { to: '/admin/policy', key: 'admin-policy' as const, label: 'Remote policy', icon: ShieldCheck },
@@ -226,42 +230,53 @@ function SignedInShell() {
       </a>
 
       <aside className="ws-side" aria-label="AICOUNTLY Remote">
-        <div className="ws-brand">
-          <img className="ws-brand__mark" src={remoteLogo} alt="" width={38} height={38} />
-          <div>
-            <p className="ws-brand__name">AICOUNTLY Remote</p>
-            <p className="ws-brand__tag">Your connected workspace</p>
+        {/* Everything above the footer scrolls when the window is short; the footer stays put. */}
+        <div className="ws-side__scroll">
+          <div className="ws-brand">
+            <img className="ws-brand__mark" src={remoteLogo} alt="" width={50} height={50} draggable={false} />
+            <div>
+              <p className="ws-brand__name">AICOUNTLY Remote</p>
+              <p className="ws-brand__tag">Your connected workspace</p>
+            </div>
           </div>
-        </div>
 
-        <div className="ws-account" title={`${workspaceName} · ${scopeLabel}`}>
-          <span className="ws-account__avatar" aria-hidden="true">
-            {workspaceName.charAt(0).toUpperCase()}
-          </span>
-          <span className="ws-account__text">
-            <strong>{workspaceName}</strong>
-            <small>{scopeLabel} · signed in on this browser</small>
-          </span>
-        </div>
+          <div className="ws-account" title={`${workspaceName} · ${scopeLabel}`}>
+            <span className="ws-account__avatar" aria-hidden="true">
+              {workspaceName.charAt(0).toUpperCase()}
+            </span>
+            <span className="ws-account__text">
+              <strong>{workspaceName}</strong>
+              <small>{scopeLabel} · signed in on this browser</small>
+            </span>
+            <span className="ws-dot ws-account__dot ws-dot--ok" aria-hidden="true" />
+          </div>
 
-        <p className="ws-side__label">Workspace</p>
-        <nav className="ws-nav" aria-label="Workspace">
-          {navItems.map(({ to, label, icon: Icon, key, count }) => (
-            <Link
-              key={to}
-              to={to}
-              title={label}
-              className={`ws-nav__item${section === key ? ' ws-nav__item--active' : ''}`}
-              aria-current={section === key ? 'page' : undefined}
-            >
-              <span className="ws-nav__icon" aria-hidden="true">
-                <Icon size={17} />
-              </span>
-              {label}
-              {count ? <span className="ws-nav__count">{count}</span> : null}
-            </Link>
-          ))}
-        </nav>
+          <nav className="ws-nav" aria-label="Workspace">
+            {[
+              { heading: 'Workspace', items: navItems },
+              { heading: 'Workspace tools', items: toolItems },
+            ].map(({ heading, items }) => (
+              <div className="ws-nav__group" key={heading}>
+                <p className="ws-side__label">{heading}</p>
+                {items.map(({ to, label, icon: Icon, key, count }) => (
+                  <Link
+                    key={to}
+                    to={to}
+                    title={label}
+                    className={`ws-nav__item${section === key ? ' ws-nav__item--active' : ''}`}
+                    aria-current={section === key ? 'page' : undefined}
+                  >
+                    <span className="ws-nav__icon" aria-hidden="true">
+                      <Icon size={19} />
+                    </span>
+                    <span className="ws-nav__label">{label}</span>
+                    {count ? <span className="ws-nav__count">{count}</span> : null}
+                  </Link>
+                ))}
+              </div>
+            ))}
+          </nav>
+        </div>
 
         <div className="ws-side__bottom">
           <div className="ws-side__status">
@@ -272,7 +287,7 @@ function SignedInShell() {
             </span>
           </div>
           <AnalyticsPreferencesButton className="btn btn--ghost btn--sm shell__nav-preferences" />
-          <p className="ws-side__foot">Remote 2.0 · web</p>
+          <p className="ws-side__foot">AICOUNTLY Remote · web</p>
         </div>
       </aside>
 

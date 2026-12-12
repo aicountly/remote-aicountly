@@ -37,20 +37,22 @@
   --brand-soft: #e8eafa;
   --brand-border: #c5caf3;
   --lavender: #c5caf3;
-  --sidebar-bg: #2f39ad;
-  /* The left menu is the mark's own indigo, lit from the top like its tile. */
-  --sidebar-fill: radial-gradient(120% 55% at 0% 0%, rgba(255, 255, 255, 0.16), transparent 60%),
-    linear-gradient(180deg, #3a46c6 0%, #343fb8 38%, #272f96 100%);
-  --sidebar-text: rgba(255, 255, 255, 0.86);
+  --sidebar-bg: #1b2468;
+  /* The left menu (approved sidebar handoff, 12 Dec 2026): deep navy to royal blue, white labels,
+     an amber mark on the page you are on. Green is kept for what is really online. */
+  --sidebar-fill: linear-gradient(155deg, #141b54 0%, #1b2468 55%, #263b91 100%);
+  --sidebar-text: #f5f7ff;
   --sidebar-strong: #ffffff;
-  --sidebar-muted: rgba(255, 255, 255, 0.68);
-  --sidebar-line: rgba(255, 255, 255, 0.16);
-  --sidebar-hover: rgba(255, 255, 255, 0.12);
+  --sidebar-muted: #c0c9ee;
+  --sidebar-line: rgba(206, 219, 255, 0.17);
+  --sidebar-hover: rgba(202, 215, 255, 0.1);
+  --sidebar-card: rgba(178, 192, 255, 0.09);
+  --sidebar-count: rgba(8, 18, 85, 0.35);
   --sidebar-active: #2f3a9a;
-  /* The page you are on: a white tab with the mark's orange dot. */
-  --sidebar-current-bg: #ffffff;
-  --sidebar-current-text: #27309a;
-  --sidebar-accent: #fea604;
+  --sidebar-current-bg: linear-gradient(110deg, #3046bf, #354bd4);
+  --sidebar-current-line: rgba(177, 192, 255, 0.28);
+  --sidebar-current-text: #ffffff;
+  --sidebar-accent: #f9aa18;
   --brand-on: #ffffff;
   /* Live or fine (a computer online), as in the desktop app. */
   --ok: #227448;
