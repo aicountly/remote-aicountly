@@ -186,6 +186,24 @@ final class UnattendedPasswordTest extends RemoteTestCase
         }
     }
 
+    /** Saved as unattended, but the owner never allowed it: refused, and a normal request still goes through. */
+    public function testWhereTheOwnerNeverAllowedItThePersonThereCanStillBeAsked(): void
+    {
+        $owner  = $this->makeIdentity('Meera');
+        $device = $this->enrolDevice($owner, null, ['deviceName' => 'Shop PC']);
+        $this->markDeviceOnline((string) $device['device']['uuid']);
+        $remoteId = (string) $device['device']['remote_id'];
+        $friend   = $this->verified('Arjun');
+
+        for ($i = 0; $i <= UnattendedPasswords::MAX_FAILURES; $i++) {
+            $this->assertSame('INVALID_CREDENTIAL', $this->errorOf($this->connect($friend, $remoteId, self::PASSWORD), 403));
+        }
+
+        $asked = $this->dataOf($this->postJson($this->asPerson($friend), 'connect', ['remoteId' => $remoteId, 'mode' => 'CONTROL']), 201);
+        $this->assertSame('PENDING', $asked['session']['hostDecision']);
+        $this->assertSame('APPROVAL', $asked['session']['requestMethod']);
+    }
+
     public function testPausedRequestsAreRefusedHereToo(): void
     {
         [, $device, $remoteId] = $this->openComputer();

@@ -107,6 +107,49 @@ describe('ConnectByIdPage', () => {
     })
   })
 
+  it.each(['INVALID_CREDENTIAL', 'TWO_STEP_SETUP_REQUIRED'])(
+    'offers to continue without unattended when it is refused (%s), and asks nobody until that is confirmed',
+    async (code) => {
+      api.fetchFavourites.mockResolvedValue({ favourites: [{ uuid: 'f-1', remoteId: '482 719 603', label: 'Shop PC', pinned: true, unattended: true }] })
+      api.connectByRemoteId.mockRejectedValueOnce(new RemoteApiError(code, 'The owner has not allowed unattended access.', 403))
+      renderAt('/connect?remoteId=482719603&go=1')
+
+      await userEvent.type(await screen.findByLabelText('Unattended password'), 'Monsoon-lamp 42')
+      await userEvent.click(screen.getByRole('button', { name: 'Connect unattended' }))
+
+      const dialog = await screen.findByRole('dialog', { name: 'Unattended connection did not work' })
+      expect(dialog).toHaveTextContent('The owner has not allowed unattended access.')
+      expect(api.connectByRemoteId).toHaveBeenCalledTimes(1)
+
+      api.connectByRemoteId.mockResolvedValue({ session: { uuid: 'sess-8' }, participant: null, controlAvailable: true, deviceInvite: null })
+      await userEvent.click(screen.getByRole('button', { name: 'Continue without unattended' }))
+      expect(await screen.findByText('in the room')).toBeInTheDocument()
+      expect(api.connectByRemoteId).toHaveBeenLastCalledWith({ remoteId: '482719603', mode: 'CONTROL' })
+    },
+  )
+
+  it('goes back to the password, sending nothing, when that is not wanted', async () => {
+    api.connectByRemoteId.mockRejectedValue(new RemoteApiError('INVALID_CREDENTIAL', 'Not right.', 403))
+    renderAt('/connect?remoteId=482719603')
+    await userEvent.click(screen.getByRole('checkbox', { name: /I have its unattended password/ }))
+    await userEvent.type(screen.getByLabelText('Unattended password'), 'wrong-guess')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Go back' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Unattended password')).toHaveValue('wrong-guess')
+    expect(api.connectByRemoteId).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not offer it when the computer cannot be reached at all', async () => {
+    api.connectByRemoteId.mockRejectedValue(new RemoteApiError('COMPUTER_UNAVAILABLE', 'That computer cannot be reached right now.', 409))
+    renderAt('/connect?remoteId=482719603&go=1')
+    await userEvent.type(await screen.findByLabelText('Unattended password'), 'Monsoon-lamp 42')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect unattended' }))
+    expect(await screen.findByText(/cannot be reached right now/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('offers the unattended password last for a computer that is not marked', async () => {
     renderAt('/connect?remoteId=482719603&go=1')
     const headings = (await screen.findAllByRole('heading', { level: 2 })).map((heading) => heading.textContent)

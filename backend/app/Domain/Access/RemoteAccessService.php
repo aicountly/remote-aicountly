@@ -843,7 +843,7 @@ final class RemoteAccessService
     {
         return ApiException::forbidden(
             'INVALID_CREDENTIAL',
-            'That Remote ID and unattended password did not match, or this computer does not allow it. After a few wrong tries it refuses every password for a while. Check with its owner.',
+            'Either the unattended password is not right, or the owner of that computer has not allowed unattended access. After a few wrong tries it refuses every password for a while.',
         );
     }
 

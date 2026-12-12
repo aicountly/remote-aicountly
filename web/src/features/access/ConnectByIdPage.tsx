@@ -11,11 +11,18 @@ import {
 } from '../../services/api/remote'
 import { RemoteApiError } from '../../services/api/client'
 import { nudgeDevice } from '../../services/signalling/deviceNudge'
+import Modal from '../../components/ui/Modal'
 import RestrictionNotice from '../../components/ui/RestrictionNotice'
 import type { RemoteAccessMode, RemoteFavourite } from '../../types/remote'
 
 /** How the person gets in: somebody accepts, or one of the two passwords. */
 type WayIn = 'ASK' | 'TEMPORARY' | 'UNATTENDED'
+
+/**
+ * Refusals of an unattended connection after which a person there can still accept. The API does not say
+ * whether the password was wrong or the owner never allowed it: either would help somebody guessing.
+ */
+const CAN_STILL_ASK = ['INVALID_CREDENTIAL', 'TWO_STEP_SETUP_REQUIRED', 'TWO_STEP_REQUIRED']
 
 /**
  * `/connect` — Remote 2.0: connect to a computer by its Remote ID
@@ -58,6 +65,8 @@ export default function ConnectByIdPage() {
   const savedAsUnattended = markUnattended ?? way === 'UNATTENDED'
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState<RemoteApiError | null>(null)
+  // Unattended was refused: whether to ask the person there instead is theirs to confirm, never automatic.
+  const [offerToAsk, setOfferToAsk] = useState(false)
 
   const [favourites, setFavourites] = useState<RemoteFavourite[] | null>(null)
   const [favouritesError, setFavouritesError] = useState<string | null>(null)
@@ -101,6 +110,7 @@ export default function ConnectByIdPage() {
 
     setConnecting(true)
     setError(null)
+    setOfferToAsk(false)
 
     try {
       const result = await connectByRemoteId({
@@ -128,6 +138,7 @@ export default function ConnectByIdPage() {
       setError(
         err instanceof RemoteApiError ? err : new RemoteApiError('UNKNOWN', 'That computer could not be asked.', 0),
       )
+      setOfferToAsk(by === 'UNATTENDED' && err instanceof RemoteApiError && CAN_STILL_ASK.includes(err.code))
       setConnecting(false)
     }
   }
@@ -160,6 +171,30 @@ export default function ConnectByIdPage() {
         }}
       />
     </div>
+  )
+
+  const askInstead = (
+    <Modal
+      open={offerToAsk}
+      title="Unattended connection did not work"
+      onClose={() => setOfferToAsk(false)}
+      footer={
+        <>
+          <button type="button" className="btn btn--secondary" onClick={() => setOfferToAsk(false)}>
+            Go back
+          </button>
+          <button type="button" className="btn btn--primary" onClick={() => void connect('ASK')}>
+            Continue without unattended
+          </button>
+        </>
+      }
+    >
+      <p>{error?.message}</p>
+      <p>
+        Do you want to continue without unattended access? The person at that computer gets your request and has to
+        accept it. If nobody is there, the request ends after a minute.
+      </p>
+    </Modal>
   )
 
   if (choosing) {
@@ -206,6 +241,7 @@ export default function ConnectByIdPage() {
           </header>
 
           {error ? <RestrictionNotice error={error} /> : null}
+          {askInstead}
 
           {saved?.unattended ? unattendedCard : null}
 
@@ -301,6 +337,7 @@ export default function ConnectByIdPage() {
         </header>
 
         {error ? <RestrictionNotice error={error} /> : null}
+        {askInstead}
 
         <section className="card">
           <form className="card__body stack" onSubmit={submit}>
