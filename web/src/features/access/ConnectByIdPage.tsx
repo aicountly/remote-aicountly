@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { KeyRound, MonitorUp, Pencil, Pin, PinOff, Star, Trash2, UserCheck } from 'lucide-react'
+import { KeyRound, MonitorOff, MonitorUp, Pencil, Pin, PinOff, Star, Trash2, UserCheck } from 'lucide-react'
 
 import {
   connectByRemoteId,
@@ -13,6 +13,9 @@ import { RemoteApiError } from '../../services/api/client'
 import { nudgeDevice } from '../../services/signalling/deviceNudge'
 import RestrictionNotice from '../../components/ui/RestrictionNotice'
 import type { RemoteAccessMode, RemoteFavourite } from '../../types/remote'
+
+/** How the person gets in: somebody accepts, or one of the two passwords. */
+type WayIn = 'ASK' | 'TEMPORARY' | 'UNATTENDED'
 
 /**
  * `/connect` — Remote 2.0: connect to a computer by its Remote ID
@@ -32,25 +35,37 @@ import type { RemoteAccessMode, RemoteFavourite } from '../../types/remote'
  * until one is chosen: sending the request at once left nowhere to enter a
  * password, so the password on the other computer's screen was never asked
  * for. A password is never taken from the address.
+ *
+ * A computer nobody sits at has a third way in: the unattended password its
+ * owner set for it, which connects with nobody accepting. It is typed here
+ * each time. A saved computer can carry the mark "unattended", which puts that
+ * way first; the mark is a note, and no password is kept with it.
  */
+
 export default function ConnectByIdPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [digits, setDigits] = useState(() => onlyDigits(params.get('remoteId') ?? ''))
   const [mode, setMode] = useState<RemoteAccessMode>(() => (params.get('mode') === 'VIEW' ? 'VIEW' : 'CONTROL'))
-  const [withPassword, setWithPassword] = useState(false)
+  const [way, setWay] = useState<WayIn>('ASK')
+  const withPassword = way === 'TEMPORARY'
   const [password, setPassword] = useState('')
+  const [unattendedPassword, setUnattendedPassword] = useState('')
   const [remember, setRemember] = useState(false)
   const [favouriteName, setFavouriteName] = useState('')
+  // Until it is ticked or cleared by hand, the mark follows how the person is getting in.
+  const [markUnattended, setMarkUnattended] = useState<boolean | null>(null)
+  const savedAsUnattended = markUnattended ?? way === 'UNATTENDED'
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState<RemoteApiError | null>(null)
 
   const [favourites, setFavourites] = useState<RemoteFavourite[] | null>(null)
   const [favouritesError, setFavouritesError] = useState<string | null>(null)
-  const [editing, setEditing] = useState<{ uuid: string; label: string } | null>(null)
+  const [editing, setEditing] = useState<{ uuid: string; label: string; unattended: boolean } | null>(null)
 
   const complete = digits.length === 9
-  const passwordComplete = !withPassword || normalisePassword(password).length === 12
+  const passwordComplete =
+    way === 'ASK' || (way === 'TEMPORARY' ? normalisePassword(password).length === 12 : unattendedPassword !== '')
 
   const loadFavourites = useCallback(async () => {
     try {
@@ -66,7 +81,8 @@ export default function ConnectByIdPage() {
     void loadFavourites()
   }, [loadFavourites])
 
-  const alreadySaved = favourites?.some((favourite) => onlyDigits(favourite.remoteId) === digits) ?? false
+  const saved = favourites?.find((favourite) => onlyDigits(favourite.remoteId) === digits)
+  const alreadySaved = saved !== undefined
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -77,10 +93,11 @@ export default function ConnectByIdPage() {
   const [choosing, setChoosing] = useState(() => params.get('go') === '1' && onlyDigits(params.get('remoteId') ?? '').length === 9)
   const typedPassword = normalisePassword(password)
 
-  /** `usePassword` overrides the tick box: the choice step has two buttons instead of one. */
-  async function connect(usePassword: boolean = withPassword) {
+  /** `by` overrides the tick boxes: the choice step has a button for each way in. */
+  async function connect(by: WayIn = way) {
     if (!complete || connecting) return
-    if (usePassword && typedPassword.length !== 12) return
+    if (by === 'TEMPORARY' && typedPassword.length !== 12) return
+    if (by === 'UNATTENDED' && unattendedPassword === '') return
 
     setConnecting(true)
     setError(null)
@@ -89,16 +106,23 @@ export default function ConnectByIdPage() {
       const result = await connectByRemoteId({
         remoteId: digits,
         mode,
-        temporaryPassword: usePassword ? typedPassword : undefined,
+        temporaryPassword: by === 'TEMPORARY' ? typedPassword : undefined,
+        unattendedPassword: by === 'UNATTENDED' ? unattendedPassword : undefined,
       })
       // Best effort: the computer's own poll finds the request anyway.
       if (result.deviceInvite) void nudgeDevice(result.deviceInvite)
       if (remember && !alreadySaved) {
         // With no name given, the API names it "Computer <Remote ID>".
         const label = favouriteName.trim()
-        await (label !== '' ? saveFavourite(digits, label) : saveFavourite(digits)).catch(() => undefined)
+        const save = savedAsUnattended
+          ? saveFavourite(digits, label === '' ? null : label, true)
+          : label !== ''
+            ? saveFavourite(digits, label)
+            : saveFavourite(digits)
+        await save.catch(() => undefined)
       }
       setPassword('')
+      setUnattendedPassword('')
       navigate(`/room/${result.session.uuid}`)
     } catch (err) {
       setError(
@@ -117,7 +141,57 @@ export default function ConnectByIdPage() {
     }
   }
 
+  const unattendedField = (id: string) => (
+    <div className="field">
+      <label className="field__label" htmlFor={id}>
+        Unattended password
+      </label>
+      <input
+        id={id}
+        className="input"
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={128}
+        value={unattendedPassword}
+        onChange={(event) => {
+          setError(null)
+          setUnattendedPassword(event.target.value)
+        }}
+      />
+    </div>
+  )
+
   if (choosing) {
+    const unattendedCard = (
+      <section key="unattended" className="card" aria-labelledby="connect-unattended-title">
+        <form
+          className="card__body stack"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void connect('UNATTENDED')
+          }}
+        >
+          <h2 className="connect-choice__title" id="connect-unattended-title">
+            <MonitorOff size={18} aria-hidden="true" /> Nobody is there: use the unattended password
+          </h2>
+          <p className="muted">
+            {saved?.unattended ? 'You saved this computer as unattended. ' : ''}
+            The computer’s owner sets this password. You are connected without anybody accepting, and you need two-step
+            verification on your own account.
+          </p>
+          {unattendedField('choice-unattended-password')}
+          <button
+            type="submit"
+            className={saved?.unattended ? 'btn btn--primary btn--block' : 'btn btn--secondary btn--block'}
+            disabled={connecting || unattendedPassword === ''}
+          >
+            Connect unattended
+          </button>
+        </form>
+      </section>
+    )
+
     return (
       <div className="page page--narrow">
         <div className="stack stack--lg">
@@ -133,6 +207,8 @@ export default function ConnectByIdPage() {
 
           {error ? <RestrictionNotice error={error} /> : null}
 
+          {saved?.unattended ? unattendedCard : null}
+
           <section className="card" aria-labelledby="connect-ask-title">
             <div className="card__body stack">
               <h2 className="connect-choice__title" id="connect-ask-title">
@@ -141,7 +217,12 @@ export default function ConnectByIdPage() {
               <p className="muted">
                 The person at that computer sees your request on their screen. You are connected as soon as they accept.
               </p>
-              <button type="button" className="btn btn--primary btn--block" disabled={connecting} onClick={() => void connect(false)}>
+              <button
+                type="button"
+                className={saved?.unattended ? 'btn btn--secondary btn--block' : 'btn btn--primary btn--block'}
+                disabled={connecting}
+                onClick={() => void connect('ASK')}
+              >
                 <MonitorUp size={16} aria-hidden="true" /> Send the request
               </button>
             </div>
@@ -152,7 +233,7 @@ export default function ConnectByIdPage() {
               className="card__body stack"
               onSubmit={(event) => {
                 event.preventDefault()
-                void connect(true)
+                void connect('TEMPORARY')
               }}
             >
               <h2 className="connect-choice__title" id="connect-password-title">
@@ -180,11 +261,13 @@ export default function ConnectByIdPage() {
                   placeholder="XXXX-XXXX-XXXX"
                 />
               </div>
-              <button type="submit" className="btn btn--block" disabled={connecting || typedPassword.length !== 12}>
+              <button type="submit" className="btn btn--secondary btn--block" disabled={connecting || typedPassword.length !== 12}>
                 Connect with the password
               </button>
             </form>
           </section>
+
+          {saved?.unattended ? null : unattendedCard}
 
           <p>
             <button
@@ -193,6 +276,8 @@ export default function ConnectByIdPage() {
               disabled={connecting}
               onClick={() => {
                 setPassword('')
+                setUnattendedPassword('')
+                if (saved?.unattended) setWay('UNATTENDED')
                 setChoosing(false)
               }}
             >
@@ -262,8 +347,9 @@ export default function ConnectByIdPage() {
                 type="checkbox"
                 checked={withPassword}
                 onChange={(event) => {
-                  setWithPassword(event.target.checked)
-                  if (!event.target.checked) setPassword('')
+                  setWay(event.target.checked ? 'TEMPORARY' : 'ASK')
+                  setPassword('')
+                  setUnattendedPassword('')
                 }}
               />
               <span>
@@ -293,6 +379,26 @@ export default function ConnectByIdPage() {
               </div>
             ) : null}
 
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={way === 'UNATTENDED'}
+                onChange={(event) => {
+                  setWay(event.target.checked ? 'UNATTENDED' : 'ASK')
+                  setPassword('')
+                  setUnattendedPassword('')
+                }}
+              />
+              <span>
+                Nobody is there: I have its unattended password
+                <span className="checkbox-row__hint">
+                  Set by the computer’s owner. It connects without anybody accepting.
+                </span>
+              </span>
+            </label>
+
+            {way === 'UNATTENDED' ? unattendedField('unattended-password') : null}
+
             {!alreadySaved ? (
               <label className="checkbox-row">
                 <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
@@ -319,6 +425,22 @@ export default function ConnectByIdPage() {
                   The name this computer has in your saved computers. You can change it later.
                 </p>
               </div>
+            ) : null}
+
+            {!alreadySaved && remember ? (
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={savedAsUnattended}
+                  onChange={(event) => setMarkUnattended(event.target.checked)}
+                />
+                <span>
+                  Mark this favourite as unattended
+                  <span className="checkbox-row__hint">
+                    You are asked for its unattended password each time you connect. The password is not saved.
+                  </span>
+                </span>
+              </label>
             ) : null}
 
             <button
@@ -355,12 +477,15 @@ export default function ConnectByIdPage() {
                   <li key={favourite.uuid} className="row row--between row--wrap">
                     {editing?.uuid === favourite.uuid ? (
                       <form
-                        className="row"
+                        className="row row--wrap"
                         onSubmit={(event) => {
                           event.preventDefault()
-                          const label = editing.label
+                          const { label, unattended } = editing
+                          const marked = unattended !== (favourite.unattended === true)
                           setEditing(null)
-                          void changeFavourite(() => updateFavourite(favourite.uuid, { label }))
+                          void changeFavourite(() =>
+                            updateFavourite(favourite.uuid, marked ? { label, unattended } : { label }),
+                          )
                         }}
                       >
                         <input
@@ -368,9 +493,17 @@ export default function ConnectByIdPage() {
                           aria-label={`Name for ${favourite.remoteId}`}
                           maxLength={80}
                           value={editing.label}
-                          onChange={(event) => setEditing({ uuid: favourite.uuid, label: event.target.value })}
+                          onChange={(event) => setEditing({ ...editing, label: event.target.value })}
                           autoFocus
                         />
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            checked={editing.unattended}
+                            onChange={(event) => setEditing({ ...editing, unattended: event.target.checked })}
+                          />
+                          <span>Unattended</span>
+                        </label>
                         <button type="submit" className="btn btn--secondary btn--sm">
                           Save
                         </button>
@@ -389,6 +522,7 @@ export default function ConnectByIdPage() {
                           {favourite.ownComputer
                             ? ` · ${favourite.presence === 'ONLINE' ? 'Online' : 'Offline'}${favourite.deviceName ? ` · ${favourite.deviceName}` : ''}`
                             : ''}
+                          {favourite.unattended ? ' · Unattended, asks for its password' : ''}
                         </span>
                       </span>
                     )}
@@ -399,6 +533,9 @@ export default function ConnectByIdPage() {
                         onClick={() => {
                           setError(null)
                           setDigits(onlyDigits(favourite.remoteId))
+                          setPassword('')
+                          setUnattendedPassword('')
+                          setWay(favourite.unattended ? 'UNATTENDED' : 'ASK')
                           document.getElementById('remote-id')?.focus()
                         }}
                       >
@@ -408,7 +545,13 @@ export default function ConnectByIdPage() {
                         type="button"
                         className="btn btn--ghost btn--sm"
                         aria-label={`Rename ${favourite.label ?? favourite.remoteId}`}
-                        onClick={() => setEditing({ uuid: favourite.uuid, label: favourite.label ?? '' })}
+                        onClick={() => 
+                          setEditing({
+                            uuid: favourite.uuid,
+                            label: favourite.label ?? '',
+                            unattended: favourite.unattended === true,
+                          })
+                        }
                       >
                         <Pencil size={14} aria-hidden="true" />
                       </button>

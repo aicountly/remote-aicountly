@@ -24,6 +24,8 @@ interface Props {
   onConnect: () => void
   onEnableUnattended: () => void
   onDisableUnattended: () => void
+  /** Set, change or remove the password that lets somebody else in. */
+  onUnattendedPassword?: () => void
   onRevoke: () => void
   /** Remote 2.0: rename, from anywhere the computer is listed. */
   onRename?: () => void
@@ -47,6 +49,7 @@ export default function DeviceRow({
   onConnect,
   onEnableUnattended,
   onDisableUnattended,
+  onUnattendedPassword,
   onRevoke,
   onRename,
   onHistory,
@@ -117,6 +120,9 @@ export default function DeviceRow({
               {device.unattendedLastUsedAt
                 ? `, last used ${formatRelative(device.unattendedLastUsedAt)}.`
                 : ', not used yet.'}
+              {device.unattendedPasswordSetAt
+                ? ` Somebody else can connect with the password set ${formatRelative(device.unattendedPasswordSetAt)}.`
+                : null}
             </>
           ) : (
             <>Unattended access is off. You can only reach it while somebody at it starts a session.</>
@@ -160,6 +166,12 @@ export default function DeviceRow({
         <button type="button" className="btn btn--ghost btn--sm" onClick={onHistory}>
           History
         </button>
+
+        {canManage && !revoked && device.unattendedAccessEnabled && onUnattendedPassword ? (
+          <button type="button" className="btn btn--ghost btn--sm" onClick={onUnattendedPassword} disabled={busy}>
+            {device.unattendedPasswordSetAt ? 'Change unattended password' : 'Set unattended password'}
+          </button>
+        ) : null}
 
         {canManage && !revoked && onRename ? (
           <button type="button" className="btn btn--ghost btn--sm" onClick={onRename} disabled={busy}>

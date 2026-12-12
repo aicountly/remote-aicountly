@@ -576,6 +576,8 @@ export interface RemoteDevice {
   unattendedAccessEnabled: boolean;
   unattendedEnabledAt: string | null;
   unattendedLastUsedAt: string | null;
+  /** When a password for other people was set; null when there is none. Never the password. */
+  unattendedPasswordSetAt?: string | null;
   lastSeenAt: string | null;
   lastAuthenticatedAt: string | null;
   revokedAt: string | null;
@@ -766,7 +768,7 @@ export interface RemoteAccessRequest {
   session: RemoteSession & {
     accessMode?: 'ATTENDED' | 'UNATTENDED' | 'REQUEST';
     hostDecision?: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'CANCELLED' | null;
-    requestMethod?: 'APPROVAL' | 'TEMPORARY_PASSWORD' | null;
+    requestMethod?: 'APPROVAL' | 'TEMPORARY_PASSWORD' | 'UNATTENDED_PASSWORD' | null;
     requestExpiresAt?: string | null;
   };
   participant: Participant | null;
@@ -781,6 +783,8 @@ export interface RemoteFavourite {
   remoteId: string;
   label: string | null;
   pinned: boolean;
+  /** The person's own note that nobody is at that computer, so Connect asks for its unattended password. */
+  unattended?: boolean;
   ownComputer: boolean;
   presence: 'ONLINE' | 'OFFLINE' | 'UNKNOWN';
   deviceName: string | null;

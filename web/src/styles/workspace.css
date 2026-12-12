@@ -1056,6 +1056,7 @@
 .ws-contacts__pc {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 14px;
   padding: 10px 12px;
@@ -1065,7 +1066,7 @@
 }
 
 .ws-contacts__pc > .ws-table__name {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
@@ -1095,6 +1096,11 @@
 .ws-contacts__fav .ws-input {
   width: 220px;
   max-width: 100%;
+}
+
+.ws-contacts__unattended {
+  order: 3;
+  flex-basis: 100%;
 }
 
 .ws-contacts__tidy:empty {

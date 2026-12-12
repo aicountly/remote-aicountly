@@ -23,7 +23,8 @@ export type OpenedComputers =
  * The computers are the contact's, not the person's looking at them, so nothing here deletes one.
  * "Remove from this list" only takes a computer off this person's own list (old ones that will never
  * come online again); "Show removed" brings them back into view, where each can be put back. A
- * computer can also be saved as a favourite, under a name the person gives it.
+ * computer can also be saved as a favourite, under a name the person gives it, and marked as one
+ * nobody sits at: connecting then asks for that computer's unattended password, which is never kept.
  */
 export default function ContactComputers({
   name,
@@ -42,7 +43,7 @@ export default function ContactComputers({
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [favourites, setFavourites] = useState<RemoteFavourite[]>([])
-  const [naming, setNaming] = useState<{ remoteId: string; label: string } | null>(null)
+  const [naming, setNaming] = useState<{ remoteId: string; label: string; unattended: boolean } | null>(null)
 
   const listed = opened.state === 'ready' && opened.result.computers.length + (opened.result.removed?.length ?? 0) > 0
 
@@ -141,7 +142,10 @@ export default function ContactComputers({
     setBusy(true)
     setProblem(null)
     try {
-      const { favourite } = await saveFavourite(remoteIdDigits(naming.remoteId), label)
+      const digits = remoteIdDigits(naming.remoteId)
+      const savedBefore = favourites.some((entry) => remoteIdDigits(entry.remoteId) === digits)
+      const { favourite } =
+        naming.unattended || savedBefore ? await saveFavourite(digits, label, naming.unattended) : await saveFavourite(digits, label)
       setFavourites((list) => [...list.filter((entry) => entry.uuid !== favourite.uuid), favourite])
       setNaming(null)
     } catch (err) {
@@ -190,9 +194,23 @@ export default function ContactComputers({
               aria-label={`Favourite name for ${called}`}
               maxLength={80}
               value={naming.label}
-              onChange={(event) => setNaming({ remoteId: computer.remoteId, label: event.target.value })}
+              onChange={(event) => setNaming({ ...naming, label: event.target.value })}
               autoFocus
             />
+            <label className="checkbox-row ws-contacts__unattended">
+              <input
+                type="checkbox"
+                checked={naming.unattended}
+                onChange={(event) => setNaming({ ...naming, unattended: event.target.checked })}
+              />
+              <span>
+                Unattended: nobody is at this computer
+                <span className="checkbox-row__hint">
+                  You are asked for its unattended password each time you connect. The password is not saved. {name} sets it
+                  in AICountly Remote, under My devices.
+                </span>
+              </span>
+            </label>
             <button type="submit" className="btn btn--secondary btn--sm" disabled={busy || naming.label.trim() === ''}>
               Save
             </button>
@@ -215,15 +233,32 @@ export default function ContactComputers({
             ) : (
               <>
                 {saved ? (
-                  <span className="ws-chip ws-chip--ok" title={saved.label ?? undefined}>
-                    <Star size={12} aria-hidden="true" /> Saved as favourite
-                  </span>
+                  <>
+                    <span className="ws-chip ws-chip--ok" title={saved.label ?? undefined}>
+                      <Star size={12} aria-hidden="true" /> Saved as favourite
+                    </span>
+                    {saved.unattended ? <span className="ws-chip">Unattended</span> : null}
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      aria-label={`Change the favourite for ${called}`}
+                      onClick={() =>
+                        setNaming({
+                          remoteId: computer.remoteId,
+                          label: saved.label ?? computer.name,
+                          unattended: saved.unattended === true,
+                        })
+                      }
+                    >
+                      Change
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
                     className="btn btn--ghost btn--sm"
                     aria-label={`Save ${called} as favourite`}
-                    onClick={() => setNaming({ remoteId: computer.remoteId, label: computer.name })}
+                    onClick={() => setNaming({ remoteId: computer.remoteId, label: computer.name, unattended: false })}
                   >
                     <Star size={14} aria-hidden="true" /> Save as favourite
                   </button>
@@ -303,7 +338,9 @@ export default function ContactComputers({
           </>
         ) : null}
 
-        <p className="field__hint">The person at that computer is asked first.</p>
+        <p className="field__hint">
+          The person at that computer is asked first, unless you connect with a password they gave you.
+        </p>
       </div>
       {close}
     </div>

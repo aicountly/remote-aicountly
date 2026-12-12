@@ -84,6 +84,73 @@ describe('ConnectByIdPage', () => {
     expect(api.connectByRemoteId).toHaveBeenCalledWith({ remoteId: '482719603', mode: 'CONTROL', temporaryPassword: 'C684X2ZUC4S5' })
   })
 
+  it('puts the unattended password first for a computer saved as unattended, and sends only that', async () => {
+    api.fetchFavourites.mockResolvedValue({ favourites: [{ uuid: 'f-1', remoteId: '482 719 603', label: 'Shop PC', pinned: true, unattended: true }] })
+    api.connectByRemoteId.mockResolvedValue({ session: { uuid: 'sess-6' }, participant: null, controlAvailable: true, deviceInvite: null })
+    renderAt('/connect?remoteId=482719603&go=1')
+
+    expect(await screen.findByText(/You saved this computer as unattended/)).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Nobody is there: use the unattended password')
+    const go = screen.getByRole('button', { name: 'Connect unattended' })
+    expect(go).toBeDisabled()
+
+    // Sent exactly as typed: capitals and spaces count.
+    await userEvent.type(screen.getByLabelText('Unattended password'), 'Monsoon-lamp 42')
+    await userEvent.click(go)
+
+    expect(await screen.findByText('in the room')).toBeInTheDocument()
+    expect(api.connectByRemoteId).toHaveBeenCalledWith({
+      remoteId: '482719603',
+      mode: 'CONTROL',
+      temporaryPassword: undefined,
+      unattendedPassword: 'Monsoon-lamp 42',
+    })
+  })
+
+  it('offers the unattended password last for a computer that is not marked', async () => {
+    renderAt('/connect?remoteId=482719603&go=1')
+    const headings = (await screen.findAllByRole('heading', { level: 2 })).map((heading) => heading.textContent)
+    expect(headings[0]).toContain('Ask them to accept')
+    expect(headings[2]).toContain('Nobody is there')
+  })
+
+  it('saves the mark with the favourite, and never the password', async () => {
+    api.connectByRemoteId.mockResolvedValue({ session: { uuid: 'sess-7' }, participant: null, controlAvailable: true, deviceInvite: null })
+    api.saveFavourite.mockResolvedValue({ favourite: {} })
+    renderAt('/connect?remoteId=482719603')
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /I have its unattended password/ }))
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Unattended password'), 'Monsoon-lamp 42')
+    await userEvent.click(screen.getByRole('checkbox', { name: /save this remote id/i }))
+    expect(screen.getByRole('checkbox', { name: /Mark this favourite as unattended/ })).toBeChecked()
+    await userEvent.type(screen.getByLabelText('Favourite name'), 'Shop PC')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+
+    expect(await screen.findByText('in the room')).toBeInTheDocument()
+    expect(api.saveFavourite).toHaveBeenCalledWith('482719603', 'Shop PC', true)
+    expect(JSON.stringify(api.saveFavourite.mock.calls)).not.toContain('Monsoon')
+  })
+
+  it('uses one password at a time', async () => {
+    renderAt('/connect?remoteId=482719603')
+    await userEvent.click(screen.getByRole('checkbox', { name: /temporary password/i }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /I have its unattended password/ }))
+    expect(screen.getByRole('checkbox', { name: /temporary password/i })).not.toBeChecked()
+    expect(screen.queryByLabelText('Temporary password')).not.toBeInTheDocument()
+  })
+
+  it('marks a saved computer as unattended from the list', async () => {
+    api.fetchFavourites.mockResolvedValue({ favourites: [{ uuid: 'f-1', remoteId: '482 719 603', label: 'Shop PC', pinned: false, unattended: false }] })
+    api.updateFavourite.mockResolvedValue({ favourite: {} })
+    renderAt()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename Shop PC' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Unattended' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.updateFavourite).toHaveBeenCalledWith('f-1', { label: 'Shop PC', unattended: true }))
+  })
+
   it('goes back to the whole form from the choice', async () => {
     renderAt('/connect?remoteId=482719603&go=1')
 

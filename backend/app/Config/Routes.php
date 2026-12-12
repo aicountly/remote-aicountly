@@ -399,6 +399,12 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
     // making it reachable, and somebody who has lost their phone may need to do exactly this. It still
     // needs the portal session, and still answers 404 for a computer that is not the caller's.
     $routes->post('devices/(:segment)/unattended/disable', 'DeviceController::disableUnattended/$1', ['filter' => 'api-auth:allow-unverified']);
+    // The password that lets somebody else in. Setting it is held to what switching unattended access on is;
+    // removing it, like switching off, waits for nothing.
+    $routes->post('devices/(:segment)/unattended/password', 'DeviceController::setUnattendedPassword/$1', [
+        'filter' => ['api-auth', 'rate-limit:unattended-password,20,60'],
+    ]);
+    $routes->delete('devices/(:segment)/unattended/password', 'DeviceController::removeUnattendedPassword/$1', ['filter' => 'api-auth:allow-unverified']);
     $routes->post('devices/(:segment)/connect', 'DeviceController::connect/$1', [
         'filter' => ['api-auth', 'rate-limit:device-connect,20,60'],
     ]);

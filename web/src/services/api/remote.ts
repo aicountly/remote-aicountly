@@ -592,6 +592,15 @@ export function disableUnattendedAccess(uuid: string): Promise<{ device: RemoteD
   return apiFetch(`/devices/${uuid}/unattended/disable`, { method: 'POST' })
 }
 
+/** Set, or replace, the password that lets somebody else in with nobody at the computer. It is never read back. */
+export function setUnattendedPassword(uuid: string, password: string): Promise<{ device: RemoteDevice }> {
+  return apiFetch(`/devices/${uuid}/unattended/password`, { method: 'POST', body: { password, confirm: true } })
+}
+
+export function removeUnattendedPassword(uuid: string): Promise<{ device: RemoteDevice }> {
+  return apiFetch(`/devices/${uuid}/unattended/password`, { method: 'DELETE' })
+}
+
 /**
  * Connect to a device with nobody at it.
  *
@@ -645,9 +654,11 @@ export function connectByRemoteId(input: {
   remoteId: string
   mode: RemoteAccessMode
   temporaryPassword?: string
+  unattendedPassword?: string
 }): Promise<RemoteAccessRequest> {
   const body: Record<string, string> = { remoteId: input.remoteId, mode: input.mode }
   if (input.temporaryPassword && input.temporaryPassword.trim() !== '') body.temporaryPassword = input.temporaryPassword
+  if (input.unattendedPassword) body.unattendedPassword = input.unattendedPassword
   return apiFetch<RemoteAccessRequest>('/connect', { method: 'POST', body })
 }
 
@@ -660,13 +671,21 @@ export function fetchFavourites(): Promise<{ favourites: RemoteFavourite[] }> {
   return apiFetch('/favourites')
 }
 
-export function saveFavourite(remoteId: string, label?: string | null): Promise<{ favourite: RemoteFavourite }> {
-  return apiFetch('/favourites', { method: 'POST', body: { remoteId, label: label ?? null } })
+/** `unattended` left out leaves the mark of a computer saved before as it was. */
+export function saveFavourite(
+  remoteId: string,
+  label?: string | null,
+  unattended?: boolean,
+): Promise<{ favourite: RemoteFavourite }> {
+  return apiFetch('/favourites', {
+    method: 'POST',
+    body: { remoteId, label: label ?? null, ...(unattended === undefined ? {} : { unattended }) },
+  })
 }
 
 export function updateFavourite(
   uuid: string,
-  change: { label?: string | null; pinned?: boolean },
+  change: { label?: string | null; pinned?: boolean; unattended?: boolean },
 ): Promise<{ favourite: RemoteFavourite }> {
   return apiFetch(`/favourites/${encodeURIComponent(uuid)}`, { method: 'PATCH', body: change })
 }

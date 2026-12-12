@@ -19,6 +19,7 @@ import EmptyState from '../../components/ui/EmptyState'
 import Modal from '../../components/ui/Modal'
 import RestrictionNotice from '../../components/ui/RestrictionNotice'
 import DeviceRow from './DeviceRow'
+import UnattendedPasswordDialog from './UnattendedPasswordDialog'
 import DeviceHistory from './DeviceHistory'
 import TwoStepSetupLink from '../twoStep/TwoStepSetupLink'
 import type { DeviceListing, RemoteDevice, TwoStepStatus } from '../../types/remote'
@@ -138,6 +139,7 @@ export default function DevicesPage() {
     null,
   )
   const [historyOf, setHistoryOf] = useState<RemoteDevice | null>(null)
+  const [passwordFor, setPasswordFor] = useState<RemoteDevice | null>(null)
   const [renaming, setRenaming] = useState<{ device: RemoteDevice; name: string } | null>(null)
   // A name, or the first digits of a Remote ID; sent once typing settles.
   const [search, setSearch] = useState('')
@@ -335,6 +337,7 @@ export default function DevicesPage() {
                   onDisableUnattended={() =>
                     void run(device.uuid, () => disableUnattendedAccess(device.uuid))
                   }
+                  onUnattendedPassword={() => setPasswordFor(device)}
                   onRevoke={() => setConfirming({ device, action: 'revoke' })}
                   onRename={() => setRenaming({ device, name: device.deviceName })}
                   onHistory={() => setHistoryOf(device)}
@@ -375,7 +378,7 @@ export default function DevicesPage() {
         <p>
           You will be able to connect to <strong>{confirming?.device.deviceName}</strong> from anywhere, signed in
           as yourself, see its screen and use its mouse and keyboard — without anybody approving it at the machine.
-          Nobody else can.
+          Nobody else can, unless you also set an unattended password for it and give them that.
         </p>
         <ul className="bullets">
           <li>Every connection is recorded in the computer’s history, with when it started and how long it lasted.</li>
@@ -389,6 +392,18 @@ export default function DevicesPage() {
           </li>
         </ul>
       </Modal>
+
+      {passwordFor ? (
+        <UnattendedPasswordDialog
+          key={passwordFor.uuid}
+          device={passwordFor}
+          onClose={() => setPasswordFor(null)}
+          onSaved={() => {
+            setPasswordFor(null)
+            void load()
+          }}
+        />
+      ) : null}
 
       <Modal
         open={renaming !== null}

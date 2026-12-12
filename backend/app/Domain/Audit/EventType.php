@@ -112,6 +112,10 @@ final class EventType
     public const UNATTENDED_ACCESS_ENABLED  = 'UNATTENDED_ACCESS_ENABLED';
     public const UNATTENDED_ACCESS_DISABLED = 'UNATTENDED_ACCESS_DISABLED';
     public const UNATTENDED_SESSION_STARTED = 'UNATTENDED_SESSION_STARTED';
+    /** The password that lets somebody else in unattended: set or changed, removed, and a refused one. Never the password. */
+    public const UNATTENDED_PASSWORD_SET      = 'UNATTENDED_PASSWORD_SET';
+    public const UNATTENDED_PASSWORD_REMOVED  = 'UNATTENDED_PASSWORD_REMOVED';
+    public const UNATTENDED_PASSWORD_REJECTED = 'UNATTENDED_PASSWORD_REJECTED';
 
     /**
      * Somebody at a computer started a session from the desktop app for a
@@ -176,6 +180,7 @@ final class EventType
             self::POLICY_UPDATED, self::PERMISSION_UPDATED,
             self::DEVICE_ENROLLED, self::DEVICE_REVOKED, self::DEVICE_AUTH_FAILED,
             self::UNATTENDED_ACCESS_ENABLED, self::UNATTENDED_ACCESS_DISABLED,
+            self::UNATTENDED_PASSWORD_SET, self::UNATTENDED_PASSWORD_REMOVED, self::UNATTENDED_PASSWORD_REJECTED,
             self::COMPANY_CONTEXT_MISMATCH, self::POLICY_REJECTED, self::CONTROL_GRANTED,
             self::CONTROL_COMPANION_REQUESTED, self::CONTROL_COMPANION_JOINED,
             self::DESKTOP_SIGNIN_CONFIRMED, self::DESKTOP_SIGNIN_DENIED,

@@ -11,6 +11,7 @@ use App\Domain\Device\DevicePrincipal;
 use App\Domain\Device\DeviceService;
 use App\Domain\Device\DeviceSessionService;
 use App\Domain\Policy\EffectivePolicyResolver;
+use App\Domain\Policy\PermissionCatalog;
 use App\Domain\Session\ControlService;
 use App\Domain\Session\ParticipantService;
 use App\Domain\Session\SessionService;
@@ -18,13 +19,14 @@ use App\Domain\Session\SessionStatus;
 use App\Domain\Support\ApiException;
 use App\Domain\Support\Clock;
 use App\Domain\Support\Ids;
+use App\Domain\TwoStep\TwoStepService;
 use CodeIgniter\Database\BaseConnection;
 
 /**
  * Connecting to a computer by its Remote ID (Remote 2.0, docs/remote-2.0/CONTRACTS.md).
  *
- * Two of the three ways in live here; the third, unattended access, is
- * {@see DeviceSessionService::startUnattended()} and is unchanged.
+ * A person reaching their own computer with nobody at it is
+ * {@see DeviceSessionService::startUnattended()}, and is not here.
  *
  *   A. **Request approval.** Somebody signed in to AICountly types the ID. A
  *      session is created for the computer, in its owner's scope, with the
@@ -37,6 +39,13 @@ use CodeIgniter\Database\BaseConnection;
  *      chose "connect without asking when the password is right", the request is
  *      accepted at once within the profile they chose; otherwise it waits for
  *      Accept exactly like A.
+ *   C. **Unattended password.** The one the computer's owner set for it
+ *      ({@see UnattendedPasswords}), for when nobody is there. A matching one is
+ *      accepted at once, and the computer shows an unattended connection. It
+ *      needs what the owner's own unattended connection needs — two-step
+ *      verification on the person connecting, and unattended access still
+ *      allowed and on — and for an organisation's computer, a colleague whom it
+ *      permits to connect unattended. A password does not make a stranger one.
  *
  * What a caller who is not entitled learns is deliberately flat: an unknown ID,
  * a revoked computer, one that is offline, paused or busy all read
@@ -51,6 +60,7 @@ final class RemoteAccessService
 
     public const METHOD_APPROVAL = 'APPROVAL';
     public const METHOD_PASSWORD = 'TEMPORARY_PASSWORD';
+    public const METHOD_UNATTENDED = 'UNATTENDED_PASSWORD';
 
     public function __construct(
         private readonly BaseConnection $db,
@@ -61,6 +71,8 @@ final class RemoteAccessService
         private readonly EffectivePolicyResolver $policies,
         private readonly AuditService $audit,
         private readonly TemporaryPasswords $passwords,
+        private readonly UnattendedPasswords $unattended,
+        private readonly TwoStepService $twoStep,
     ) {
     }
 
@@ -71,7 +83,7 @@ final class RemoteAccessService
      *
      * @return array{session: array<string, mixed>, participant: array<string, mixed>, controlAvailable: bool}
      */
-    public function request(RemoteIdentity $caller, string $remoteIdInput, bool $wantsControl, ?string $temporaryPassword): array
+    public function request(RemoteIdentity $caller, string $remoteIdInput, bool $wantsControl, ?string $temporaryPassword, ?string $unattendedPassword = null): array
     {
         $remoteId = RemoteIds::normalise($remoteIdInput);
         if ($remoteId === '') {
@@ -79,6 +91,16 @@ final class RemoteAccessService
         }
 
         $method = ($temporaryPassword !== null && trim($temporaryPassword) !== '') ? self::METHOD_PASSWORD : self::METHOD_APPROVAL;
+        if ($unattendedPassword !== null && $unattendedPassword !== '') {
+            if ($method === self::METHOD_PASSWORD) {
+                throw ApiException::badRequest('ONE_PASSWORD_ONLY', 'Use the temporary password or the unattended password, not both.');
+            }
+            $method = self::METHOD_UNATTENDED;
+
+            // About the person asking, and before the ID is looked at, so it says nothing about the computer.
+            $this->twoStep->requireVerified($caller, null, TwoStepService::PURPOSE_UNATTENDED_CONNECT);
+        }
+
         $device = $this->devices->findByRemoteId($remoteId);
 
         if ($device === null
@@ -144,6 +166,29 @@ final class RemoteAccessService
             }
         }
 
+        $unattendedHash = null;
+        if ($method === self::METHOD_UNATTENDED) {
+            $unattendedHash = $this->unattended->verify($device, (string) $unattendedPassword);
+
+            if ($unattendedHash === null || ! $this->mayUseUnattendedPassword($caller, $owner, $device)) {
+                $this->audit->recordMaterial(
+                    EventType::UNATTENDED_PASSWORD_REJECTED,
+                    $caller->id,
+                    'USER',
+                    $device['company_id'] !== null ? (int) $device['company_id'] : null,
+                    null,
+                    null,
+                    null,
+                    ['deviceUuid' => (string) $device['uuid'], 'matched' => $unattendedHash !== null],
+                    ['type' => 'device', 'id' => (string) $device['uuid'], 'label' => (string) $device['device_name']],
+                    'An unattended password was refused',
+                    'security',
+                );
+
+                throw self::wrongUnattendedPassword();
+            }
+        }
+
         $companyId    = $device['company_id'] !== null ? (int) $device['company_id'] : null;
         $policy       = $this->policies->resolveForDevice($owner, $device);
         $capabilities = $this->devices->effectiveCapabilities($device, $policy);
@@ -165,6 +210,9 @@ final class RemoteAccessService
             $device = $this->lockDevice((int) $device['id']);
             if ((string) $device['status'] !== DeviceService::STATUS_ACTIVE || $device['incoming_requests_enabled'] !== true) {
                 throw self::unavailable();
+            }
+            if ($unattendedHash !== null && ! $this->unattended->stillStands((int) $device['id'], $unattendedHash)) {
+                throw self::wrongUnattendedPassword();
             }
 
             $session = $this->sessions->create($owner, [
@@ -241,6 +289,11 @@ final class RemoteAccessService
                     $requestedControl && $device['temporary_password_allow_control'] === true,
                     'TEMPORARY_PASSWORD_PROFILE',
                 );
+            }
+
+            if ($unattendedHash !== null) {
+                $this->decide($session, $device, true, $requestedControl, self::METHOD_UNATTENDED);
+                $this->unattended->used((int) $device['id']);
             }
 
             $this->db->transComplete();
@@ -550,7 +603,7 @@ final class RemoteAccessService
                 'unattended_access_enabled' => false,
                 'unattended_enabled_at'     => null,
                 'updated_at'                => Clock::now(),
-            ]);
+            ] + UnattendedPasswords::CLEARED);
             $this->passwords->revokeLive((int) $device['id'], 'STOP_ALL');
 
             $ended = $this->closeAllFor($device, 'INCOMING_ACCESS_STOPPED', null, 'DEVICE', EventType::SESSION_ENDED);
@@ -702,7 +755,8 @@ final class RemoteAccessService
         $fresh = $this->sessions->findByUuidOrFail((string) $session['uuid']);
         $this->audit->record(
             $fresh,
-            EventType::REMOTE_ACCESS_ACCEPTED,
+            // Nobody accepted an unattended connection, so the record does not say somebody did.
+            $reason === self::METHOD_UNATTENDED ? EventType::UNATTENDED_SESSION_STARTED : EventType::REMOTE_ACCESS_ACCEPTED,
             $owner?->id,
             'DEVICE',
             $requester !== null ? (int) $requester['id'] : null,
@@ -758,6 +812,39 @@ final class RemoteAccessService
             ->get()->getRowArray();
 
         return $row === null ? null : $this->sessions->findByUuid((string) $row['uuid']);
+    }
+
+    /**
+     * Whether an unattended password may be used here at all, by this person, as things stand now: the owner's
+     * policy still allows unattended access, and an organisation's computer is opened only to somebody the
+     * organisation lets connect unattended.
+     *
+     * @param array<string, mixed> $device
+     */
+    private function mayUseUnattendedPassword(RemoteIdentity $caller, RemoteIdentity $owner, array $device): bool
+    {
+        try {
+            if (! $this->policies->resolveForDevice($owner, $device)->allowUnattendedAccess) {
+                return false;
+            }
+            if ($device['company_id'] === null) {
+                return true;
+            }
+
+            $theirs = $this->policies->resolve($caller, 'COMPANY', (int) $device['company_id']);
+
+            return $theirs->allowUnattendedAccess && $theirs->can(PermissionCatalog::UNATTENDED_ACCESS);
+        } catch (ApiException) {
+            return false;
+        }
+    }
+
+    private static function wrongUnattendedPassword(): ApiException
+    {
+        return ApiException::forbidden(
+            'INVALID_CREDENTIAL',
+            'That Remote ID and unattended password did not match, or this computer does not allow it. After a few wrong tries it refuses every password for a while. Check with its owner.',
+        );
     }
 
     private static function unavailable(): ApiException

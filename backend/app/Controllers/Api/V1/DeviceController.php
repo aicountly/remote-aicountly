@@ -239,6 +239,28 @@ class DeviceController extends BaseApiController
         return $this->ok(['device' => Presenter::device($device, Services::deviceService()->isOnline($device))]);
     }
 
+    /** `POST /devices/{uuid}/unattended/password` — `password`, `confirm`. Sets it, or replaces it. */
+    public function setUnattendedPassword(string $uuid): ResponseInterface
+    {
+        $body   = $this->body();
+        $device = Services::deviceService()->setUnattendedPassword(
+            $this->identity(),
+            $uuid,
+            is_string($body['password'] ?? null) ? $body['password'] : '',
+            $this->boolean($body, 'confirm'),
+        );
+
+        return $this->ok(['device' => Presenter::device($device, Services::deviceService()->isOnline($device))]);
+    }
+
+    /** `DELETE /devices/{uuid}/unattended/password` */
+    public function removeUnattendedPassword(string $uuid): ResponseInterface
+    {
+        $device = Services::deviceService()->removeUnattendedPassword($this->identity(), $uuid);
+
+        return $this->ok(['device' => Presenter::device($device, Services::deviceService()->isOnline($device))]);
+    }
+
     /**
      * `POST /devices/{uuid}/connect` — start an unattended session.
      *

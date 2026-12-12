@@ -129,7 +129,7 @@ class DeviceAgentController extends BaseApiController
             // person at it accepted. `accessMode` tells them apart. An agent from before 2.0 hosts only what
             // it hosted before — it never accepts a request, so none reaches it accepted.
             'pendingSessions' => array_map(
-                static fn (array $row) => Presenter::session($row),
+                static fn (array $row) => ['accessMode' => Presenter::hostedAs($row)] + Presenter::session($row),
                 array_merge(
                     Services::deviceSessionService()->pendingFor($principal),
                     Services::remoteAccess()->hostableFor((int) $device['id']),
