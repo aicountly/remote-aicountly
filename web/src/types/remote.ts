@@ -576,13 +576,40 @@ export interface RemoteDevice {
   unattendedAccessEnabled: boolean;
   unattendedEnabledAt: string | null;
   unattendedLastUsedAt: string | null;
-  /** When a password for other people was set; null when there is none. Never the password. */
-  unattendedPasswordSetAt?: string | null;
+  /** How many people wait for unattended access, and how many others have it. In lists only. */
+  unattendedWaiting?: number;
+  unattendedPeople?: number;
   lastSeenAt: string | null;
   lastAuthenticatedAt: string | null;
   revokedAt: string | null;
   createdAt: string | null;
   audit?: { lastIp: string | null };
+}
+
+/** Unattended access to somebody else's computer, as the person who asked for it sees it. */
+export interface UnattendedAccessHeld {
+  uuid: string;
+  remoteId: string | null;
+  state: 'WAITING' | 'ACTIVE' | 'EXPIRED' | 'DECLINED' | 'ENDED';
+  /** An answer is awaited: to the first request, or to a renewal while the access still works. */
+  waiting: boolean;
+  everAccepted: boolean;
+  requestedAt: string | null;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+}
+
+/** Somebody who asked for unattended access to a computer, or has it, as its owner sees them. */
+export interface UnattendedPerson {
+  uuid: string;
+  name: string;
+  email: string | null;
+  active: boolean;
+  waiting: boolean;
+  requestedAt: string | null;
+  acceptedAt: string | null;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
 }
 
 /** One session a computer took part in, for its history. */
@@ -768,7 +795,7 @@ export interface RemoteAccessRequest {
   session: RemoteSession & {
     accessMode?: 'ATTENDED' | 'UNATTENDED' | 'REQUEST';
     hostDecision?: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'CANCELLED' | null;
-    requestMethod?: 'APPROVAL' | 'TEMPORARY_PASSWORD' | 'UNATTENDED_PASSWORD' | null;
+    requestMethod?: 'APPROVAL' | 'TEMPORARY_PASSWORD' | 'UNATTENDED_PASSWORD' | 'UNATTENDED_GRANT' | null;
     requestExpiresAt?: string | null;
   };
   participant: Participant | null;
@@ -783,7 +810,7 @@ export interface RemoteFavourite {
   remoteId: string;
   label: string | null;
   pinned: boolean;
-  /** The person's own note that nobody is at that computer, so Connect asks for its unattended password. */
+  /** The person's own note that nobody is at that computer, so Connect puts unattended access first. */
   unattended?: boolean;
   ownComputer: boolean;
   presence: 'ONLINE' | 'OFFLINE' | 'UNKNOWN';

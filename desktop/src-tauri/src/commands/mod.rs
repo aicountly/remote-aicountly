@@ -471,6 +471,8 @@ pub fn enable_unattended(
         enabled: true,
         enabled_at,
         last_used_at: None,
+        waiting: 0,
+        people: 0,
         allowed_by_policy: true,
     })
 }
@@ -510,6 +512,9 @@ pub async fn disable_unattended(
         enabled: device.unattended_access_enabled,
         enabled_at: device.unattended_enabled_at,
         last_used_at: device.unattended_last_used_at,
+        // Off: nobody can connect, and nobody's request is waiting any more.
+        waiting: device.unattended_waiting,
+        people: device.unattended_people,
         allowed_by_policy: agent.state().unattended.allowed_by_policy,
     }))
 }

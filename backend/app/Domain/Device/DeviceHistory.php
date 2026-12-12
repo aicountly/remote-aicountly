@@ -59,6 +59,8 @@ final class DeviceHistory
         EventType::DEVICE_REVOKED,
         EventType::UNATTENDED_ACCESS_ENABLED,
         EventType::UNATTENDED_ACCESS_DISABLED,
+        EventType::UNATTENDED_ACCESS_GRANTED,
+        EventType::UNATTENDED_ACCESS_ENDED,
         EventType::UNATTENDED_PASSWORD_SET,
         EventType::UNATTENDED_PASSWORD_REMOVED,
         EventType::DEVICE_REBOOT_REQUESTED,
@@ -430,6 +432,8 @@ final class DeviceHistory
             EventType::UNATTENDED_ACCESS_DISABLED => $byDevice
                 ? 'Unattended access switched off at the computer.'
                 : 'Unattended access switched off.',
+            EventType::UNATTENDED_ACCESS_GRANTED  => ($metadata['person'] ?? 'Somebody') . ' was given unattended access for 90 days.',
+            EventType::UNATTENDED_ACCESS_ENDED    => 'The unattended access of ' . ($metadata['person'] ?? 'somebody') . ' was ended.',
             EventType::UNATTENDED_PASSWORD_SET     => 'An unattended password was set.',
             EventType::UNATTENDED_PASSWORD_REMOVED => 'The unattended password was removed.',
             EventType::DEVICE_REBOOT_REQUESTED    => 'A restart was requested during a session.',

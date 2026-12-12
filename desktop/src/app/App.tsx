@@ -484,6 +484,12 @@ export default function App() {
   // Remote → Computers, inside this window, and the next poll brings the
   // switch here.
   const enableUnattended = useCallback(() => openPortal('/devices', 'unattended', 'Computers'), [openPortal])
+  const ownUuid = state?.deviceUuid ?? null
+  const openUnattendedPeople = useCallback(
+    () =>
+      openPortal(ownUuid ? `/devices?unattended=${encodeURIComponent(ownUuid)}` : '/devices', 'unattended', 'Unattended access'),
+    [openPortal, ownUuid],
+  )
 
   // One call, and it is the one that matters. This used to ask the API with a
   // portal credential this window cannot obtain, swallow the refusal, and
@@ -671,6 +677,7 @@ export default function App() {
         computerName={computerName}
         workspaceName={state.companyName || 'Personal workspace'}
         deviceCount={computers.computers?.count ?? null}
+        unattendedWaiting={state?.unattended.waiting}
         showUnattended={showUnattended}
         receiving={canHost && isReceiving(state)}
         connected={connected}
@@ -892,7 +899,13 @@ export default function App() {
             </SupportPage>
           ) : screen === 'unattended' ? (
             <div className="ws-page">
-              <UnattendedCard state={state} onEnable={enableUnattended} onDisable={disableUnattended} busy={busy} />
+              <UnattendedCard
+                state={state}
+                onEnable={enableUnattended}
+                onDisable={disableUnattended}
+                onPeople={openUnattendedPeople}
+                busy={busy}
+              />
             </div>
           ) : screen === 'settings' && config ? (
             <div className="ws-page">

@@ -292,6 +292,12 @@ pub struct DeviceResource {
     pub unattended_enabled_at: Option<String>,
     /// When somebody last connected that way.
     pub unattended_last_used_at: Option<String>,
+    /// How many people wait for an answer to a request for unattended access. Zero from an older API.
+    #[serde(default)]
+    pub unattended_waiting: u32,
+    /// How many people besides the owner can connect with nobody here.
+    #[serde(default)]
+    pub unattended_people: u32,
     /// What the software declared.
     pub capabilities: AgentCapabilities,
     /// Remote 2.0: this computer's permanent Remote ID, grouped for reading
@@ -2979,6 +2985,8 @@ mod tests {
             unattended_access_enabled: false,
             unattended_enabled_at: None,
             unattended_last_used_at: None,
+            unattended_waiting: 0,
+            unattended_people: 0,
             capabilities: AgentCapabilities::windows(),
             remote_id: Some("482 719 603".into()),
             name_version: 1,

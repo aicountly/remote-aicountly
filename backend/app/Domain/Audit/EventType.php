@@ -112,7 +112,13 @@ final class EventType
     public const UNATTENDED_ACCESS_ENABLED  = 'UNATTENDED_ACCESS_ENABLED';
     public const UNATTENDED_ACCESS_DISABLED = 'UNATTENDED_ACCESS_DISABLED';
     public const UNATTENDED_SESSION_STARTED = 'UNATTENDED_SESSION_STARTED';
-    /** The password that lets somebody else in unattended: set or changed, removed, and a refused one. Never the password. */
+    /** Somebody else's unattended access: asked for, given for 90 days, said no to, ended by either side, refused. */
+    public const UNATTENDED_ACCESS_REQUESTED = 'UNATTENDED_ACCESS_REQUESTED';
+    public const UNATTENDED_ACCESS_GRANTED   = 'UNATTENDED_ACCESS_GRANTED';
+    public const UNATTENDED_ACCESS_DECLINED  = 'UNATTENDED_ACCESS_DECLINED';
+    public const UNATTENDED_ACCESS_ENDED     = 'UNATTENDED_ACCESS_ENDED';
+    public const UNATTENDED_ACCESS_REFUSED   = 'UNATTENDED_ACCESS_REFUSED';
+    /** Written for a few hours on 12 December 2026, when it was a password; kept so those rows can be read. */
     public const UNATTENDED_PASSWORD_SET      = 'UNATTENDED_PASSWORD_SET';
     public const UNATTENDED_PASSWORD_REMOVED  = 'UNATTENDED_PASSWORD_REMOVED';
     public const UNATTENDED_PASSWORD_REJECTED = 'UNATTENDED_PASSWORD_REJECTED';
@@ -180,6 +186,8 @@ final class EventType
             self::POLICY_UPDATED, self::PERMISSION_UPDATED,
             self::DEVICE_ENROLLED, self::DEVICE_REVOKED, self::DEVICE_AUTH_FAILED,
             self::UNATTENDED_ACCESS_ENABLED, self::UNATTENDED_ACCESS_DISABLED,
+            self::UNATTENDED_ACCESS_REQUESTED, self::UNATTENDED_ACCESS_GRANTED, self::UNATTENDED_ACCESS_DECLINED,
+            self::UNATTENDED_ACCESS_ENDED, self::UNATTENDED_ACCESS_REFUSED,
             self::UNATTENDED_PASSWORD_SET, self::UNATTENDED_PASSWORD_REMOVED, self::UNATTENDED_PASSWORD_REJECTED,
             self::COMPANY_CONTEXT_MISMATCH, self::POLICY_REJECTED, self::CONTROL_GRANTED,
             self::CONTROL_COMPANION_REQUESTED, self::CONTROL_COMPANION_JOINED,

@@ -94,6 +94,8 @@ describe('turning two-step verification on', () => {
     const list = await screen.findByRole('list', { name: 'Recovery codes' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(10)
     expect(screen.getByText('Two-step verification is on')).toBeInTheDocument()
+    expect(screen.getByText('On')).toBeInTheDocument()
+    expect(screen.queryByText('Off')).not.toBeInTheDocument()
     expect(screen.getByText(/They will not be shown again/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Copy' }))
@@ -103,6 +105,9 @@ describe('turning two-step verification on', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Download' }))
     expect(createObjectURL).toHaveBeenCalled()
     expect(click).toHaveBeenCalled()
+    expect(screen.getByText(/Your browser is saving aicountly-remote-recovery-codes\.txt/)).toBeInTheDocument()
+    // Still there for the browser to read.
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: 'I have saved them' }))
     expect(await screen.findByText('10 of 10')).toBeInTheDocument()
@@ -152,6 +157,42 @@ describe('with two-step verification on', () => {
     expect(api.disableTwoStep).toHaveBeenCalledWith({ recoveryCode: 'ABCDE23456' })
   })
 
+  it('says where the desktop app saved the file, which shows nothing itself', async () => {
+    api.fetchTwoStepStatus.mockResolvedValue(ON)
+    api.regenerateRecoveryCodes.mockResolvedValue({ recoveryCodes: CODES })
+    Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:codes'), configurable: true })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    window.__AICOUNTLY_REMOTE_DESKTOP__ = { nonce: 'a'.repeat(32) }
+
+    try {
+      render(<TwoStepSettings />)
+      await userEvent.click(await screen.findByRole('button', { name: 'Reset recovery codes' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Reset codes' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Download' }))
+      expect(screen.getByText(/Saved in your Downloads folder as aicountly-remote-recovery-codes\.txt/)).toBeInTheDocument()
+    } finally {
+      delete window.__AICOUNTLY_REMOTE_DESKTOP__
+    }
+  })
+
+  it('can reset the codes again while they are still on the screen', async () => {
+    const again = CODES.map((code) => code.replace('ABCDE', 'VWXYZ'))
+    api.fetchTwoStepStatus.mockResolvedValue(ON)
+    api.regenerateRecoveryCodes.mockResolvedValueOnce({ recoveryCodes: CODES }).mockResolvedValueOnce({ recoveryCodes: again })
+    render(<TwoStepSettings />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Reset recovery codes' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset codes' }))
+    expect(await screen.findByText(CODES[0])).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reset codes' }))
+    expect(api.regenerateRecoveryCodes).toHaveBeenCalledTimes(1)
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset codes' }))
+    expect(await screen.findByText(again[0])).toBeInTheDocument()
+    expect(screen.queryByText(CODES[0])).not.toBeInTheDocument()
+  })
+
   it('makes new recovery codes after saying the old ones stop working', async () => {
     api.fetchTwoStepStatus.mockResolvedValue({ ...ON, recoveryCodesLeft: 2 })
     api.regenerateRecoveryCodes.mockResolvedValue({ recoveryCodes: CODES })
@@ -161,9 +202,9 @@ describe('with two-step verification on', () => {
     expect(await screen.findByText('2 of 10')).toBeInTheDocument()
     expect(screen.getByText(/Only 2 recovery codes left/)).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'New recovery codes' }))
-    expect(screen.getByRole('dialog', { name: 'Make new recovery codes' })).toHaveTextContent('the ones you have now stop working')
-    await userEvent.click(screen.getByRole('button', { name: 'Make new codes' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reset recovery codes' }))
+    expect(screen.getByRole('dialog', { name: 'Reset recovery codes' })).toHaveTextContent('the ones you have now stop working')
+    await userEvent.click(screen.getByRole('button', { name: 'Reset codes' }))
 
     expect(api.regenerateRecoveryCodes).toHaveBeenCalled()
     expect(await screen.findByRole('list', { name: 'Recovery codes' })).toBeInTheDocument()

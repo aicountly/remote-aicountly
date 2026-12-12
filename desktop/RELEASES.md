@@ -26,6 +26,17 @@ One entry per released version, newest first. This file is part of releasing, no
 The build number (`yyyyMMddHHmm`, the commit's time in UTC) still identifies the exact build and is
 shown beside the version in the app. It is no longer what tells releases apart.
 
+## 2.1.0
+
+### What's new
+- Unattended access for somebody else, without any password. They enter the Remote ID under Connect and press "Ask for unattended access"; the computer's owner accepts, with a code from the authenticator app; and for 90 days that person can connect when nobody is there. After 90 days they ask again in the same way.
+- The Unattended access page and its entry in the sidebar show when somebody is waiting for an answer, and how many people can connect. "See who" opens their names, with Accept, Decline and End access.
+- Both sides can end it at any time: the owner there, and the other person from the Connect page.
+
+### What changed
+- The access belongs to one person on the computer they asked from, and needs their own two-step verification each time. Turning unattended access off ends everybody's; turning it on again does not bring it back.
+- Recovery codes for two-step verification: "Download" now says where the file was saved, the codes can be reset from the same screen, and the page says "On" as soon as two-step verification is on.
+
 ## 2.0.0
 
 ### What's new

@@ -99,10 +99,11 @@ class DeviceController extends BaseApiController
             : $devices->forCompany($this->identity(), $companyId, $limit, $offset, $search, ! $linked);
 
         $includeAudit = $policy->can(PermissionCatalog::AUDIT_VIEW);
+        $unattended   = Services::unattendedAccess()->counts(array_map(static fn (array $row) => (int) $row['id'], $page['items']));
 
         return $this->ok([
             'devices' => array_map(
-                static fn (array $row) => Presenter::device($row, $devices->isOnline($row), $includeAudit),
+                static fn (array $row) => Presenter::device($row, $devices->isOnline($row), $includeAudit) + $unattended[(int) $row['id']],
                 $page['items'],
             ),
             'canEnrol'  => $policy->can(PermissionCatalog::DEVICE_ENROL),
@@ -239,26 +240,33 @@ class DeviceController extends BaseApiController
         return $this->ok(['device' => Presenter::device($device, Services::deviceService()->isOnline($device))]);
     }
 
-    /** `POST /devices/{uuid}/unattended/password` — `password`, `confirm`. Sets it, or replaces it. */
-    public function setUnattendedPassword(string $uuid): ResponseInterface
+    /** `GET /devices/{uuid}/unattended/people` — who waits for an answer and who can connect. */
+    public function unattendedPeople(string $uuid): ResponseInterface
     {
-        $body   = $this->body();
-        $device = Services::deviceService()->setUnattendedPassword(
-            $this->identity(),
-            $uuid,
-            is_string($body['password'] ?? null) ? $body['password'] : '',
-            $this->boolean($body, 'confirm'),
-        );
-
-        return $this->ok(['device' => Presenter::device($device, Services::deviceService()->isOnline($device))]);
+        return $this->ok(['people' => Services::unattendedAccess()->people($this->identity(), $uuid)]);
     }
 
-    /** `DELETE /devices/{uuid}/unattended/password` */
-    public function removeUnattendedPassword(string $uuid): ResponseInterface
+    /** `POST /devices/{uuid}/unattended/people/{access}/accept` — `confirm`. First time or renewal. */
+    public function acceptUnattended(string $uuid, string $access): ResponseInterface
     {
-        $device = Services::deviceService()->removeUnattendedPassword($this->identity(), $uuid);
+        return $this->ok(['people' => Services::unattendedAccess()->accept(
+            $this->identity(),
+            $uuid,
+            $access,
+            $this->boolean($this->body(), 'confirm'),
+        )]);
+    }
 
-        return $this->ok(['device' => Presenter::device($device, Services::deviceService()->isOnline($device))]);
+    /** `POST /devices/{uuid}/unattended/people/{access}/decline` */
+    public function declineUnattended(string $uuid, string $access): ResponseInterface
+    {
+        return $this->ok(['people' => Services::unattendedAccess()->decline($this->identity(), $uuid, $access)]);
+    }
+
+    /** `DELETE /devices/{uuid}/unattended/people/{access}` */
+    public function removeUnattended(string $uuid, string $access): ResponseInterface
+    {
+        return $this->ok(['people' => Services::unattendedAccess()->remove($this->identity(), $uuid, $access)]);
     }
 
     /**

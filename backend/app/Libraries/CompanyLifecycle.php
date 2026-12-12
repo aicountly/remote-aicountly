@@ -263,6 +263,8 @@ final class CompanyLifecycle
             $ctx->archiveRows('remote_device_challenges', "device_id IN ({$devices})");
             // Computers taken off a contact's list: the person's own choices, and anybody's about their computers.
             $ctx->archiveRows('remote_contact_hidden_computers', "user_id IN ({$in}) OR device_id IN ({$devices})");
+            // Unattended access: what others gave this person, and what they gave at their computers.
+            $ctx->archiveRows('remote_unattended_grants', "user_id IN ({$in}) OR device_id IN ({$devices})");
             $ctx->archiveRows('remote_devices', "id IN ({$devices})");
             $ctx->archiveRows('remote_desktop_signin_codes', "identity_id IN ({$in})");
             // Two-step verification: the children hang off remote_user_two_step and cascade with it.
@@ -282,6 +284,7 @@ final class CompanyLifecycle
             $counts['two-step verification settings'] = $pdo->exec("DELETE FROM remote_user_two_step WHERE user_id IN ({$in})");
             $counts['saved computers'] = $pdo->exec("DELETE FROM remote_favourites WHERE user_id IN ({$in})");
             $counts['hidden contact computers'] = $pdo->exec("DELETE FROM remote_contact_hidden_computers WHERE user_id IN ({$in})");
+            $counts['unattended access'] = $pdo->exec("DELETE FROM remote_unattended_grants WHERE user_id IN ({$in})");
             $counts['profile photos'] = $pdo->exec("DELETE FROM remote_identity_photos WHERE identity_id IN ({$in})");
             $pdo->exec("UPDATE remote_identities SET display_name = 'Former AICOUNTLY user', email = NULL, mobile_masked = NULL, platform_user_id = NULL, updated_at = now() WHERE id IN ({$in})");
             $pdo->commit();

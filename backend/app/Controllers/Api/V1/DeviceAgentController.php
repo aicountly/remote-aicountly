@@ -104,7 +104,9 @@ class DeviceAgentController extends BaseApiController
         $policy      = $description['policy'];
 
         return $this->ok([
-            'device'       => Presenter::device($device, $devices->isOnline($device)),
+            // With how many people wait for unattended access and how many have it, so its own screen can say so.
+            'device'       => Presenter::device($device, $devices->isOnline($device))
+                + Services::unattendedAccess()->counts([(int) $device['id']])[(int) $device['id']],
             'capabilities' => $description['capabilities'],
             'policy'       => [
                 'allowRemoteControl'    => $policy->allowRemoteControl,

@@ -50,6 +50,8 @@ import type {
   TwoStepProof,
   TwoStepStatus,
   TwoStepVerification,
+  UnattendedAccessHeld,
+  UnattendedPerson,
 } from '../../types/remote'
 
 // --- Bootstrap and policy ---------------------------------------------------
@@ -592,13 +594,38 @@ export function disableUnattendedAccess(uuid: string): Promise<{ device: RemoteD
   return apiFetch(`/devices/${uuid}/unattended/disable`, { method: 'POST' })
 }
 
-/** Set, or replace, the password that lets somebody else in with nobody at the computer. It is never read back. */
-export function setUnattendedPassword(uuid: string, password: string): Promise<{ device: RemoteDevice }> {
-  return apiFetch(`/devices/${uuid}/unattended/password`, { method: 'POST', body: { password, confirm: true } })
+/** Who waits for unattended access to a computer, and who has it. Accepting gives 90 days. */
+export function fetchUnattendedPeople(uuid: string): Promise<{ people: UnattendedPerson[] }> {
+  return apiFetch(`/devices/${uuid}/unattended/people`)
 }
 
-export function removeUnattendedPassword(uuid: string): Promise<{ device: RemoteDevice }> {
-  return apiFetch(`/devices/${uuid}/unattended/password`, { method: 'DELETE' })
+export function acceptUnattendedRequest(uuid: string, access: string): Promise<{ people: UnattendedPerson[] }> {
+  return apiFetch(`/devices/${uuid}/unattended/people/${access}/accept`, { method: 'POST', body: { confirm: true } })
+}
+
+export function declineUnattendedRequest(uuid: string, access: string): Promise<{ people: UnattendedPerson[] }> {
+  return apiFetch(`/devices/${uuid}/unattended/people/${access}/decline`, { method: 'POST' })
+}
+
+export function removeUnattendedPerson(uuid: string, access: string): Promise<{ people: UnattendedPerson[] }> {
+  return apiFetch(`/devices/${uuid}/unattended/people/${access}`, { method: 'DELETE' })
+}
+
+/** The unattended access this person asked for at other people's computers. */
+export function fetchUnattendedAccess(): Promise<{ access: UnattendedAccessHeld[] }> {
+  return apiFetch('/unattended-access')
+}
+
+/** Ask for it, or with the key held already, for its renewal. The key is told only here. */
+export function askUnattendedAccess(
+  remoteId: string,
+  key: string | null,
+): Promise<{ access: UnattendedAccessHeld; key: string }> {
+  return apiFetch('/unattended-access', { method: 'POST', body: key === null ? { remoteId } : { remoteId, key } })
+}
+
+export function giveUpUnattendedAccess(access: string): Promise<{ ended: boolean }> {
+  return apiFetch(`/unattended-access/${access}`, { method: 'DELETE' })
 }
 
 /**
@@ -654,11 +681,12 @@ export function connectByRemoteId(input: {
   remoteId: string
   mode: RemoteAccessMode
   temporaryPassword?: string
-  unattendedPassword?: string
+  /** From `askUnattendedAccess`, once the owner has accepted. */
+  unattendedKey?: string
 }): Promise<RemoteAccessRequest> {
   const body: Record<string, string> = { remoteId: input.remoteId, mode: input.mode }
   if (input.temporaryPassword && input.temporaryPassword.trim() !== '') body.temporaryPassword = input.temporaryPassword
-  if (input.unattendedPassword) body.unattendedPassword = input.unattendedPassword
+  if (input.unattendedKey) body.unattendedKey = input.unattendedKey
   return apiFetch<RemoteAccessRequest>('/connect', { method: 'POST', body })
 }
 

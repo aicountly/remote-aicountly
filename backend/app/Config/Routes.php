@@ -399,12 +399,17 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
     // making it reachable, and somebody who has lost their phone may need to do exactly this. It still
     // needs the portal session, and still answers 404 for a computer that is not the caller's.
     $routes->post('devices/(:segment)/unattended/disable', 'DeviceController::disableUnattended/$1', ['filter' => 'api-auth:allow-unverified']);
-    // The password that lets somebody else in. Setting it is held to what switching unattended access on is;
-    // removing it, like switching off, waits for nothing.
-    $routes->post('devices/(:segment)/unattended/password', 'DeviceController::setUnattendedPassword/$1', [
-        'filter' => ['api-auth', 'rate-limit:unattended-password,20,60'],
+    // Somebody else asking to connect with nobody there. Accepting is held to what switching unattended access
+    // on is; declining and ending, like switching off, wait for nothing.
+    $routes->get('devices/(:segment)/unattended/people', 'DeviceController::unattendedPeople/$1', ['filter' => 'api-auth']);
+    $routes->post('devices/(:segment)/unattended/people/(:segment)/accept', 'DeviceController::acceptUnattended/$1/$2', ['filter' => 'api-auth']);
+    $routes->post('devices/(:segment)/unattended/people/(:segment)/decline', 'DeviceController::declineUnattended/$1/$2', ['filter' => 'api-auth:allow-unverified']);
+    $routes->delete('devices/(:segment)/unattended/people/(:segment)', 'DeviceController::removeUnattended/$1/$2', ['filter' => 'api-auth:allow-unverified']);
+    $routes->get('unattended-access', 'AccessController::unattendedAccess', ['filter' => 'api-auth']);
+    $routes->post('unattended-access', 'AccessController::askUnattendedAccess', [
+        'filter' => ['api-auth', 'rate-limit:unattended-ask,10,60'],
     ]);
-    $routes->delete('devices/(:segment)/unattended/password', 'DeviceController::removeUnattendedPassword/$1', ['filter' => 'api-auth:allow-unverified']);
+    $routes->delete('unattended-access/(:segment)', 'AccessController::giveUpUnattendedAccess/$1', ['filter' => 'api-auth:allow-unverified']);
     $routes->post('devices/(:segment)/connect', 'DeviceController::connect/$1', [
         'filter' => ['api-auth', 'rate-limit:device-connect,20,60'],
     ]);

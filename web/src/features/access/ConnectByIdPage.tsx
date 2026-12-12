@@ -12,17 +12,27 @@ import {
 import { RemoteApiError } from '../../services/api/client'
 import { nudgeDevice } from '../../services/signalling/deviceNudge'
 import Modal from '../../components/ui/Modal'
+import TwoStepSetupLink from '../twoStep/TwoStepSetupLink'
+import UnattendedPanel from './UnattendedPanel'
+import { useUnattendedAccess } from './useUnattendedAccess'
 import RestrictionNotice from '../../components/ui/RestrictionNotice'
-import type { RemoteAccessMode, RemoteFavourite } from '../../types/remote'
+import { formatDate } from '../../utils/format'
+import type { RemoteAccessMode, RemoteFavourite, UnattendedAccessHeld } from '../../types/remote'
 
-/** How the person gets in: somebody accepts, or one of the two passwords. */
+/** How the person gets in: somebody accepts, a temporary password, or unattended access given earlier. */
 type WayIn = 'ASK' | 'TEMPORARY' | 'UNATTENDED'
 
 /**
  * Refusals of an unattended connection after which a person there can still accept. The API does not say
- * whether the password was wrong or the owner never allowed it: either would help somebody guessing.
+ * whether the Remote ID is wrong or the owner never turned it on: either would help somebody guessing.
  */
-const CAN_STILL_ASK = ['INVALID_CREDENTIAL', 'TWO_STEP_SETUP_REQUIRED', 'TWO_STEP_REQUIRED']
+const CAN_STILL_ASK = [
+  'INVALID_CREDENTIAL',
+  'UNATTENDED_EXPIRED',
+  'UNATTENDED_NOT_AVAILABLE',
+  'TWO_STEP_SETUP_REQUIRED',
+  'TWO_STEP_REQUIRED',
+]
 
 /**
  * `/connect` — Remote 2.0: connect to a computer by its Remote ID
@@ -43,10 +53,10 @@ const CAN_STILL_ASK = ['INVALID_CREDENTIAL', 'TWO_STEP_SETUP_REQUIRED', 'TWO_STE
  * password, so the password on the other computer's screen was never asked
  * for. A password is never taken from the address.
  *
- * A computer nobody sits at has a third way in: the unattended password its
- * owner set for it, which connects with nobody accepting. It is typed here
- * each time. A saved computer can carry the mark "unattended", which puts that
- * way first; the mark is a note, and no password is kept with it.
+ * A computer nobody sits at has a third way in: unattended access, which the
+ * person asks its owner for once, from here, and then has for 90 days
+ * (UnattendedPanel). There is no password to know. A saved computer can carry
+ * the mark "unattended", which puts that way first; the mark is only a note.
  */
 
 export default function ConnectByIdPage() {
@@ -57,7 +67,6 @@ export default function ConnectByIdPage() {
   const [way, setWay] = useState<WayIn>('ASK')
   const withPassword = way === 'TEMPORARY'
   const [password, setPassword] = useState('')
-  const [unattendedPassword, setUnattendedPassword] = useState('')
   const [remember, setRemember] = useState(false)
   const [favouriteName, setFavouriteName] = useState('')
   // Until it is ticked or cleared by hand, the mark follows how the person is getting in.
@@ -73,8 +82,12 @@ export default function ConnectByIdPage() {
   const [editing, setEditing] = useState<{ uuid: string; label: string; unattended: boolean } | null>(null)
 
   const complete = digits.length === 9
+  const unattended = useUnattendedAccess()
+  const standing = unattended.standing(digits)
+  const unattendedKey = complete && standing.access?.state === 'ACTIVE' ? standing.key : null
+  const [askingOwner, setAskingOwner] = useState(false)
   const passwordComplete =
-    way === 'ASK' || (way === 'TEMPORARY' ? normalisePassword(password).length === 12 : unattendedPassword !== '')
+    way === 'ASK' || (way === 'TEMPORARY' ? normalisePassword(password).length === 12 : unattendedKey !== null)
 
   const loadFavourites = useCallback(async () => {
     try {
@@ -106,7 +119,7 @@ export default function ConnectByIdPage() {
   async function connect(by: WayIn = way) {
     if (!complete || connecting) return
     if (by === 'TEMPORARY' && typedPassword.length !== 12) return
-    if (by === 'UNATTENDED' && unattendedPassword === '') return
+    if (by === 'UNATTENDED' && unattendedKey === null) return
 
     setConnecting(true)
     setError(null)
@@ -117,7 +130,7 @@ export default function ConnectByIdPage() {
         remoteId: digits,
         mode,
         temporaryPassword: by === 'TEMPORARY' ? typedPassword : undefined,
-        unattendedPassword: by === 'UNATTENDED' ? unattendedPassword : undefined,
+        unattendedKey: by === 'UNATTENDED' && unattendedKey !== null ? unattendedKey : undefined,
       })
       // Best effort: the computer's own poll finds the request anyway.
       if (result.deviceInvite) void nudgeDevice(result.deviceInvite)
@@ -132,7 +145,6 @@ export default function ConnectByIdPage() {
         await save.catch(() => undefined)
       }
       setPassword('')
-      setUnattendedPassword('')
       navigate(`/room/${result.session.uuid}`)
     } catch (err) {
       setError(
@@ -140,6 +152,23 @@ export default function ConnectByIdPage() {
       )
       setOfferToAsk(by === 'UNATTENDED' && err instanceof RemoteApiError && CAN_STILL_ASK.includes(err.code))
       setConnecting(false)
+      // Ended or run out: say what it is now, with the way to ask again.
+      if (by === 'UNATTENDED') void unattended.reload()
+    }
+  }
+
+  async function withOwner(action: () => Promise<void>) {
+    if (!complete || askingOwner) return
+    setAskingOwner(true)
+    setError(null)
+    setOfferToAsk(false)
+    try {
+      await action()
+    } catch (err) {
+      setError(err instanceof RemoteApiError ? err : new RemoteApiError('UNKNOWN', 'That could not be sent. Try again.', 0))
+      setOfferToAsk(err instanceof RemoteApiError && CAN_STILL_ASK.includes(err.code))
+    } finally {
+      setAskingOwner(false)
     }
   }
 
@@ -152,31 +181,25 @@ export default function ConnectByIdPage() {
     }
   }
 
-  const unattendedField = (id: string) => (
-    <div className="field">
-      <label className="field__label" htmlFor={id}>
-        Unattended password
-      </label>
-      <input
-        id={id}
-        className="input"
-        type="password"
-        autoComplete="off"
-        spellCheck={false}
-        maxLength={128}
-        value={unattendedPassword}
-        onChange={(event) => {
-          setError(null)
-          setUnattendedPassword(event.target.value)
-        }}
-      />
-    </div>
+  const unattendedPanel = (here: { primary?: boolean; connect?: boolean }) => (
+    <UnattendedPanel
+      standing={standing}
+      loading={unattended.list === null}
+      failed={unattended.failed}
+      busy={connecting || askingOwner}
+      primary={here.primary}
+      onAsk={() => void withOwner(() => unattended.ask(digits))}
+      onGiveUp={() => void withOwner(async () => (standing.access ? unattended.giveUp(standing.access) : undefined))}
+      onRetry={() => void unattended.reload()}
+      onConnect={here.connect ? () => void connect('UNATTENDED') : undefined}
+    />
   )
+  const setUpTwoStep = error?.code === 'TWO_STEP_SETUP_REQUIRED' ? <TwoStepSetupLink /> : undefined
 
   const askInstead = (
     <Modal
       open={offerToAsk}
-      title="Unattended connection did not work"
+      title="Unattended access did not work"
       onClose={() => setOfferToAsk(false)}
       footer={
         <>
@@ -190,6 +213,7 @@ export default function ConnectByIdPage() {
       }
     >
       <p>{error?.message}</p>
+      {setUpTwoStep ? <p>{setUpTwoStep}</p> : null}
       <p>
         Do you want to continue without unattended access? The person at that computer gets your request and has to
         accept it. If nobody is there, the request ends after a minute.
@@ -200,30 +224,13 @@ export default function ConnectByIdPage() {
   if (choosing) {
     const unattendedCard = (
       <section key="unattended" className="card" aria-labelledby="connect-unattended-title">
-        <form
-          className="card__body stack"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void connect('UNATTENDED')
-          }}
-        >
+        <div className="card__body stack">
           <h2 className="connect-choice__title" id="connect-unattended-title">
-            <MonitorOff size={18} aria-hidden="true" /> Nobody is there: use the unattended password
+            <MonitorOff size={18} aria-hidden="true" /> Nobody is there: unattended access
           </h2>
-          <p className="muted">
-            {saved?.unattended ? 'You saved this computer as unattended. ' : ''}
-            The computer’s owner sets this password. You are connected without anybody accepting, and you need two-step
-            verification on your own account.
-          </p>
-          {unattendedField('choice-unattended-password')}
-          <button
-            type="submit"
-            className={saved?.unattended ? 'btn btn--primary btn--block' : 'btn btn--secondary btn--block'}
-            disabled={connecting || unattendedPassword === ''}
-          >
-            Connect unattended
-          </button>
-        </form>
+          {saved?.unattended ? <p className="muted">You saved this computer as unattended.</p> : null}
+          {unattendedPanel({ primary: saved?.unattended === true, connect: true })}
+        </div>
       </section>
     )
 
@@ -312,7 +319,6 @@ export default function ConnectByIdPage() {
               disabled={connecting}
               onClick={() => {
                 setPassword('')
-                setUnattendedPassword('')
                 if (saved?.unattended) setWay('UNATTENDED')
                 setChoosing(false)
               }}
@@ -386,7 +392,6 @@ export default function ConnectByIdPage() {
                 onChange={(event) => {
                   setWay(event.target.checked ? 'TEMPORARY' : 'ASK')
                   setPassword('')
-                  setUnattendedPassword('')
                 }}
               />
               <span>
@@ -423,18 +428,21 @@ export default function ConnectByIdPage() {
                 onChange={(event) => {
                   setWay(event.target.checked ? 'UNATTENDED' : 'ASK')
                   setPassword('')
-                  setUnattendedPassword('')
                 }}
               />
               <span>
-                Nobody is there: I have its unattended password
+                Nobody is there: use unattended access
                 <span className="checkbox-row__hint">
-                  Set by the computer’s owner. It connects without anybody accepting.
+                  You ask the owner once, and can then connect for 90 days without anybody accepting.
                 </span>
               </span>
             </label>
 
-            {way === 'UNATTENDED' ? unattendedField('unattended-password') : null}
+            {way !== 'UNATTENDED' ? null : complete ? (
+              unattendedPanel({})
+            ) : (
+              <p className="muted">Enter the Remote ID first.</p>
+            )}
 
             {!alreadySaved ? (
               <label className="checkbox-row">
@@ -474,7 +482,7 @@ export default function ConnectByIdPage() {
                 <span>
                   Mark this favourite as unattended
                   <span className="checkbox-row__hint">
-                    You are asked for its unattended password each time you connect. The password is not saved.
+                    Unattended access comes first when you connect to it.
                   </span>
                 </span>
               </label>
@@ -559,7 +567,7 @@ export default function ConnectByIdPage() {
                           {favourite.ownComputer
                             ? ` · ${favourite.presence === 'ONLINE' ? 'Online' : 'Offline'}${favourite.deviceName ? ` · ${favourite.deviceName}` : ''}`
                             : ''}
-                          {favourite.unattended ? ' · Unattended, asks for its password' : ''}
+                          {favourite.unattended ? ` · ${unattendedNote(unattended.standing(favourite.remoteId).access)}` : ''}
                         </span>
                       </span>
                     )}
@@ -571,7 +579,6 @@ export default function ConnectByIdPage() {
                           setError(null)
                           setDigits(onlyDigits(favourite.remoteId))
                           setPassword('')
-                          setUnattendedPassword('')
                           setWay(favourite.unattended ? 'UNATTENDED' : 'ASK')
                           document.getElementById('remote-id')?.focus()
                         }}
@@ -620,6 +627,13 @@ export default function ConnectByIdPage() {
       </div>
     </div>
   )
+}
+
+/** One line for a saved computer nobody sits at. */
+function unattendedNote(access: UnattendedAccessHeld | null): string {
+  if (access?.state === 'ACTIVE') return `Unattended until ${formatDate(access.expiresAt)}`
+  if (access?.state === 'WAITING') return 'Unattended, waiting for the owner'
+  return 'Unattended, not allowed yet'
 }
 
 function onlyDigits(value: string): string {

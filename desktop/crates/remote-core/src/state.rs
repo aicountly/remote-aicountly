@@ -242,6 +242,12 @@ pub struct UnattendedState {
     pub enabled_at: Option<String>,
     /// When somebody last connected this way.
     pub last_used_at: Option<String>,
+    /// How many people asked for unattended access and wait for the owner's answer.
+    #[serde(default)]
+    pub waiting: u32,
+    /// How many people besides the owner can connect this way now.
+    #[serde(default)]
+    pub people: u32,
     /// Whether the organisation permits it at all — so the UI can say
     /// "not available for your organisation" rather than showing a switch
     /// that always refuses.
@@ -1004,6 +1010,8 @@ mod tests {
                 enabled: true,
                 enabled_at: Some("2026-02-10T08:00:00Z".into()),
                 last_used_at: None,
+                waiting: 0,
+                people: 0,
                 allowed_by_policy: true,
             }))
             .apply(AgentEvent::Revoked);

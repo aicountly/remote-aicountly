@@ -361,6 +361,8 @@ where
                         enabled: description.device.unattended_access_enabled,
                         enabled_at: description.device.unattended_enabled_at.clone(),
                         last_used_at: description.device.unattended_last_used_at.clone(),
+                        waiting: description.device.unattended_waiting,
+                        people: description.device.unattended_people,
                         allowed_by_policy: description.policy.allow_unattended_access,
                     })),
                 );

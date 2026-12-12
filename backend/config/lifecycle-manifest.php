@@ -65,6 +65,8 @@ return [
         // Computers somebody took off their view of a contact's list (migration 2026-12-12-000120): they
         // cascade with the computer, so they are archived before it.
         ['table' => 'remote_contact_hidden_computers', 'via' => ['column' => 'device_id', 'parent' => 'remote_devices', 'parent_column' => 'id']],
+        // Who may reach it with nobody there (migration 2026-12-12-000150), for the same reason.
+        ['table' => 'remote_unattended_grants', 'via' => ['column' => 'device_id', 'parent' => 'remote_devices', 'parent_column' => 'id']],
         ['table' => 'remote_devices', 'key' => 'company_id'],
         ['table' => 'remote_desktop_signin_codes', 'key' => 'company_id'],
         ['table' => 'remote_context_tokens', 'key' => 'company_id'],

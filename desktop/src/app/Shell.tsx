@@ -69,6 +69,8 @@ export interface SidebarProps {
   workspaceName: string
   deviceCount: number | null
   showUnattended: boolean
+  /** How many people wait for an answer to a request for unattended access. */
+  unattendedWaiting?: number
   /** Whether somebody can ask to connect right now (incoming requests on, not stopped). */
   receiving: boolean
   connected: boolean
@@ -87,6 +89,7 @@ export function Sidebar({
   workspaceName,
   deviceCount,
   showUnattended,
+  unattendedWaiting,
   receiving,
   connected,
   theme,
@@ -102,7 +105,7 @@ export function Sidebar({
     { page: 'contacts', label: 'Contacts', icon: <Contact size={NAV_ICON} /> },
     { page: 'history', label: 'Session history', icon: <Clock3 size={NAV_ICON} /> },
     ...(showUnattended
-      ? [{ page: 'unattended' as const, label: 'Unattended access', icon: <ShieldCheck size={NAV_ICON} /> }]
+      ? [{ page: 'unattended' as const, label: 'Unattended access', icon: <ShieldCheck size={NAV_ICON} />, count: unattendedWaiting }]
       : []),
   ]
   // Help and the app's own settings, apart from the places a person works in.

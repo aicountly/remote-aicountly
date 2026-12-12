@@ -344,14 +344,21 @@ class Services extends BaseService
         return new \App\Domain\Access\TemporaryPasswords(db_connect(), static::remoteConfig());
     }
 
-    /** The password that opens a computer with nobody at it: the check. Setting it is DeviceService's. */
-    public static function unattendedPasswords(bool $getShared = true): \App\Domain\Access\UnattendedPasswords
+    /** Unattended access for somebody else: asked for, accepted for 90 days, ended by either side. */
+    public static function unattendedAccess(bool $getShared = true): \App\Domain\Access\UnattendedAccess
     {
         if ($getShared) {
-            return static::getSharedInstance('unattendedPasswords');
+            return static::getSharedInstance('unattendedAccess');
         }
 
-        return new \App\Domain\Access\UnattendedPasswords(db_connect());
+        return new \App\Domain\Access\UnattendedAccess(
+            db_connect(),
+            static::deviceService(),
+            static::deviceSessionService(),
+            static::policyResolver(),
+            static::auditService(),
+            static::twoStep(),
+        );
     }
 
     /** Remote 2.0: connecting by Remote ID, the computer's answer, stop-all. */
@@ -370,7 +377,7 @@ class Services extends BaseService
             static::policyResolver(),
             static::auditService(),
             static::temporaryPasswords(),
-            static::unattendedPasswords(),
+            static::unattendedAccess(),
             static::twoStep(),
         );
     }
