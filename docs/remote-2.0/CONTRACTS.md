@@ -61,8 +61,8 @@ Request:
   authorises nothing.
 * The **same** caller asking the **same** computer again while a request is pending gets the same pending request
   back, so a double click does not create two.
-* With `unattendedPassword` (exact text, case-sensitive) instead of `temporaryPassword`, the request is accepted at
-  once and `requestMethod` is `UNATTENDED_PASSWORD`. See *Unattended password* below. Sending both is refused.
+* With `unattendedKey` instead of `temporaryPassword`, the request is accepted at once and `requestMethod` is
+  `UNATTENDED_GRANT`. See *Unattended access for somebody else* below. Sending both is refused.
 * With a temporary password whose computer has *auto-accept* on, the request is accepted at once. In that case
   `hostDecision` is `ACCEPTED` and the participant is `APPROVED`.
 
@@ -72,9 +72,10 @@ Errors:
 | --- | --- | --- |
 | 400 | `INVALID_REMOTE_ID` | Not nine digits after normalising. |
 | 400 | `ONE_PASSWORD_ONLY` | Both passwords were sent. |
-| 403 | `TWO_STEP_SETUP_REQUIRED`, `TWO_STEP_REQUIRED` | Unattended password only: the caller has not passed two-step verification. Checked before the ID is looked at. |
+| 403 | `UNATTENDED_EXPIRED` | The key is real and its 90 days are over: ask to renew. |
+| 403 | `TWO_STEP_SETUP_REQUIRED`, `TWO_STEP_REQUIRED` | Unattended key only: the caller has not passed two-step verification. Checked before the ID is looked at. |
 | 409 | `COMPUTER_UNAVAILABLE` | **One answer for all of these:** no such ID, removed, suspended, offline, requests paused, policy forbids sharing the whole screen, or more than 6 requests a minute to that computer. |
-| 403 | `INVALID_CREDENTIAL` | **One answer for all of these:** wrong, expired, used, revoked or locked password, and passwords switched off on that computer. For an unattended password also: none set, unattended access off or no longer allowed, and a company computer whose caller the company does not let connect unattended. |
+| 403 | `INVALID_CREDENTIAL` | **One answer for all of these:** wrong, expired, used, revoked or locked password, and passwords switched off on that computer. For an unattended key also: another person's or computer's, not accepted yet, ended, unattended access off or no longer allowed, and a company computer whose caller the company does not let connect unattended. |
 | 429 | `RATE_LIMITED` | The per-person route limit. |
 
 ### `POST /connect/{sessionUuid}/cancel`
@@ -99,8 +100,8 @@ REQUEST_NOT_PENDING` if the request has already been answered.
   "unattendedAccessEnabled": false, "deviceUuid": "…", "createdAt": "…", "updatedAt": "…" }
 ```
 
-`unattended` is the person's own note that nobody sits at that computer, so Connect asks for its unattended password
-first. It grants nothing, is not checked against the computer, and no password is ever accepted or stored with it.
+`unattended` is the person's own note that nobody sits at that computer, so Connect puts unattended access
+first. It opens nothing, and is not checked against the computer.
 
 **Privacy rule:** `presence`, `deviceName`, `operatingSystem` and `deviceUuid` are filled in **only** when the saved
 ID is one of the caller's own active computers. For anyone else's ID, `presence` is `UNKNOWN` and the rest are
@@ -118,29 +119,36 @@ Errors: `400 INVALID_REMOTE_ID`, `400 FAVOURITE_LABEL_REQUIRED`, `400 INVALID_PI
   current version, it returns `409 DEVICE_NAME_CHANGED` with the current `deviceName` and `nameVersion`, and does not
   overwrite. Every rename increments `nameVersion`.
 
-### Unattended password
+### Unattended access for somebody else
 
-A password the computer's owner chooses, so that somebody else can connect with nobody there.
+Somebody asks, the computer's owner accepts, and for 90 days that person can connect with nobody there. No password is
+chosen or told. (A password set by the owner did this for a few hours on 12 December 2026; its routes are gone.)
 
 | Route | Body | Returns |
 | --- | --- | --- |
-| `POST /devices/{uuid}/unattended/password` | `{ "password", "confirm": true }` | `200 { "device" }`; sets or replaces it. Rate limit 20/60 s. |
-| `DELETE /devices/{uuid}/unattended/password` | — | `200 { "device" }`; never waits for two-step. |
+| `POST /unattended-access` | `{ "remoteId", "key"? }` | `201 { "access", "key" }`. Asks; with the `key` held already, asks to renew that access. Rate limit 10/60 s. |
+| `GET /unattended-access` | — | `200 { "access": [...] }`: what the caller asked for. `state` is `WAITING`, `ACTIVE`, `EXPIRED`, `DECLINED` or `ENDED`; `waiting` is also true while a renewal of active access waits. |
+| `DELETE /unattended-access/{uuid}` | — | `200`; the caller gives it up, or takes the request back. Never waits for two-step. |
+| `GET /devices/{uuid}/unattended/people` | — | `200 { "people": [...] }`: who waits and who can connect, with `name` and `email` of their AICOUNTLY account. |
+| `POST /devices/{uuid}/unattended/people/{access}/accept` | `{ "confirm": true }` | `200 { "people" }`; 90 days from now, first time or renewal. |
+| `POST /devices/{uuid}/unattended/people/{access}/decline` | — | `200 { "people" }`. Declining a renewal leaves what was accepted to run its course. |
+| `DELETE /devices/{uuid}/unattended/people/{access}` | — | `200 { "people" }`; ends it. Never waits for two-step. |
 
-* Setting it needs what switching unattended access on needs: standing over the computer, the policy, the permission,
-  a fresh two-step code and `confirm`. Unattended access must already be on (`409 UNATTENDED_NOT_ENABLED`).
-* 10 to 128 characters (`400 UNATTENDED_PASSWORD_LENGTH`); not the Remote ID, the computer's name or fewer than five
-  different characters (`400 UNATTENDED_PASSWORD_WEAK`).
-* Only a bcrypt hash bound to the computer is stored. No route returns the password or the hash. A device carries
-  `unattendedPasswordSetAt`.
-* It works until it is changed or removed. Five wrong tries in a row lock it for 15 minutes, for the right password too.
+* The server makes the `key` (256 random bits), tells it once in the answer to asking, and keeps only its SHA-256. The
+  client keeps it in that browser or app, so access is one person on one computer. A key needs the account it was given
+  to, with two-step verification passed, every time it is used.
+* Asking needs unattended access to be on at that computer. Off, paused, unknown Remote ID, a company that does not
+  allow the caller, or ten requests waiting already: all `409 UNATTENDED_NOT_AVAILABLE`. The owner's own computer:
+  `409 UNATTENDED_OWN_COMPUTER`.
+* Accepting needs what switching unattended access on needs: standing over the computer, the policy, the permission, a
+  fresh two-step code and `confirm`. A request waits 7 days (`409 UNATTENDED_REQUEST_GONE` after that).
 * Switching unattended access off by any route (owner, computer, stop-all, suspending, removing, re-enrolling under a
-  new key or owner) removes it. Switching it on again does not bring it back.
+  new key or owner) closes the computer to everybody at once. Switching it on again ends all earlier access.
 * Connecting grants control if it was asked for and policy allows it, and records `UNATTENDED_SESSION_STARTED` rather
   than `REMOTE_ACCESS_ACCEPTED`. In `GET /devices/me` the session's `accessMode` is `UNATTENDED`, so the app shows the
   unattended banner and applies that computer's unattended setting for administrator prompts and the lock screen.
-* On a company's computer the password is not enough by itself: the caller must be somebody the company lets connect
-  unattended.
+* Ending access stops new connections; it does not close a session that is open.
+* Devices in `GET /devices` and `GET /devices/me` carry `unattendedWaiting` and `unattendedPeople`, two counts.
 
 ## Device routes (the computer, `device-auth:device.self`)
 
@@ -234,7 +242,8 @@ working immediately, as before.
 `REMOTE_ACCESS_REQUESTED`, `REMOTE_ACCESS_ACCEPTED`, `REMOTE_ACCESS_DECLINED`, `REMOTE_ACCESS_EXPIRED`,
 `REMOTE_ACCESS_CANCELLED`, `TEMPORARY_PASSWORD_ROTATED`, `TEMPORARY_PASSWORD_REJECTED` (severity `security`),
 `DEVICE_ACCESS_SETTINGS_CHANGED`, `INCOMING_ACCESS_STOPPED` (severity `security`), `SESSION_ENDED_DEVICE_REVOKED`,
-`UNATTENDED_PASSWORD_SET`, `UNATTENDED_PASSWORD_REMOVED`, `UNATTENDED_PASSWORD_REJECTED` (all three `security`).
+`UNATTENDED_ACCESS_REQUESTED`, `UNATTENDED_ACCESS_GRANTED`, `UNATTENDED_ACCESS_DECLINED`, `UNATTENDED_ACCESS_ENDED`,
+`UNATTENDED_ACCESS_REFUSED` (all five `security`).
 
 ## Database (migration `2026-12-08-000100_AddRemoteAccessDirectory`)
 

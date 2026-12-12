@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Laptop, ShieldAlert } from 'lucide-react'
 
 import {
@@ -19,7 +19,7 @@ import EmptyState from '../../components/ui/EmptyState'
 import Modal from '../../components/ui/Modal'
 import RestrictionNotice from '../../components/ui/RestrictionNotice'
 import DeviceRow from './DeviceRow'
-import UnattendedPasswordDialog from './UnattendedPasswordDialog'
+import UnattendedPeopleDialog from './UnattendedPeopleDialog'
 import DeviceHistory from './DeviceHistory'
 import TwoStepSetupLink from '../twoStep/TwoStepSetupLink'
 import type { DeviceListing, RemoteDevice, TwoStepStatus } from '../../types/remote'
@@ -139,12 +139,16 @@ export default function DevicesPage() {
     null,
   )
   const [historyOf, setHistoryOf] = useState<RemoteDevice | null>(null)
-  const [passwordFor, setPasswordFor] = useState<RemoteDevice | null>(null)
+  const [peopleOf, setPeopleOf] = useState<RemoteDevice | null>(null)
   const [renaming, setRenaming] = useState<{ device: RemoteDevice; name: string } | null>(null)
   // A name, or the first digits of a Remote ID; sent once typing settles.
   const [search, setSearch] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [twoStep, setTwoStep] = useState<TwoStepStatus | null>(null)
+
+  // The desktop app's Unattended access page opens this one at the people of the computer it runs on.
+  const [params, setParams] = useSearchParams()
+  const askedFor = params.get('unattended')
 
   const personal = scopeType !== 'COMPANY' || companyId === null
 
@@ -186,6 +190,22 @@ export default function DevicesPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (askedFor === null || listing === null) return
+
+    const device = listing.devices.find((candidate) => candidate.uuid === askedFor)
+    if (device && listing.canManage && device.status === 'ACTIVE' && device.unattendedAccessEnabled) setPeopleOf(device)
+    // Once only: closing the box, or reloading the page, must not open it again.
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        next.delete('unattended')
+        return next
+      },
+      { replace: true },
+    )
+  }, [askedFor, listing, setParams])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setAppliedSearch(search.trim()), 300)
@@ -244,6 +264,7 @@ export default function DevicesPage() {
   // Asked for and not answered: an error, which is not the same thing as an empty list.
   const notLoaded = listing === null && !loading
   const canManage = listing?.canManage ?? false
+  const asking = canManage ? devices.filter((device) => device.unattendedAccessEnabled && device.unattendedWaiting) : []
   const canConnect = (listing?.canConnectUnattended ?? false) && can(PERMISSIONS.UNATTENDED_ACCESS)
 
   return (
@@ -280,6 +301,20 @@ export default function DevicesPage() {
         error?.code !== 'TWO_STEP_SETUP_REQUIRED' ? (
           <UnattendedNeedsTwoStep />
         ) : null}
+
+        {asking.map((device) => (
+          <div key={device.uuid} className="notice notice--warning" role="status">
+            <p className="notice__title">
+              {device.unattendedWaiting === 1 ? 'Somebody asks' : `${device.unattendedWaiting} people ask`} for unattended access to{' '}
+              {device.deviceName}
+            </p>
+            <p className="notice__body">
+              <button type="button" className="btn btn--primary btn--sm" onClick={() => setPeopleOf(device)}>
+                See who and answer
+              </button>
+            </p>
+          </div>
+        ))}
 
         {!loading && !notLoaded && devices.length === 0 ? <DesktopAppNotice /> : null}
 
@@ -337,7 +372,7 @@ export default function DevicesPage() {
                   onDisableUnattended={() =>
                     void run(device.uuid, () => disableUnattendedAccess(device.uuid))
                   }
-                  onUnattendedPassword={() => setPasswordFor(device)}
+                  onUnattendedPeople={() => setPeopleOf(device)}
                   onRevoke={() => setConfirming({ device, action: 'revoke' })}
                   onRename={() => setRenaming({ device, name: device.deviceName })}
                   onHistory={() => setHistoryOf(device)}
@@ -378,7 +413,7 @@ export default function DevicesPage() {
         <p>
           You will be able to connect to <strong>{confirming?.device.deviceName}</strong> from anywhere, signed in
           as yourself, see its screen and use its mouse and keyboard — without anybody approving it at the machine.
-          Nobody else can, unless you also set an unattended password for it and give them that.
+          Somebody else can only after they ask and you accept, for 90 days at a time. You can end that whenever you like.
         </p>
         <ul className="bullets">
           <li>Every connection is recorded in the computer’s history, with when it started and how long it lasted.</li>
@@ -393,15 +428,12 @@ export default function DevicesPage() {
         </ul>
       </Modal>
 
-      {passwordFor ? (
-        <UnattendedPasswordDialog
-          key={passwordFor.uuid}
-          device={passwordFor}
-          onClose={() => setPasswordFor(null)}
-          onSaved={() => {
-            setPasswordFor(null)
-            void load()
-          }}
+      {peopleOf ? (
+        <UnattendedPeopleDialog
+          key={peopleOf.uuid}
+          device={peopleOf}
+          onClose={() => setPeopleOf(null)}
+          onChanged={() => void load()}
         />
       ) : null}
 

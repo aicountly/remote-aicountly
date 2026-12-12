@@ -97,6 +97,10 @@ export interface UnattendedState {
   enabled: boolean
   enabledAt: string | null
   lastUsedAt: string | null
+  /** How many people asked for unattended access and wait for an answer; absent from an older state. */
+  waiting?: number
+  /** How many people besides the owner can connect this way. */
+  people?: number
   /**
    * Whether the organisation permits it at all — so the UI says "not available
    * for your organisation" rather than showing a switch that always refuses.

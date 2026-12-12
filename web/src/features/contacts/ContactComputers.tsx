@@ -24,7 +24,7 @@ export type OpenedComputers =
  * "Remove from this list" only takes a computer off this person's own list (old ones that will never
  * come online again); "Show removed" brings them back into view, where each can be put back. A
  * computer can also be saved as a favourite, under a name the person gives it, and marked as one
- * nobody sits at: connecting then asks for that computer's unattended password, which is never kept.
+ * nobody sits at: connecting then offers unattended access first, asked for once and accepted by its owner.
  */
 export default function ContactComputers({
   name,
@@ -206,8 +206,8 @@ export default function ContactComputers({
               <span>
                 Unattended: nobody is at this computer
                 <span className="checkbox-row__hint">
-                  You are asked for its unattended password each time you connect. The password is not saved. {name} sets it
-                  in AICountly Remote, under My devices.
+                  When you connect, unattended access comes first. The first time you ask for it; once {name} accepts, you can
+                  connect for 90 days without anybody accepting.
                 </span>
               </span>
             </label>

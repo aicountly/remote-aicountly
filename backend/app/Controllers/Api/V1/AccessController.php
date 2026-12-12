@@ -22,7 +22,7 @@ class AccessController extends BaseApiController
      * `POST /v1/remote/connect`
      *
      * Body: `remoteId` (spaces or dashes fine), `mode` CONTROL|VIEW (default VIEW — asking to watch is not
-     * asking to control), optional `temporaryPassword`.
+     * asking to control), optional `temporaryPassword`, or the `unattendedKey` an accepted request left here.
      */
     public function connect(): ResponseInterface
     {
@@ -33,7 +33,7 @@ class AccessController extends BaseApiController
             (string) ($body['remoteId'] ?? ''),
             $mode === 'CONTROL',
             isset($body['temporaryPassword']) && is_string($body['temporaryPassword']) ? $body['temporaryPassword'] : null,
-            isset($body['unattendedPassword']) && is_string($body['unattendedPassword']) ? $body['unattendedPassword'] : null,
+            isset($body['unattendedKey']) && is_string($body['unattendedKey']) ? $body['unattendedKey'] : null,
         );
 
         $session = $result['session'];
@@ -50,6 +50,32 @@ class AccessController extends BaseApiController
                 (string) $session['uuid'],
             ),
         ]);
+    }
+
+    /** `GET /v1/remote/unattended-access` — what the caller has asked for and been given. */
+    public function unattendedAccess(): ResponseInterface
+    {
+        return $this->ok(['access' => Services::unattendedAccess()->mine($this->identity())]);
+    }
+
+    /** `POST /v1/remote/unattended-access` — `remoteId`, and the `key` held already when renewing. */
+    public function askUnattendedAccess(): ResponseInterface
+    {
+        $body = $this->body();
+
+        return $this->created(Services::unattendedAccess()->ask(
+            $this->identity(),
+            (string) ($body['remoteId'] ?? ''),
+            isset($body['key']) && is_string($body['key']) ? $body['key'] : null,
+        ));
+    }
+
+    /** `DELETE /v1/remote/unattended-access/{uuid}` — give it up, or take the request back. */
+    public function giveUpUnattendedAccess(string $uuid): ResponseInterface
+    {
+        Services::unattendedAccess()->giveUp($this->identity(), $uuid);
+
+        return $this->ok(['ended' => true]);
     }
 
     /** `POST /v1/remote/connect/{sessionUuid}/cancel` */

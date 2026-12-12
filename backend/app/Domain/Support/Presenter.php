@@ -506,8 +506,6 @@ final class Presenter
             'unattendedAccessEnabled' => self::bool($row['unattended_access_enabled'] ?? false),
             'unattendedEnabledAt'     => Clock::iso($row['unattended_enabled_at'] ?? null),
             'unattendedLastUsedAt'    => Clock::iso($row['unattended_last_used_at'] ?? null),
-            // When a password for other people was set, or null. The password itself is never readable.
-            'unattendedPasswordSetAt' => Clock::iso($row['unattended_password_set_at'] ?? null),
             'lastSeenAt'       => Clock::iso($row['last_seen_at'] ?? null),
             'lastAuthenticatedAt' => Clock::iso($row['last_authenticated_at'] ?? null),
             'revokedAt'        => Clock::iso($row['revoked_at'] ?? null),
@@ -566,14 +564,14 @@ final class Presenter
     }
 
     /**
-     * How the computer itself should regard a session: one opened with its unattended password began with
+     * How the computer itself should regard a session: one opened with unattended access began with
      * nobody there to accept it, whatever route it came by, and the computer says so on its screen.
      *
      * @param array<string, mixed> $row
      */
     public static function hostedAs(array $row): string
     {
-        return ($row['request_method'] ?? null) === \App\Domain\Access\RemoteAccessService::METHOD_UNATTENDED
+        return in_array($row['request_method'] ?? null, [\App\Domain\Access\RemoteAccessService::METHOD_UNATTENDED, 'UNATTENDED_PASSWORD'], true)
             ? 'UNATTENDED'
             : (string) ($row['access_mode'] ?? 'ATTENDED');
     }

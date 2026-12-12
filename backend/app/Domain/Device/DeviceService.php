@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Device;
 
-use App\Domain\Access\UnattendedPasswords;
+use App\Domain\Access\UnattendedAccess;
 use App\Domain\Audit\AuditService;
 use App\Domain\Audit\EventType;
 use App\Domain\Auth\RemoteIdentity;
@@ -657,6 +657,19 @@ class DeviceService
     }
 
     /**
+     * A computer this person may make decisions about: their own, or one of an organisation's they manage.
+     *
+     * @return array<string, mixed>
+     */
+    public function findToManage(RemoteIdentity $identity, string $uuid): array
+    {
+        $device = $this->findForUser($identity, $uuid);
+        $this->assertOwnerOrManager($identity, $device);
+
+        return $device;
+    }
+
+    /**
      * One device, if this caller may see it.
      *
      * 404 rather than 403 for a device in another tenant, exactly as sessions
@@ -755,7 +768,6 @@ class DeviceService
             if ($status === self::STATUS_SUSPENDED) {
                 $update['unattended_access_enabled'] = false;
                 $update['unattended_enabled_at']     = null;
-                $update += UnattendedPasswords::CLEARED;
             }
         }
 
@@ -782,7 +794,6 @@ class DeviceService
         $touched = array_diff_key(
             $update,
             ['updated_at' => 1, 'unattended_enabled_at' => 1, 'name_version' => 1],
-            UnattendedPasswords::CLEARED,
         );
         $changes = AuditService::diff($device, $touched, ['device_name' => 'Device name']);
         $this->audit->recordMaterial(
@@ -956,7 +967,7 @@ class DeviceService
                 'revoked_at'                => Clock::now(),
                 'revoked_by_user_id'        => $actorUserId,
                 'updated_at'                => Clock::now(),
-            ] + UnattendedPasswords::CLEARED);
+            ]);
 
         if ($this->db->affectedRows() === 0) {
             // Revoked by somebody else between the read and this statement.
@@ -1063,8 +1074,9 @@ class DeviceService
             'unattended_enabled_at'         => Clock::now(),
             'unattended_enabled_by_user_id' => $identity->id,
             'updated_at'                    => Clock::now(),
-            // Switched on means open to its owner. Letting anybody else in is a separate act.
-        ] + UnattendedPasswords::CLEARED);
+        ]);
+        // Switched on means open to its owner. Whoever else had access before it was last off asks again.
+        UnattendedAccess::endAll($this->db, (int) $device['id']);
 
         $this->audit->recordMaterial(
             EventType::UNATTENDED_ACCESS_ENABLED,
@@ -1096,7 +1108,7 @@ class DeviceService
      *
      * @param array<string, mixed> $device
      */
-    private function assertMayOpenUnattended(RemoteIdentity $identity, array $device, string $purpose): void
+    public function assertMayOpenUnattended(RemoteIdentity $identity, array $device, string $purpose): void
     {
         $policy   = $this->policies->resolveForDevice($identity, $device);
         $personal = $device['company_id'] === null;
@@ -1216,110 +1228,7 @@ class DeviceService
             'unattended_enabled_at'         => null,
             'unattended_enabled_by_user_id' => null,
             'updated_at'                    => Clock::now(),
-        ] + UnattendedPasswords::CLEARED);
-    }
-
-    /**
-     * Set the password that lets somebody else in with nobody at the computer, or replace it.
-     *
-     * Held to everything switching unattended access on is held to — the policy, the permission, a fresh
-     * two-step code, an explicit confirmation — because it opens the same door to more people. Only where
-     * unattended access is already on, and only by somebody who manages the computer.
-     *
-     * @return array<string, mixed>
-     */
-    public function setUnattendedPassword(RemoteIdentity $identity, string $uuid, string $password, bool $confirmed): array
-    {
-        $device = $this->findForUser($identity, $uuid);
-        $this->assertOwnerOrManager($identity, $device);
-        $this->assertMayOpenUnattended($identity, $device, TwoStepService::PURPOSE_UNATTENDED_PASSWORD);
-
-        if ($device['unattended_access_enabled'] !== true) {
-            throw ApiException::conflict(
-                'UNATTENDED_NOT_ENABLED',
-                'Turn on unattended access for this computer first, then set a password.',
-            );
-        }
-
-        if (! $confirmed) {
-            throw ApiException::badRequest(
-                'UNATTENDED_CONFIRMATION_REQUIRED',
-                'Anybody you give this password to can connect to this computer when nobody is at it. Confirm to continue.',
-            );
-        }
-
-        UnattendedPasswords::assertAcceptable($device, $password);
-
-        $this->db->transException(true)->transStart();
-
-        $this->db->table('remote_devices')
-            ->where('id', $device['id'])
-            ->where('unattended_access_enabled', true)
-            ->update([
-                'unattended_password_hash'   => UnattendedPasswords::hash($device, $password),
-                'unattended_password_set_at' => Clock::now(),
-                'updated_at'                 => Clock::now(),
-            ] + UnattendedPasswords::CLEARED);
-
-        if ($this->db->affectedRows() === 0) {
-            $this->db->transRollback();
-
-            throw ApiException::conflict(
-                'UNATTENDED_NOT_ENABLED',
-                'Unattended access was switched off a moment ago, so no password was set.',
-            );
-        }
-
-        $this->recordUnattendedPassword(
-            EventType::UNATTENDED_PASSWORD_SET,
-            $identity,
-            $device,
-            ($device['unattended_password_set_at'] ?? null) === null ? 'Set' : 'Changed',
-        );
-        $this->db->transComplete();
-
-        return $this->findByUuidOrFail($uuid);
-    }
-
-    /**
-     * Take the unattended password away. Like switching unattended access off, it asks for nothing but
-     * standing: closing a way in must never be harder than opening it.
-     *
-     * @return array<string, mixed>
-     */
-    public function removeUnattendedPassword(RemoteIdentity $identity, string $uuid): array
-    {
-        $device = $this->findForUser($identity, $uuid);
-        $this->assertOwnerOrManager($identity, $device);
-
-        if (($device['unattended_password_set_at'] ?? null) === null) {
-            return $device;
-        }
-
-        $this->db->transException(true)->transStart();
-        $this->db->table('remote_devices')->where('id', $device['id'])
-            ->update(UnattendedPasswords::CLEARED + ['updated_at' => Clock::now()]);
-        $this->recordUnattendedPassword(EventType::UNATTENDED_PASSWORD_REMOVED, $identity, $device, 'Removed');
-        $this->db->transComplete();
-
-        return $this->findByUuidOrFail($uuid);
-    }
-
-    /** @param array<string, mixed> $device */
-    private function recordUnattendedPassword(string $event, RemoteIdentity $identity, array $device, string $did): void
-    {
-        $this->audit->recordMaterial(
-            $event,
-            $identity->id,
-            'USER',
-            $device['company_id'] !== null ? (int) $device['company_id'] : null,
-            null,
-            null,
-            null,
-            ['deviceUuid' => (string) $device['uuid'], 'deviceName' => $device['device_name']],
-            ['type' => 'device', 'id' => (string) $device['uuid'], 'label' => (string) $device['device_name']],
-            $did . ' the unattended password of ' . $device['device_name'],
-        );
+        ]);
     }
 
     // --------------------------------------------------------------- presence
@@ -1458,8 +1367,6 @@ class DeviceService
     {
         $row['unattended_access_enabled'] = Presenter::bool($row['unattended_access_enabled'] ?? false);
 
-        // Only UnattendedPasswords reads it, from the table: a device row travels too far to carry it.
-        unset($row['unattended_password_hash']);
 
         // Remote 2.0 access switches (2026-12-08 migration). Defaults match the column defaults for a row
         // read before the migration ran.

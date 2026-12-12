@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, Download, KeyRound, ShieldCheck, ShieldOff } from 'lucide-react'
+import { Copy, Download, KeyRound, RotateCcw, ShieldCheck, ShieldOff } from 'lucide-react'
 
 import {
   confirmTwoStep,
@@ -13,6 +13,7 @@ import QrCode from '../../components/ui/QrCode'
 import RestrictionNotice from '../../components/ui/RestrictionNotice'
 import Modal from '../../components/ui/Modal'
 import TwoStepCodeForm from '../twoStep/TwoStepCodeForm'
+import { isDesktopApp } from '../desktop/embedding'
 import { formatDate } from '../../utils/format'
 import type { TwoStepEnrolment, TwoStepStatus } from '../../types/remote'
 
@@ -38,6 +39,8 @@ type Phase =
   | { kind: 'codes'; codes: string[]; first: boolean }
   | { kind: 'disabling' }
 
+const CODES_FILE = 'aicountly-remote-recovery-codes.txt'
+
 /** The secret as an app's "enter a key" field shows it: groups of four. */
 export function groupSecret(secret: string): string {
   return secret.replace(/(.{4})/g, '$1 ').trim()
@@ -60,7 +63,10 @@ export default function TwoStepSettings() {
   const [error, setError] = useState<RemoteApiError | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmNewCodes, setConfirmNewCodes] = useState(false)
+  /** What Copy or Download just did: the app saves a file without showing anything of its own. */
   const [copied, setCopied] = useState<string | null>(null)
+  // Codes on the screen mean it is on, whatever the status read before they were made said.
+  const isOn = status?.enabled === true || phase.kind === 'codes'
 
   const load = useCallback(async () => {
     try {
@@ -100,9 +106,18 @@ export default function TwoStepSettings() {
     const url = URL.createObjectURL(new Blob([recoveryCodesFile(codes)], { type: 'text/plain;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'aicountly-remote-recovery-codes.txt'
+    link.download = CODES_FILE
+    document.body.appendChild(link)
     link.click()
-    URL.revokeObjectURL(url)
+    link.remove()
+    // Revoking at once cancels the save in some browsers.
+    setTimeout(() => URL.revokeObjectURL(url), 30_000)
+
+    setCopied(
+      isDesktopApp()
+        ? `Saved in your Downloads folder as ${CODES_FILE}. Move it somewhere safe.`
+        : `Your browser is saving ${CODES_FILE}, usually in your Downloads folder. Move it somewhere safe.`,
+    )
   }
 
   return (
@@ -116,7 +131,7 @@ export default function TwoStepSettings() {
             A code from an authenticator app on your phone, as well as your AICOUNTLY sign-in.
           </p>
         </div>
-        {status?.enabled ? (
+        {isOn ? (
           <span className="badge badge--success">
             <ShieldCheck size={13} aria-hidden="true" /> On
           </span>
@@ -194,7 +209,14 @@ export default function TwoStepSettings() {
                   From now on a new browser asks for a code from your app before it can use Remote.
                 </p>
               </div>
-            ) : null}
+            ) : (
+              <div className="notice notice--info" role="status">
+                <p className="notice__title">Your recovery codes were reset</p>
+                <p className="notice__body">
+                  These are the only ones that work now. Delete any copy or file of the earlier ones.
+                </p>
+              </div>
+            )}
             <div>
               <p className="two-step-steps__title">Save your recovery codes</p>
               <p className="muted tiny">
@@ -215,6 +237,9 @@ export default function TwoStepSettings() {
               </button>
               <button type="button" className="btn btn--secondary btn--sm" onClick={() => downloadCodes(phase.codes)}>
                 <Download size={14} aria-hidden="true" /> Download
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setConfirmNewCodes(true)} disabled={busy}>
+                <RotateCcw size={14} aria-hidden="true" /> Reset codes
               </button>
             </div>
             {copied ? (
@@ -265,7 +290,7 @@ export default function TwoStepSettings() {
 
       <Modal
         open={confirmNewCodes}
-        title="Make new recovery codes"
+        title="Reset recovery codes"
         size="sm"
         onClose={() => setConfirmNewCodes(false)}
         footer={
@@ -285,13 +310,13 @@ export default function TwoStepSettings() {
                 })
               }}
             >
-              Make new codes
+              Reset codes
             </button>
           </>
         }
       >
         <p>
-          You get ten new codes, and the ones you have now stop working. If you entered a code from your app more than a
+          You get ten new codes, and the ones you have now stop working, including any you copied or downloaded. If you entered a code from your app more than a
           few minutes ago, you will be asked for another first.
         </p>
       </Modal>
@@ -362,15 +387,15 @@ function StatusView({
         <div className="notice notice--warning" role="status">
           <p className="notice__body">
             {status.recoveryCodesLeft === 0
-              ? 'You have no recovery codes left. Make new ones, so losing your phone does not lock you out.'
-              : `Only ${status.recoveryCodesLeft} recovery code${status.recoveryCodesLeft === 1 ? '' : 's'} left. Make new ones before you run out.`}
+              ? 'You have no recovery codes left. Reset them to get ten new ones, so losing your phone does not lock you out.'
+              : `Only ${status.recoveryCodesLeft} recovery code${status.recoveryCodesLeft === 1 ? '' : 's'} left. Reset them to get ten new ones before you run out.`}
           </p>
         </div>
       ) : null}
 
       <div className="row row--wrap">
         <button type="button" className="btn btn--secondary" onClick={onNewCodes} disabled={busy}>
-          <KeyRound size={15} aria-hidden="true" /> New recovery codes
+          <RotateCcw size={15} aria-hidden="true" /> Reset recovery codes
         </button>
         <button type="button" className="btn btn--ghost" onClick={onTurnOff} disabled={busy}>
           <ShieldOff size={15} aria-hidden="true" /> Turn off

@@ -13,6 +13,10 @@ import { StatusPill } from '../../components/StatusPill'
  * no credential of a person's, and the decision is deliberately kept with
  * one. What it means is said here, before anybody goes there.
  *
+ * Somebody else gets in by asking, from their own computer, and by the owner
+ * accepting, for 90 days. Who asks and who has it is answered on that same
+ * page, for the same reason; this screen says how many wait and opens it.
+ *
  * Turning it **off** is one click with no confirmation, made by the machine
  * itself. The asymmetry is the point: making a machine reachable deserves a
  * moment's thought; making it unreachable should never be obstructed.
@@ -21,14 +25,19 @@ export function UnattendedCard({
   state,
   onEnable,
   onDisable,
+  onPeople,
   busy,
 }: {
   state: AgentState
   onEnable: () => void
   onDisable: () => void
+  /** Open who asks for unattended access to this computer, and who has it. */
+  onPeople: () => void
   busy?: boolean
 }) {
   const { unattended } = state
+  const waiting = unattended.waiting ?? 0
+  const people = unattended.people ?? 0
 
   return (
     <section className="card">
@@ -60,6 +69,32 @@ export function UnattendedCard({
               {unattended.lastUsedAt ? formatDate(unattended.lastUsedAt) : 'Never'}
             </span>
           </div>
+          <div className="row">
+            <span className="row__label">Other people who can connect</span>
+            <span className="row__value">{people === 0 ? 'Nobody' : people}</span>
+          </div>
+          {waiting > 0 ? (
+            <div className="notice notice--warning" role="status" style={{ marginTop: 'var(--space-4)' }}>
+              <p className="notice__title">
+                {waiting === 1 ? 'Somebody asks' : `${waiting} people ask`} to connect when nobody is here
+              </p>
+              <p>See who it is, then accept for 90 days or decline.</p>
+            </div>
+          ) : null}
+          <div style={{ marginTop: 'var(--space-4)' }}>
+            <button
+              type="button"
+              className={waiting > 0 ? 'btn btn--primary' : 'btn btn--secondary'}
+              onClick={onPeople}
+              disabled={busy}
+            >
+              {waiting > 0 ? 'See who and answer' : 'See who can connect'}
+            </button>
+            <p className="field__hint" style={{ marginTop: 'var(--space-2)' }}>
+              To connect from their own account, somebody enters this computer’s Remote ID under Connect and asks for
+              unattended access. You accept, and either of you can end it at any time.
+            </p>
+          </div>
         </>
       ) : null}
 
@@ -85,7 +120,7 @@ export function UnattendedCard({
           <p>
             You will be able to connect to this computer from your other computers, or from a browser signed in as
             yourself, <strong>when nobody is sitting at it</strong> — see the screen and use the keyboard and mouse.
-            Nobody else can.
+            Nobody else can, unless they ask and you accept.
           </p>
           <p>
             Every connection is recorded, this window and the icon beside the clock show one while it is happening,

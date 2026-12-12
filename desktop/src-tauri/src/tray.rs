@@ -448,6 +448,8 @@ mod tests {
             enabled: true,
             enabled_at: Some("2026-02-10T08:00:00Z".into()),
             last_used_at: None,
+            waiting: 0,
+            people: 0,
             allowed_by_policy: true,
         }));
 

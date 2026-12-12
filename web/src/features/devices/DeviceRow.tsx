@@ -24,8 +24,8 @@ interface Props {
   onConnect: () => void
   onEnableUnattended: () => void
   onDisableUnattended: () => void
-  /** Set, change or remove the password that lets somebody else in. */
-  onUnattendedPassword?: () => void
+  /** Who waits for unattended access to it, and who has it. */
+  onUnattendedPeople?: () => void
   onRevoke: () => void
   /** Remote 2.0: rename, from anywhere the computer is listed. */
   onRename?: () => void
@@ -49,7 +49,7 @@ export default function DeviceRow({
   onConnect,
   onEnableUnattended,
   onDisableUnattended,
-  onUnattendedPassword,
+  onUnattendedPeople,
   onRevoke,
   onRename,
   onHistory,
@@ -120,8 +120,8 @@ export default function DeviceRow({
               {device.unattendedLastUsedAt
                 ? `, last used ${formatRelative(device.unattendedLastUsedAt)}.`
                 : ', not used yet.'}
-              {device.unattendedPasswordSetAt
-                ? ` Somebody else can connect with the password set ${formatRelative(device.unattendedPasswordSetAt)}.`
+              {device.unattendedPeople
+                ? ` ${device.unattendedPeople === 1 ? '1 other person' : `${device.unattendedPeople} other people`} can connect when nobody is there.`
                 : null}
             </>
           ) : (
@@ -167,9 +167,14 @@ export default function DeviceRow({
           History
         </button>
 
-        {canManage && !revoked && device.unattendedAccessEnabled && onUnattendedPassword ? (
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onUnattendedPassword} disabled={busy}>
-            {device.unattendedPasswordSetAt ? 'Change unattended password' : 'Set unattended password'}
+        {canManage && !revoked && device.unattendedAccessEnabled && onUnattendedPeople ? (
+          <button
+            type="button"
+            className={device.unattendedWaiting ? 'btn btn--primary btn--sm' : 'btn btn--ghost btn--sm'}
+            onClick={onUnattendedPeople}
+            disabled={busy}
+          >
+            {device.unattendedWaiting ? `Unattended requests (${device.unattendedWaiting})` : 'Who has unattended access'}
           </button>
         ) : null}
 

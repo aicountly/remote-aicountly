@@ -45,6 +45,10 @@ vi.mock('../../services/api/remote', () => ({
   disableUnattendedAccess: vi.fn(),
   enableUnattendedAccess: vi.fn(),
   revokeDevice: vi.fn(),
+  fetchUnattendedPeople: vi.fn(async () => ({ people: [{ uuid: 'a-1', name: 'Arjun Rao', email: null, active: false, waiting: true, requestedAt: null, acceptedAt: null, expiresAt: null, lastUsedAt: null }] })),
+  acceptUnattendedRequest: vi.fn(),
+  declineUnattendedRequest: vi.fn(),
+  removeUnattendedPerson: vi.fn(),
 }))
 
 const { default: DevicesPage } = await import('./DevicesPage')
@@ -170,5 +174,35 @@ describe('permission names', () => {
     }
     // Nothing else changes with the switch.
     expect(describePermission('remote.screen.share', true)).toBe(describePermission('remote.screen.share'))
+  })
+})
+
+describe('somebody asking for unattended access', () => {
+  const asked = { uuid: 'd-1', deviceName: 'Office PC', companyId: null, status: 'ACTIVE', online: true, deviceType: 'DESKTOP', unattendedAccessEnabled: true, unattendedWaiting: 1, capabilities: {} }
+
+  function open(path: string) {
+    remote.scopeType = 'PERSONAL'
+    remote.companyId = null
+    listing.devices = [asked]
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <DevicesPage />
+      </MemoryRouter>,
+    )
+  }
+
+  it('is said at the top of the page, and opens who it is', async () => {
+    open('/devices')
+    expect(await screen.findByText('Somebody asks for unattended access to Office PC')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'See who and answer' }))
+    expect(await screen.findByText('Arjun Rao')).toBeInTheDocument()
+  })
+
+  it('opens by itself from the desktop app, once', async () => {
+    open('/devices?unattended=d-1')
+    expect(await screen.findByRole('dialog', { name: 'Unattended access to Office PC' })).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: 'Close' })[0])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
