@@ -143,6 +143,7 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
 
     $routes->get('sessions/(:segment)', 'SessionController::show/$1', ['filter' => 'api-auth:guest']);
     $routes->get('sessions/(:segment)/events', 'SessionController::events/$1', ['filter' => 'api-auth']);
+    $routes->get('sessions/(:segment)/addresses', 'SessionController::addresses/$1', ['filter' => 'api-auth']);
 
     $routes->post('sessions/(:segment)/share-intent', 'SessionController::shareIntent/$1', ['filter' => 'api-auth']);
     $routes->post('sessions/(:segment)/share-started', 'SessionController::shareStarted/$1', ['filter' => 'api-auth']);
@@ -285,6 +286,8 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
     // Remote 2.0: the owner's saved Remote IDs, for the desktop app's Home and Favourites (read-only here; they are
     // added, renamed and removed on the web, where the person is signed in).
     $routes->get('devices/me/favourites', 'DeviceAgentController::favourites', ['filter' => 'device-auth:device.self']);
+    // Who this computer belongs to, for the desktop app's account menu (name, e-mail, Cust ID, masked mobile, photo).
+    $routes->get('devices/me/owner', 'DeviceAgentController::owner', ['filter' => 'device-auth:device.self']);
     // "Give your code": a session started at this computer, for a helper to join by its code and the person at
     // the machine to admit. The agent joins it as its host through devices/me/sessions/{uuid}/join above, and
     // answers control through devices/me/sessions/{uuid}/control, as for any session it shares. Each of these
@@ -436,6 +439,23 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
     ]);
     $routes->get('contacts/(:segment)/computers', 'ContactsController::computers/$1', [
         'filter' => ['api-auth', 'rate-limit:contacts-computers,60,60'],
+    ]);
+    // A contact's card, and changing or merging contacts: done in AICOUNTLY Contacts, as the caller.
+    $routes->post('contacts/merge', 'ContactsController::merge', [
+        'filter' => ['api-auth', 'rate-limit:contacts-write,30,60'],
+    ]);
+    $routes->get('contacts/(:segment)', 'ContactsController::show/$1', [
+        'filter' => ['api-auth', 'rate-limit:contacts,120,60'],
+    ]);
+    $routes->patch('contacts/(:segment)', 'ContactsController::update/$1', [
+        'filter' => ['api-auth', 'rate-limit:contacts-write,30,60'],
+    ]);
+    // Taking a contact's old computers off the caller's own list (and putting them back). Theirs are untouched.
+    $routes->post('contacts/(:segment)/computers/remove', 'ContactsController::removeComputers/$1', [
+        'filter' => ['api-auth', 'rate-limit:contacts-computers-hide,60,60'],
+    ]);
+    $routes->post('contacts/(:segment)/computers/restore', 'ContactsController::restoreComputers/$1', [
+        'filter' => ['api-auth', 'rate-limit:contacts-computers-hide,60,60'],
     ]);
 
     // --- Invitations -------------------------------------------------------

@@ -29,6 +29,7 @@ import type {
   HostedParticipant,
   HostedParticipants,
   OwnComputers,
+  OwnerAccount,
   Favourites,
   PermissionSummary,
   RevealedPassword,
@@ -197,6 +198,16 @@ export function requestPermission(permission: 'input_injection' | 'screen_captur
 /** The signed-in person's computers, this one first, and how many. */
 export function listComputers(): Promise<OwnComputers> {
   return invoke<OwnComputers>('list_computers')
+}
+
+/** Who this computer belongs to, for the account menu. */
+export function ownerAccount(): Promise<OwnerAccount> {
+  return invoke<OwnerAccount>('owner_account')
+}
+
+/** Open the person's profile in Manage, in their own browser. The address is fixed on the Rust side. */
+export function openManageProfile(): Promise<void> {
+  return invoke<void>('open_manage_profile')
 }
 
 /** Remote 2.0: the signed-in person's saved Remote IDs (read-only here; managed on the web). */

@@ -166,6 +166,8 @@ class DeviceSessionService
             'sessionType'        => $companyId === null ? 'ASSISTANCE' : 'INTERNAL',
             'requestedShareMode' => $this->shareModeFor($policy->allowedShareModes()),
             'issueSummary'       => $issueSummary,
+            // The person connecting is the one making this request; kept on their seat for the address list.
+            'ip'                 => \App\Domain\Session\SessionAddresses::requestIp(),
         ], $policy);
 
         $this->db->table('remote_sessions')->where('id', $session['id'])->update([
@@ -303,17 +305,41 @@ class DeviceSessionService
         }
 
         if ($existing !== null) {
-            return $existing;
+            return $this->withJoinAddress($existing);
         }
 
-        return $this->attachDeviceParticipant(
+        $attached = $this->attachDeviceParticipant(
             $session,
             $device,
             $this->devices->effectiveCapabilities($device, $policy),
             // Attended: the machine is the sharer and is its own host, because
             // the person deciding is sitting at it.
             true,
-        ) ?? [];
+        );
+
+        return $attached === null ? [] : $this->withJoinAddress($attached);
+    }
+
+    /**
+     * Keep the address the computer joined from on its own seat, once, for the session's address list
+     * ({@see \App\Domain\Session\SessionAddresses}). This is the computer's own request: its seat may have been
+     * made earlier by whoever asked to connect, and their address is not the computer's.
+     *
+     * @param  array<string, mixed> $participant
+     * @return array<string, mixed>
+     */
+    private function withJoinAddress(array $participant): array
+    {
+        $ip = \App\Domain\Session\SessionAddresses::requestIp();
+
+        if ($ip === null || ($participant['ip'] ?? null) !== null) {
+            return $participant;
+        }
+
+        $this->db->table('remote_participants')->where('id', $participant['id'])->where('ip', null)->update(['ip' => $ip]);
+        $participant['ip'] = $ip;
+
+        return $participant;
     }
 
     /**

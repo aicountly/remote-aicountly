@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Config;
 
 use App\Domain\Audit\AuditService;
+use App\Domain\Auth\AccountCard;
 use App\Domain\Auth\IdentityResolver;
 use App\Domain\Auth\PortalClient;
 use App\Domain\Auth\SourceContextVerifier;
@@ -71,7 +72,16 @@ class Services extends BaseService
             return static::getSharedInstance('identityResolver');
         }
 
-        return new IdentityResolver(static::portalClient(), db_connect(), cache());
+        return new IdentityResolver(static::portalClient(), db_connect(), cache(), static::accountCard());
+    }
+
+    public static function accountCard(bool $getShared = true): AccountCard
+    {
+        if ($getShared) {
+            return static::getSharedInstance('accountCard');
+        }
+
+        return new AccountCard(static::portalClient(), db_connect());
     }
 
     public static function sourceContextVerifier(bool $getShared = true): SourceContextVerifier

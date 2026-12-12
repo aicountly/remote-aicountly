@@ -67,6 +67,14 @@ pub async fn list_computers(agent: tauri::State<'_, Arc<Agent>>) -> Result<OwnCo
     client(&agent)?.own_computers().await.map_err(say)
 }
 
+/// Who this computer belongs to: name, e-mail, Cust ID, masked mobile and photo.
+#[tauri::command]
+pub async fn owner_account(
+    agent: tauri::State<'_, Arc<Agent>>,
+) -> Result<remote_core::api::OwnerAccount, String> {
+    client(&agent)?.own_account().await.map_err(say)
+}
+
 /// Remote 2.0: the owner's saved Remote IDs.
 #[tauri::command]
 pub async fn list_favourites(

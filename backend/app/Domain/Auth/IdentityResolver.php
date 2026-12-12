@@ -27,6 +27,7 @@ class IdentityResolver
         private readonly PortalClient $portal,
         private readonly BaseConnection $db,
         private readonly ?CacheInterface $cache = null,
+        private readonly ?AccountCard $card = null,
     ) {
     }
 
@@ -101,7 +102,16 @@ class IdentityResolver
 
         $this->cache?->save($marker, 1, self::PROFILE_FRESH_SECONDS);
 
-        return $this->upsert($identity->uuid, null, $profile['name'], $profile['email']);
+        $identity = $this->upsert($identity->uuid, null, $profile['name'], $profile['email']);
+
+        // The desktop app's account menu (mobile, photo). Never a reason to fail a sign-in.
+        try {
+            $this->card?->remember($identity->id, $sesKey, $profile['mobile'] ?? null);
+        } catch (\Throwable $error) {
+            log_message('warning', 'account card: snapshot not refreshed (' . $error::class . ')');
+        }
+
+        return $identity;
     }
 
     /**

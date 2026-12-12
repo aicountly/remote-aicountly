@@ -360,3 +360,7 @@ What that means in practice:
   ordered certificate can replace it later without anything in either
   repository changing. The host's `.htaccess` already lets
   `/.well-known/` through for the ACME challenge, and both deploys protect it.
+
+## Before any release: a new version number and its notes
+
+A release is refused unless its version number is new and `desktop/RELEASES.md` has an entry for it saying what is new and what changed. The rule and how it is enforced are at the top of [`desktop/RELEASES.md`](../../desktop/RELEASES.md); the check is `desktop/scripts/release-gate.mjs`.

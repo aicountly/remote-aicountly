@@ -118,6 +118,14 @@ function state(status: AgentState['status']): AgentState {
 type Answer = unknown | ((args: unknown) => unknown)
 
 /** What each command answers. A function may throw — a string, as the Rust side does. */
+const OWNER = {
+  name: 'Meera Shah',
+  email: 'meera@example.test',
+  custId: '48213',
+  mobileMasked: '+91••••••••10',
+  photo: null,
+}
+
 function answers(table: Record<string, Answer>) {
   const all: Record<string, Answer> = {
     get_permissions: PERMISSIONS,
@@ -133,6 +141,8 @@ function answers(table: Record<string, Answer>) {
     computer_history: { sessions: [], events: [] },
     list_computers: { computers: [], count: 0 },
     list_favourites: { favourites: [] },
+    owner_account: { owner: OWNER },
+    open_manage_profile: undefined,
     help_participants: { waiting: [], joined: [] },
     browser_sign_in_status: { phase: 'idle', intent: 'sign_in', message: null },
     ...table,
@@ -307,6 +317,10 @@ describe('the window', () => {
     await waitFor(() => expect(container.querySelector('.portal')).not.toBeNull())
     await waitFor(() => expect(events.has('aicountly-remote://portal-sign-in')).toBe(true))
 
+    // Sign out lives in the account menu, behind the person's own name.
+    await userEvent.click(await screen.findByRole('button', { name: 'Account: Meera Shah' }))
+    // The portal is a native layer over the window: it steps aside so the menu can be seen.
+    await waitFor(() => expect(called('portal_hide')).toBe(true))
     const signOut = screen.getByRole('button', { name: 'Sign out' })
     expect(signOut).toHaveAttribute('title', expect.stringContaining('this app only'))
 
@@ -320,6 +334,48 @@ describe('the window', () => {
     expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
     expect(screen.getByText('Sign in to open your workspace.')).toBeInTheDocument()
     expect(container.querySelector('.portal')).toBeNull()
+  })
+
+  it('shows who is signed in, in the top right, with their profile a click away', async () => {
+    answers({ get_state: state({ status: 'online' }) })
+    render(<App />)
+
+    const button = await screen.findByRole('button', { name: 'Account: Meera Shah' })
+    expect(button).toHaveTextContent('Meera')
+    expect(screen.queryByRole('group', { name: 'Your account' })).toBeNull()
+
+    await userEvent.click(button)
+    const menu = screen.getByRole('group', { name: 'Your account' })
+    expect(within(menu).getByText('Meera Shah')).toBeInTheDocument()
+    expect(within(menu).getByText('meera@example.test')).toBeInTheDocument()
+    // The mobile as the server masked it; the number itself never reaches the app.
+    expect(within(menu).getByText('+91••••••••10')).toBeInTheDocument()
+    expect(within(menu).getByText('48213')).toBeInTheDocument()
+
+    await userEvent.click(within(menu).getByRole('button', { name: 'Manage profile' }))
+    expect(called('open_manage_profile')).toBe(true)
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Your account' })).toBeNull())
+
+    // Escape closes it too.
+    await userEvent.click(button)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('group', { name: 'Your account' })).toBeNull()
+  })
+
+  it('still offers Sign out when the server cannot say who is signed in', async () => {
+    answers({
+      get_state: state({ status: 'online' }),
+      owner_account: () => {
+        throw 'The server could not be reached.'
+      },
+      portal_sign_out: undefined,
+    })
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Account: Your account' }))
+    expect(screen.getByText('Your account details could not be loaded right now.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(called('portal_sign_out')).toBe(true))
   })
 
   it('offers Sign out in App settings, and keeps a running session on screen after it', async () => {

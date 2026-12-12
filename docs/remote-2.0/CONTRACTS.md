@@ -242,6 +242,42 @@ cannot answer they return `503 CONTACTS_UNAVAILABLE`, never 401.
   contact_id)`. It holds no names, e-mail addresses or phone numbers.
 * Setting `remote.contactsBase` (defaults to production Contacts; the sandbox must set its own).
 
+#### Contact card, edit, merge and removing old computers (same day, `api-auth`)
+
+An edit or a merge is made in AICountly Contacts, live, with the caller's own session. Remote keeps no copy.
+Contacts decides whose contact it is: somebody else's contact id is `404 NOT_FOUND`.
+
+* `GET /contacts/{id}` returns `contact {id, displayName, organisationName, emails[], phones[], remoteUser, note,
+  version}`. Calls Contacts `GET /contacts/{id}`.
+* `PATCH /contacts/{id}` takes any of `displayName`, `organisationName`, `emails[]`, `phones[]`, `note`, and
+  `expectedVersion`. Only the keys sent change; an empty `organisationName` or `note` clears it. Returns
+  `contact` as above. Calls Contacts `PATCH /contacts/{id}` with `{displayName, organizationName, emails
+  [{value, label}], phones [{value, label}], note}` and `If-Match: W/"<expectedVersion>"`. An address or number
+  Contacts already holds is sent back with its label; a list that did not change is not sent.
+* `POST /contacts/merge` takes `{into, from}` and returns `{contact, mergedId}`. `into` stays; `from` is merged
+  into it. Calls Contacts `POST /contacts/merge {into, from}`. A `remote_contact_links` row that named `from`
+  is repointed to `into`. Merging several is one call per contact that goes.
+* Errors of the three above: `400 VALIDATION_FAILED` (Remote's own shape check, `details.fields`),
+  `400 CONTACT_NOT_ACCEPTED` (Contacts refused the values, `details.fields` as Contacts named them),
+  `409 CONTACT_CHANGED` (Contacts 412: changed since `expectedVersion`), `409 CONTACT_MERGED`,
+  `409 CONTACT_SHARED` (shared with an organisation), `409 CONTACT_ARCHIVED`, `409 CONTACT_MERGE_CONFLICT`
+  (two different AICountly users), `409 CONTACT_CONFLICT` (any other 409), `403 CONTACT_NOT_ALLOWED`,
+  `404 NOT_FOUND`, `503 CONTACTS_UNAVAILABLE` (everything else, a Contacts 401 included).
+* `GET /contacts/{id}/computers` also returns `removed[]`, the computers the caller took off their own list
+  (same fields as `computers[]`). They are no longer in `computers[]`.
+* `POST /contacts/{id}/computers/remove` and `POST /contacts/{id}/computers/restore` take `{remoteIds: []}`
+  (1 to 200) and return the same body as `GET /contacts/{id}/computers`. They change only the caller's own
+  list. The computers stay registered to their owner and stay on everybody else's list. A Remote ID that is
+  not on that contact's list for the caller is `404 NOT_FOUND` and changes nothing, so the routes cannot be
+  used to ask whether a Remote ID exists. The caller's own card has no list (`YOURSELF`), so it is 404 too.
+* Migration `2026-12-12-000120_CreateRemoteContactHiddenComputers`: `remote_contact_hidden_computers(user_id,
+  device_id, created_at)`, primary key `(user_id, device_id)`.
+* Rate limits: `contacts-write` 30 a minute (edit, merge), `contacts-computers-hide` 60 a minute.
+* The Contacts PHP client vendored here (1.3.0) has no merge method. `ContactsClient::mergeContacts()` sends
+  the request through that client's own sender until the client publishes one.
+* Saving a contact's computer as a favourite uses the existing `POST /favourites {remoteId, label}`. No new
+  route or storage.
+
 ### One Remote ID per computer
 
 * `POST /devices/enrol` and `POST /desktop-signin/start` accept `machineId` (64 lowercase hex: a hash of the
@@ -257,3 +293,132 @@ cannot answer they return `503 CONTACTS_UNAVAILABLE`, never 401.
 
 * `GET /devices/me/history` also returns `outgoing[]`: sessions the computer's owner joined on other computers
   (`role: CONNECTED`).
+
+### How a session ended, Connect again, and session addresses (12 Dec 2026)
+
+#### What is recorded when a session ends
+
+Migration `2026-12-12-000130_RecordHowASessionEnded` adds two nullable columns to `remote_sessions`
+(`ADD COLUMN IF NOT EXISTS`, nothing back-filled):
+
+* `end_cause VARCHAR(40)`: a short machine code, written at the moment the session ends.
+* `end_detail VARCHAR(500)`: an optional sentence for a person, saying what failed and when.
+
+`end_reason` and `ended_by_user_id` are unchanged. `end_reason` says what closed the session; `end_cause` says
+whether that was a normal finish or a fault. The cause is also in the metadata of the `SESSION_ENDED` /
+`SESSION_EXPIRED` event (`cause`).
+
+| `end_cause` | Written when |
+|---|---|
+| `ENDED_BY_USER` | Somebody pressed End (`POST /sessions/{uuid}/end`, `POST /devices/me/sessions/{uuid}/end`). |
+| `CONNECTION_LOST` | End was pressed, or the time limit was reached, while a connection in the session was down: a browser in it had reported `INTERRUPTED` and not `CONNECTED` since, or a joined browser had sent no presence for 120 seconds without leaving. Also when a client ends with `reason: "CONNECTION_LOST"`. Only for a session that had started. |
+| `ERROR` | A client ends with `reason: "ERROR"` and a `detail`. Also shown for any session in status `FAILED`. |
+| `TIME_LIMIT` | The session reached `expires_at` with no connection down. |
+| `REQUEST_DECLINED` | The computer declined a request by Remote ID. |
+| `REQUEST_EXPIRED` | Nobody at the computer answered the request before it expired. |
+| `REQUEST_CANCELLED` | The person who asked withdrew the request. |
+| `STOPPED_BY_OWNER` | `POST /devices/me/stop-all` (`end_reason` `INCOMING_ACCESS_STOPPED`). |
+| `COMPUTER_REMOVED` | The computer was removed or signed out (`end_reason` `DEVICE_REVOKED`). |
+| `SUPPORT_CANCELLED` | The support request was cancelled. |
+
+`POST /sessions/{uuid}/end` takes an optional `detail` (up to 500 characters, stored as one line) beside the
+existing `reason`. Who pressed End is recorded whatever the cause.
+
+A session that ended before this migration has no `end_cause`. It is read from its `end_reason`, which is a
+fact. Whether its connection had dropped was never recorded and is not guessed: such a row reads as ended by a
+person or by its time limit, and a row with no known reason reads as `NOT_RECORDED`.
+
+#### `outcome` on every session
+
+`GET /sessions/history`, `GET /sessions/{uuid}` and every other response that carries a session now include:
+
+```json
+"outcome": { "code": "CONNECTION_LOST", "label": "Connection dropped", "fault": true,
+             "detail": "The connection was interrupted (reported by Arjun at 12 Dec 2026, 10:41 UTC) and had not come back when the session ended.",
+             "at": "2026-12-12T10:42:00+00:00" }
+```
+
+`label` is the wording to show. `fault` is true only for `CONNECTION_LOST` and `ERROR`, and only then is
+`detail` set. `at` is when the session ended.
+
+| `outcome.code` | `label` |
+|---|---|
+| `IN_PROGRESS` | In progress |
+| `ENDED_BY_YOU` | Ended by you (`end_cause` `ENDED_BY_USER`, ended by the person reading) |
+| `ENDED_BY_OTHER` | Ended by the other person (`ENDED_BY_USER`, ended by somebody else) |
+| `ENDED_BY_USER` | Ended by a participant (no reader is known, as in `POST /remote/connect`) |
+| `CONNECTION_LOST` | Connection dropped |
+| `ERROR` | Ended by an error |
+| `TIME_LIMIT` | Reached its time limit |
+| `REQUEST_DECLINED` | Declined |
+| `REQUEST_EXPIRED` | Not answered (request expired) |
+| `REQUEST_CANCELLED` | Request withdrawn |
+| `STOPPED_BY_OWNER` | Stopped by the computer's owner |
+| `COMPUTER_REMOVED` | Ended because the computer was removed |
+| `SUPPORT_CANCELLED` | Support request cancelled |
+| `NOT_RECORDED` | Ended (cause not recorded) |
+
+`GET /devices/me/history` and `GET /devices/{uuid}/history` add the same `outcome` to each entry of `sessions[]`
+and `outgoing[]`; "you" there is the computer's owner. Every earlier field is unchanged.
+
+#### Connect again
+
+`GET /sessions/{uuid}` adds `reconnect`, for the signed-in person who connected to a computer in that session,
+while that computer is still registered. Otherwise it is `null` (a session joined by a code, a guest, the host).
+
+* `{ "kind": "REMOTE_ID", "remoteId": "482 719 603", "mode": "CONTROL" | "VIEW", "computerName" }` for a session
+  made by Remote ID. The web opens `/connect?remoteId=…&mode=…&go=1`, which calls `POST /remote/connect`.
+* `{ "kind": "OWN_COMPUTER", "deviceUuid", "computerName" }` for a session the caller started on their own
+  computer with nobody at it. The web opens `/connect/{deviceUuid}`, which calls `POST /devices/{uuid}/connect`.
+
+`reconnect` connects nothing. Both are the ordinary connect calls: the computer is asked again, or its
+unattended rules and two-step check apply again, exactly as for a first connection. A temporary password is not
+kept, so a session first made with one is asked for by approval.
+
+#### `GET /sessions/{uuid}/addresses` (`api-auth`)
+
+The network addresses involved in one session, and whose each is.
+
+```json
+{ "sessionUuid": "…",
+  "addresses": [
+    { "kind": "COMPUTER", "name": "Office PC", "ownerName": "Meera", "isYou": false, "isYours": false,
+      "tookPart": true, "ip": "203.0.113.9", "source": "JOIN" },
+    { "kind": "PERSON", "name": "Arjun", "ownerName": null, "isYou": true, "isYours": false,
+      "tookPart": true, "ip": "198.51.100.7", "source": "JOIN" } ],
+  "notRecorded": 0, "note": null }
+```
+
+* Allowed for the session's owner, the person who started it, anybody admitted to it, and the owner of the
+  computer it was with. Anybody else gets `404 NOT_FOUND`, the same as for a session that does not exist.
+  Organisation-wide history (`remote.session.history.company`) does not open it. Guests and device credentials
+  cannot call it.
+* `kind` is `PERSON`, `GUEST`, `COMPUTER` or `CONTROL_APP`. `name` is never an e-mail address.
+* `source` `JOIN` is `remote_participants.ip`. It is now also kept for the person asking by Remote ID
+  (`POST /remote/connect`), for the person connecting to their own computer, and for the computer when its app
+  joins (`POST /devices/me/sessions/{uuid}/join`).
+* `source` `ACTIVITY` is used for a person whose seat has no address: the address on the first entry that person
+  made about their own seat in the session's security record. A computer's address is never taken from there.
+* `ip` is `null`, and counted in `notRecorded`, when nothing was stored. That is the case for the computer in
+  every session from before this change, for a control companion app, and for anybody who never connected.
+  `note` then says so.
+* The session list itself still carries no addresses.
+
+### The desktop app's account menu (12 Dec 2026)
+
+`GET /v1/remote/devices/me/owner` (`device-auth:device.self`) answers `{owner}`: the person the
+calling computer is registered to, or `null` for a computer with no owner.
+
+```
+owner: { name, email, custId, mobileMasked, photo: { contentType, base64 } | null }
+```
+
+- `custId` is the person's AICountly id, the same value the web account menu shows.
+- `mobileMasked` is stored and sent already masked (`+91••••••••10`); the number itself is never
+  kept by Remote. `photo` is a copy of the portal's profile photo, at most 512 KB, of type
+  `image/png`, `image/jpeg`, `image/webp` or `image/gif`.
+- Both are a snapshot (`remote_identities.mobile_masked`, `remote_identity_photos`; migration
+  `2026-12-12-000110_KeepAnAccountCard`), refreshed with the person's own portal session at the
+  moment their name and e-mail are refreshed (at most every six hours while they use Remote on the
+  web). A failure there never fails a sign-in. Until the first refresh both are `null`.
+- Nothing in the request names a person: the computer can only ask about its own owner.

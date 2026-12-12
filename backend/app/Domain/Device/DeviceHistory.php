@@ -127,6 +127,8 @@ final class DeviceHistory
 
         $rows = $this->db->table('remote_sessions s')
             ->select('s.id, s.uuid, s.display_id, s.access_mode, s.status, s.started_at, s.ended_at, s.created_at, s.expires_at')
+            // How it ended (SessionEndCause), and for whom "you" is: the computer's owner.
+            ->select('s.end_reason, s.end_cause, s.end_detail, s.ended_by_user_id, ' . (($device['user_id'] ?? null) !== null ? (int) $device['user_id'] : 'NULL') . ' AS viewer_user_id', false)
             ->select('dv.device_name AS computer_name, o.display_name AS owner_name')
             ->select(
                 "EXISTS (SELECT 1 FROM remote_session_events e WHERE e.session_id = s.id AND e.event_type = '"
@@ -186,6 +188,8 @@ final class DeviceHistory
 
         $rows = $this->db->table('remote_sessions s')
             ->select('s.id, s.uuid, s.display_id, s.access_mode, s.status, s.started_at, s.ended_at, s.created_at, s.expires_at')
+            // How it ended (SessionEndCause), and for whom "you" is: the computer's owner.
+            ->select('s.end_reason, s.end_cause, s.end_detail, s.ended_by_user_id, ' . (($device['user_id'] ?? null) !== null ? (int) $device['user_id'] : 'NULL') . ' AS viewer_user_id', false)
             // Recorded, not inferred from a participant's current state: a
             // grant that was later revoked, or a controller who asked again and
             // was refused, leaves `control_granted_at` cleared on the row — the
@@ -262,6 +266,10 @@ final class DeviceHistory
         if ($fresh !== null) {
             $row['status']   = $fresh['status'];
             $row['ended_at'] = $fresh['ended_at'];
+
+            foreach (['end_reason', 'end_cause', 'end_detail', 'ended_by_user_id'] as $column) {
+                $row[$column] = $fresh[$column] ?? null;
+            }
         }
 
         return $row;

@@ -15,8 +15,16 @@ namespace App\Domain\Contacts;
  */
 final class ContactsUnavailable extends \RuntimeException
 {
-    public function __construct(public readonly string $reason, public readonly int $httpStatus = 0)
-    {
+    /**
+     * @param array<string, mixed> $details what Contacts said about a change it refused (which field, say).
+     *                                      Only a write reads it; {@see RemoteContactService} turns a
+     *                                      refused edit or merge into a plain answer of its own.
+     */
+    public function __construct(
+        public readonly string $reason,
+        public readonly int $httpStatus = 0,
+        public readonly array $details = [],
+    ) {
         parent::__construct('Contacts could not answer (' . $reason . ').');
     }
 }

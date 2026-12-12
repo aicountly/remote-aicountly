@@ -128,7 +128,8 @@ class ParticipantService
                         // a returning participant would reorder a queue they are not in.
                         'requested_at' => $readmit ? $existing['requested_at'] : Clock::now(),
                         'updated_at'   => Clock::now(),
-                    ]);
+                        // Where they are asking from now, when the caller knows it; never cleared by its absence.
+                    ] + ($ip !== null ? ['ip' => $ip] : []));
 
                     return $this->findByIdOrFail((int) $existing['id']);
                 }

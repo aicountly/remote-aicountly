@@ -17,13 +17,14 @@ import {
   Contrast,
   Headset,
   Home,
-  LogOut,
   Monitor,
   Settings,
   ShieldCheck,
   Star,
 } from 'lucide-react'
 import logo from '../features/welcome/assets/remote-logo.webp'
+import type { AccountCard } from '../types/agent'
+import { AccountMenu } from './AccountMenu'
 import { themeLabel, type ThemePreference } from './theme'
 
 export type WorkspacePage =
@@ -74,6 +75,8 @@ export interface SidebarProps {
   theme: ThemePreference
   onSwitchTheme: () => void
   version: string
+  /** The release's build number (`202612120506`): every release so far is version 1.0.0, so this is what tells them apart. */
+  build?: string | null
 }
 
 export function Sidebar({
@@ -89,6 +92,7 @@ export function Sidebar({
   theme,
   onSwitchTheme,
   version,
+  build,
 }: SidebarProps) {
   const entries: NavEntry[] = [
     { page: 'home', label: 'Home', icon: <Home size={NAV_ICON} /> },
@@ -191,7 +195,10 @@ export function Sidebar({
           </span>
           <span className="ws-nav__label">{themeLabel(theme)}</span>
         </button>
-        <p className="ws-side__foot">AICountly Remote · version {version}</p>
+        <p className="ws-side__foot" title={build ? `Version ${version}, build ${build}` : `Version ${version}`}>
+          Version {version}
+          {build ? ` · build ${build}` : ''}
+        </p>
       </div>
     </aside>
   )
@@ -204,11 +211,14 @@ export interface TopBarProps {
   onHome: () => void
   /** The portal's own tools (Reload, Open in browser), while one of its pages is showing. */
   tools?: ReactNode
+  /** Who is signed in; `undefined` hides the account menu (nobody is, on this computer). */
+  account?: AccountCard | null
   onSignOut?: () => void
+  onAccountMenu?: (open: boolean) => void
   busy: boolean
 }
 
-export function TopBar({ page, portalTitle, onHome, tools, onSignOut, busy }: TopBarProps) {
+export function TopBar({ page, portalTitle, onHome, tools, account, onSignOut, onAccountMenu, busy }: TopBarProps) {
   const title = page === 'portal' ? (portalTitle ?? PAGE_TITLES.portal) : PAGE_TITLES[page]
 
   return (
@@ -223,11 +233,8 @@ export function TopBar({ page, portalTitle, onHome, tools, onSignOut, busy }: To
 
       <div className="ws-top__right">
         {tools}
-        {onSignOut ? (
-          <button type="button" className="ws-quiet" onClick={onSignOut} disabled={busy} title="Sign out of this app only. This computer stays registered, and unattended access is unchanged.">
-            <LogOut size={15} aria-hidden="true" />
-            <span>Sign out</span>
-          </button>
+        {account !== undefined ? (
+          <AccountMenu account={account} onSignOut={onSignOut} busy={busy} onOpenChange={onAccountMenu} />
         ) : null}
       </div>
     </header>

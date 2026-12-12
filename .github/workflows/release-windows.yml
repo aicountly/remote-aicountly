@@ -191,6 +191,10 @@ jobs:
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Build $build of $($env:REQUESTED_VERSION), from $($env:GITHUB_SHA); release tag $tag"
 
+          # No release without a new version number and its notes in desktop/RELEASES.md.
+          node desktop/scripts/release-gate.mjs --version $env:REQUESTED_VERSION --build $build
+          if ($LASTEXITCODE -ne 0) { throw "The release gate refused this release." }
+
           # gh's answer for a tag that does not exist yet is an exit code, and
           # Actions ends a pwsh step with whatever the last one was.
           $global:LASTEXITCODE = 0

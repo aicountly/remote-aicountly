@@ -191,7 +191,10 @@ class PortalClient
      * comes from. Null when the portal cannot answer: the caller keeps whatever
      * snapshot it has, and a missing name never blocks the work.
      *
-     * @return array{name: string, email: ?string}|null
+     * `mobile` is whatever the portal calls the registered mobile, or null: it is only ever
+     * stored masked ({@see AccountCard}).
+     *
+     * @return array{name: string, email: ?string, mobile: ?string}|null
      */
     public function userProfile(string $sesKey): ?array
     {
@@ -220,6 +223,18 @@ class PortalClient
             return null;
         }
 
-        return ['name' => $name, 'email' => filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : null];
+        $mobile = null;
+        foreach (['mobile', 'user_regdmobile', 'regd_mobile', 'user_mobile', 'mobile_no', 'phone'] as $key) {
+            if (isset($row[$key]) && is_scalar($row[$key]) && trim((string) $row[$key]) !== '') {
+                $mobile = trim((string) $row[$key]);
+                break;
+            }
+        }
+
+        return [
+            'name'   => $name,
+            'email'  => filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : null,
+            'mobile' => $mobile,
+        ];
     }
 }

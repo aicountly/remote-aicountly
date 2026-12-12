@@ -750,6 +750,37 @@ pub fn open_url(agent: tauri::State<'_, Arc<Agent>>, url: String) -> Result<(), 
 /// is not signed in, and cannot be. Fixed, not taken from the window.
 pub const PUBLIC_SUPPORT_URL: &str = "https://aicountly.com/support/#remote";
 
+/// Where a person edits their own AICountly profile: the Manage app.
+pub const MANAGE_PROFILE_URL: &str = "https://manage.aicountly.com/#/profile";
+
+/// The same page on the sandbox, for an app pointed at the sandbox.
+pub const MANAGE_PROFILE_URL_SANDBOX: &str = "https://manage.gh.aicountly.com/#/profile";
+
+/// Which Manage this app's deployment goes with. Fixed addresses, chosen by
+/// the configured API host: nothing from the window reaches the browser.
+pub fn manage_profile_url(api_base_url: &str) -> &'static str {
+    let host = tauri::Url::parse(api_base_url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+        .unwrap_or_default();
+
+    if host.starts_with("sandbox.") || host.contains(".gh.") {
+        MANAGE_PROFILE_URL_SANDBOX
+    } else {
+        MANAGE_PROFILE_URL
+    }
+}
+
+/// Open the person's profile in Manage, in their own browser. Manage signs
+/// them in through its own portal round trip; no credential is in the address.
+#[tauri::command]
+pub fn open_manage_profile(agent: tauri::State<'_, Arc<Agent>>) -> Result<(), String> {
+    open::that_detached(manage_profile_url(&agent.config().api_base_url)).map_err(|error| {
+        tracing::warn!(kind = ?error.kind(), "the profile page could not be opened");
+        "Your profile could not be opened in the browser.".to_owned()
+    })
+}
+
 /// The support mailbox, for when no browser opens.
 pub const SUPPORT_EMAIL: &str = "support@aicountly.com";
 
@@ -1151,6 +1182,24 @@ mod tests {
 
     fn config() -> AgentConfig {
         AgentConfig::default()
+    }
+
+    #[test]
+    fn manage_profile_follows_the_deployment() {
+        assert_eq!(
+            manage_profile_url("https://remote.aicountly.com/api"),
+            MANAGE_PROFILE_URL
+        );
+        assert_eq!(
+            manage_profile_url("https://sandbox.remote.aicountly.com/api"),
+            MANAGE_PROFILE_URL_SANDBOX
+        );
+        assert_eq!(
+            manage_profile_url("https://remote.gh.aicountly.com/api"),
+            MANAGE_PROFILE_URL_SANDBOX
+        );
+        // Nothing parseable: the production page, never an address built from input.
+        assert_eq!(manage_profile_url("not a url"), MANAGE_PROFILE_URL);
     }
 
     /// A command that opened anything would be a way to launch a local file

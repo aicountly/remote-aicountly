@@ -1651,3 +1651,22 @@
   font-size: var(--text-sm);
   white-space: nowrap;
 }
+
+/* How it ended, when that was a fault: what failed, under the summary. */
+.ended__icon--fault {
+  background: rgba(200, 41, 29, 0.18);
+  color: #ff8f85;
+}
+
+.ended__fault {
+  max-width: 44ch;
+  margin: 0;
+  color: var(--text-stage-muted);
+  font-size: var(--text-sm);
+}
+
+.ended__reconnect-note {
+  margin: 0;
+  color: var(--text-stage-muted);
+  font-size: var(--text-xs);
+}

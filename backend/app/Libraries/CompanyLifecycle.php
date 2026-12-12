@@ -261,6 +261,8 @@ final class CompanyLifecycle
             $ctx->archiveRows('remote_device_access_credentials', "device_id IN ({$devices}) OR used_session_id IN ({$sessions})");
             $ctx->archiveRows('remote_sessions', "id IN ({$sessions}) OR device_id IN ({$devices})");
             $ctx->archiveRows('remote_device_challenges', "device_id IN ({$devices})");
+            // Computers taken off a contact's list: the person's own choices, and anybody's about their computers.
+            $ctx->archiveRows('remote_contact_hidden_computers', "user_id IN ({$in}) OR device_id IN ({$devices})");
             $ctx->archiveRows('remote_devices', "id IN ({$devices})");
             $ctx->archiveRows('remote_desktop_signin_codes', "identity_id IN ({$in})");
             // Two-step verification: the children hang off remote_user_two_step and cascade with it.
@@ -269,6 +271,8 @@ final class CompanyLifecycle
             $ctx->archiveRows('remote_user_two_step', "user_id IN ({$in})");
             // Remote 2.0: the person's saved Remote IDs and the names they gave them.
             $ctx->archiveRows('remote_favourites', "user_id IN ({$in})");
+            // The account menu's snapshot: the photo is deleted, the masked mobile cleared with the projection.
+            $ctx->archiveRows('remote_identity_photos', "identity_id IN ({$in})");
             $ctx->archiveRows('remote_identities', "id IN ({$in})");
 
             $counts = [];
@@ -277,7 +281,9 @@ final class CompanyLifecycle
             $counts['desktop sign-in codes'] = $pdo->exec("DELETE FROM remote_desktop_signin_codes WHERE identity_id IN ({$in})");
             $counts['two-step verification settings'] = $pdo->exec("DELETE FROM remote_user_two_step WHERE user_id IN ({$in})");
             $counts['saved computers'] = $pdo->exec("DELETE FROM remote_favourites WHERE user_id IN ({$in})");
-            $pdo->exec("UPDATE remote_identities SET display_name = 'Former AICOUNTLY user', email = NULL, platform_user_id = NULL, updated_at = now() WHERE id IN ({$in})");
+            $counts['hidden contact computers'] = $pdo->exec("DELETE FROM remote_contact_hidden_computers WHERE user_id IN ({$in})");
+            $counts['profile photos'] = $pdo->exec("DELETE FROM remote_identity_photos WHERE identity_id IN ({$in})");
+            $pdo->exec("UPDATE remote_identities SET display_name = 'Former AICOUNTLY user', email = NULL, mobile_masked = NULL, platform_user_id = NULL, updated_at = now() WHERE id IN ({$in})");
             $pdo->commit();
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) {

@@ -424,6 +424,25 @@ class DeviceAgentController extends BaseApiController
     }
 
     /**
+     * `GET /devices/me/owner` — `{owner}`: the person this computer is registered to, for the
+     * desktop app's account menu. Name, e-mail, Cust ID, the mobile already masked, and their
+     * photo if one is kept. The same principal and scope as `devices/me/computers`: the only
+     * person it can be about is the one this machine belongs to. `owner` is null for a
+     * computer with no owner.
+     */
+    public function owner(): ResponseInterface
+    {
+        $principal = $this->context()->requireDevice();
+        $principal->assertScope(DevicePrincipal::SCOPE_MANAGE);
+
+        $device = Services::deviceService()->findByUuidOrFail($principal->deviceUuid);
+
+        return $this->ok([
+            'owner' => $device['user_id'] === null ? null : Services::accountCard()->for((int) $device['user_id']),
+        ]);
+    }
+
+    /**
      * `GET /devices/me/history[?limit=]` — `{sessions, events}` for this
      * computer: the same history its owner reads in the console.
      */

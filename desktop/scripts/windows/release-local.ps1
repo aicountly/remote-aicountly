@@ -140,6 +140,12 @@ $approved = Join-Path $evidence 'approved.sha256'
 Write-Host "  version $version, build $build, commit $Commit"
 Write-Host "  evidence: $evidence"
 
+# ---------------------------------------------------------- release gate
+# No release without a new version number and its notes in desktop/RELEASES.md.
+Write-Step 'Release gate (new version number, release notes)'
+& node (Join-Path $desktopRoot 'scripts/release-gate.mjs') --version $version --build $build
+if ($LASTEXITCODE -ne 0) { throw 'The release gate refused this release. See the line above.' }
+
 # ------------------------------------------------------------- preflight
 # The machine-checkable half of docs/desktop/SIGNING_CHECKLIST.md.
 Write-Step 'Signing preflight'
