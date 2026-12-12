@@ -25,6 +25,22 @@
 //!     SHA-256 are checked against the manifest, and only a file that matches
 //!     both is handed back to be opened. Nothing about what to fetch comes
 //!     from the window.
+//!
+//! **Unsigned builds are installed in the application too** (owner's decision,
+//! 12 Dec 2026). Until then a build the manifest marked `signed: false` was
+//! announced but never fetched: the person was sent to the download page to
+//! download, unzip and run the very same file by hand. That protected nobody —
+//! the page and this module read one manifest on one host over HTTPS — and it
+//! made every beta update a chore. So the installer is now offered whatever
+//! its signature, and [`UpdateInstaller::signed`] carries the publisher's
+//! answer to the window, which says plainly beside the button that the build
+//! is not code-signed and that the operating system will ask before it runs.
+//! What "verified" means here is unchanged and worth stating exactly: the file
+//! is the one the manifest on `downloads.aicountly.com` describes, byte for
+//! byte. It is the trust of downloading from that page by hand, no more. The
+//! manifest itself is not signed and no code signature is checked on this
+//! machine before the installer is opened; closing that needs a publisher key,
+//! and is still open.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -70,6 +86,9 @@ pub enum UpdateError {
     /// Writing it to disk failed.
     #[error("The update could not be saved: {0}")]
     Io(String),
+    /// A zipped installer was not the one-file archive the publisher makes.
+    #[error("The downloaded update could not be unpacked: {0}.")]
+    Archive(&'static str),
 }
 
 /// `manifest.json`, as `make-manifest.mjs` writes it. Only what this reads.
@@ -98,7 +117,7 @@ pub struct ReleaseFile {
     pub platform: String,
     /// `x64` or `arm64`.
     pub arch: String,
-    /// `installer`, `disk-image` or `archive`.
+    /// `installer`, `disk-image`, `zipped-installer` or `archive`.
     pub kind: String,
     /// The published name, e.g.
     /// `Aicountly-Remote-1.0.0-b202610301030-x64-Setup.exe`.
@@ -119,8 +138,9 @@ pub struct ReleaseFile {
     /// caller said "signed" for every beta, and every unsigned Mac build was published as
     /// signed. It was written into the manifest and then never read here.
     ///
-    /// `None` means a manifest written before the field existed. See the refusal in
-    /// `installer_for` for what that is treated as, and why.
+    /// `None` means a manifest written before the field existed. Since 12 Dec 2026 this
+    /// no longer decides whether the installer is offered — see the module comment — only
+    /// what the window says about it ([`UpdateInstaller::signed`]).
     #[serde(default)]
     pub signed: Option<bool>,
 }
@@ -159,6 +179,28 @@ pub struct UpdateInstaller {
     pub size: u64,
     /// SHA-256, from the manifest.
     pub sha256: String,
+    /// What the file is: `installer` (a Windows Setup.exe), `disk-image` (a
+    /// macOS .dmg) or `zipped-installer` (a Windows Setup.exe inside a .zip,
+    /// which [`UpdateChecker::fetch`] unpacks).
+    pub kind: String,
+    /// Whether the publisher says the binary carries a code signature.
+    ///
+    /// `false` is not a refusal: the installer is downloaded, verified and
+    /// opened all the same (module comment). It is what makes the window say,
+    /// before anything is fetched, that this build is not code-signed and the
+    /// operating system will ask to confirm. Only a manifest that says `true`
+    /// is believed; one written before the field existed is described as
+    /// unsigned, because nothing here can tell.
+    pub signed: bool,
+}
+
+/// How far a download has got, for the window's progress line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DownloadProgress {
+    /// Bytes written so far.
+    pub received: u64,
+    /// Bytes the manifest says the file has.
+    pub total: u64,
 }
 
 /// This build's platform and architecture, in the manifest's words. `None`
@@ -244,6 +286,9 @@ pub fn is_newer_build(installed: Option<&str>, latest: Option<&str>) -> bool {
 /// Windows-only release must not prompt a Mac. A build for this platform but
 /// another architecture is still an update; it has no installer this build
 /// may fetch for itself, so the window sends the person to the download page.
+///
+/// A build the publisher marked unsigned **is** offered, marked as such
+/// ([`UpdateInstaller::signed`]); see the module comment for why.
 #[must_use]
 pub fn evaluate(
     manifest: &ReleaseManifest,
@@ -260,31 +305,36 @@ pub fn evaluate(
     let for_platform: Vec<&ReleaseFile> = manifest
         .files
         .iter()
-        .filter(|file| file.platform == platform && is_installable(&file.kind))
+        .filter(|file| file.platform == platform && is_installable(platform, &file.kind))
         .collect();
 
     if for_platform.is_empty() {
         return None;
     }
 
+    // `signed == Some(false)` used to be a reason not to offer the file at all. It is not any
+    // more (module comment; owner's decision of 12 Dec 2026): the same file was one click
+    // away on the download page, fetched over the same HTTPS from the same host.
+    //
+    // NOT a supply-chain defence, and it is worth being plain about that: the manifest
+    // itself is unsigned, so whoever can write it can write any `signed` and any sha256.
+    // Closing that needs a publisher key and an on-machine signature check before
+    // execution, neither of which exists yet — recorded as a blocker, not implied here.
+    let fetchable = |file: &&&ReleaseFile| {
+        file.arch == arch && is_safe_file_name(&file.file) && is_sha256(&file.sha256)
+    };
+
+    // The installer itself when the release has one; the same installer in a .zip only
+    // when that is all there is for this architecture.
     let candidate = for_platform
         .iter()
-        // `signed == Some(false)` is the publisher telling us this binary carries no code
-        // signature, having read the certificate table rather than guessed. Installing it
-        // would run unsigned code as a LocalSystem service installer, so it is not offered —
-        // the person is sent to the download page instead, where the same warning is shown.
-        //
-        // NOT a complete supply-chain defence, and it is worth being plain about that: the
-        // manifest itself is unsigned, so whoever can write it can also write
-        // `signed: true`, and the sha256 check verifies the file against the same manifest
-        // that named it. Closing that needs a publisher key and an on-machine signature
-        // check before execution, neither of which exists yet — recorded as a blocker rather
-        // than implied by this change.
-        .find(|file| {
-            file.arch == arch
-                && is_safe_file_name(&file.file)
-                && is_sha256(&file.sha256)
-                && file.signed != Some(false)
+        .filter(fetchable)
+        .find(|file| file.kind != ZIPPED_INSTALLER)
+        .or_else(|| {
+            for_platform
+                .iter()
+                .filter(fetchable)
+                .find(|file| unzipped_name(&file.file).is_some())
         });
 
     // The build this machine would get: its own installer's, or — when there
@@ -320,6 +370,8 @@ pub fn evaluate(
         ),
         size: file.size,
         sha256: file.sha256.to_ascii_lowercase(),
+        kind: file.kind.clone(),
+        signed: file.signed == Some(true),
     });
 
     // Required only when this build is older than the minimum AND what this platform would get
@@ -346,9 +398,24 @@ pub fn evaluate(
     })
 }
 
-/// A Windows installer or a macOS disk image — what a person installs from.
-fn is_installable(kind: &str) -> bool {
+/// `make-manifest.mjs --zip-windows`: a Windows installer, byte for byte, as
+/// the one file in a .zip.
+const ZIPPED_INSTALLER: &str = "zipped-installer";
+
+/// A Windows installer (bare or zipped) or a macOS disk image — what a person
+/// installs from.
+fn is_installable(platform: &str, kind: &str) -> bool {
     matches!(kind, "installer" | "disk-image")
+        || (platform == "windows" && kind == ZIPPED_INSTALLER)
+}
+
+/// The one file a zipped installer may hold: `<stem>-Setup.zip` holds
+/// `<stem>-Setup.exe`, which is how `make-manifest.mjs` names both. `None` for
+/// a name that is not such a zip, so nothing else is ever unpacked.
+fn unzipped_name(zip_name: &str) -> Option<String> {
+    let stem = zip_name.strip_suffix("-Setup.zip")?;
+
+    (!stem.is_empty() && is_safe_file_name(zip_name)).then(|| format!("{stem}-Setup.exe"))
 }
 
 /// One path segment, of the characters `make-manifest.mjs` publishes names
@@ -457,6 +524,50 @@ impl UpdateChecker {
         installer: &UpdateInstaller,
         dir: &Path,
     ) -> Result<PathBuf, UpdateError> {
+        self.download_with_progress(installer, dir, |_| {}).await
+    }
+
+    /// Download, verify and — for a zipped installer — unpack: the path that
+    /// comes back is the file to open.
+    ///
+    /// The .zip is verified against the manifest exactly as an installer is,
+    /// and only then read. It must hold the one file its own name promises
+    /// (`unzipped_name`), stored, with a matching CRC-32; that file is written
+    /// beside it under that fixed name — never under a name taken from the
+    /// archive — and the .zip is removed.
+    pub async fn fetch(
+        &self,
+        installer: &UpdateInstaller,
+        dir: &Path,
+        progress: impl FnMut(DownloadProgress),
+    ) -> Result<PathBuf, UpdateError> {
+        let expected = if installer.kind == ZIPPED_INSTALLER {
+            Some(unzipped_name(&installer.file).ok_or(UpdateError::Mismatch)?)
+        } else {
+            None
+        };
+
+        let path = self
+            .download_with_progress(installer, dir, progress)
+            .await?;
+
+        let Some(expected) = expected else {
+            return Ok(path);
+        };
+
+        let unpacked = extract_single_installer(&path, dir, &expected).await;
+        let _ = tokio::fs::remove_file(&path).await;
+
+        unpacked
+    }
+
+    /// [`UpdateChecker::download`], telling `progress` how far it has got.
+    pub async fn download_with_progress(
+        &self,
+        installer: &UpdateInstaller,
+        dir: &Path,
+        mut progress: impl FnMut(DownloadProgress),
+    ) -> Result<PathBuf, UpdateError> {
         if !is_safe_file_name(&installer.file) || !is_sha256(&installer.sha256) {
             return Err(UpdateError::Mismatch);
         }
@@ -468,7 +579,7 @@ impl UpdateChecker {
         let target = dir.join(&installer.file);
         let partial = dir.join(format!("{}.part", installer.file));
 
-        let result = self.fetch_into(installer, &partial).await;
+        let result = self.fetch_into(installer, &partial, &mut progress).await;
 
         if let Err(error) = result {
             let _ = tokio::fs::remove_file(&partial).await;
@@ -488,6 +599,7 @@ impl UpdateChecker {
         &self,
         installer: &UpdateInstaller,
         path: &Path,
+        progress: &mut impl FnMut(DownloadProgress),
     ) -> Result<(), UpdateError> {
         use tokio::io::AsyncWriteExt;
 
@@ -527,6 +639,11 @@ impl UpdateChecker {
             file.write_all(&chunk)
                 .await
                 .map_err(|error| UpdateError::Io(error.to_string()))?;
+
+            progress(DownloadProgress {
+                received,
+                total: installer.size,
+            });
         }
 
         file.flush()
@@ -542,6 +659,190 @@ impl UpdateChecker {
 
         Ok(())
     }
+}
+
+/// CRC-32 as zip uses it (IEEE, reflected), a byte at a time.
+const CRC32_TABLE: [u32; 256] = {
+    let mut table = [0u32; 256];
+    let mut index = 0;
+    while index < 256 {
+        let mut value = index as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            value = if value & 1 == 1 {
+                (value >> 1) ^ 0xEDB8_8320
+            } else {
+                value >> 1
+            };
+            bit += 1;
+        }
+        table[index] = value;
+        index += 1;
+    }
+    table
+};
+
+fn crc32_update(mut crc: u32, bytes: &[u8]) -> u32 {
+    for byte in bytes {
+        crc = CRC32_TABLE[((crc ^ u32::from(*byte)) & 0xFF) as usize] ^ (crc >> 8);
+    }
+    crc
+}
+
+fn le16(bytes: &[u8], at: usize) -> u64 {
+    u64::from(u16::from_le_bytes([bytes[at], bytes[at + 1]]))
+}
+
+fn le32(bytes: &[u8], at: usize) -> u64 {
+    u64::from(u32::from_le_bytes([
+        bytes[at],
+        bytes[at + 1],
+        bytes[at + 2],
+        bytes[at + 3],
+    ]))
+}
+
+/// Unpack the one installer a published .zip holds, as `dir/<expected>`.
+///
+/// This reads exactly the archive `make-manifest.mjs` `storedZip` writes and
+/// refuses everything else: one entry, stored (not compressed), not
+/// encrypted, no ZIP64, nothing before, between or after the parts, and the
+/// entry's name equal to `expected` in both of its headers. The name on disk
+/// is `expected`, which the caller derived from the manifest — a name inside
+/// the archive is only ever compared, never used as a path, so there is no
+/// path for it to traverse. Written to `<expected>.part` and renamed once the
+/// CRC-32 matches.
+async fn extract_single_installer(
+    zip: &Path,
+    dir: &Path,
+    expected: &str,
+) -> Result<PathBuf, UpdateError> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+
+    const LOCAL: usize = 30;
+    const CENTRAL: usize = 46;
+    const END: usize = 22;
+
+    if !is_safe_file_name(expected) {
+        return Err(UpdateError::Mismatch);
+    }
+
+    let io = |error: std::io::Error| UpdateError::Io(error.to_string());
+    let name = expected.as_bytes();
+    let head_len = LOCAL + name.len();
+    let central_len = CENTRAL + name.len();
+
+    let mut file = tokio::fs::File::open(zip).await.map_err(io)?;
+    let len = file.metadata().await.map_err(io)?.len();
+
+    // local header + name, the data, central header + name, end record.
+    let Some(size) = len.checked_sub((head_len + central_len + END) as u64) else {
+        return Err(UpdateError::Archive("it is not a zip file"));
+    };
+    let data_start = head_len as u64;
+    let name_len = name.len() as u64;
+
+    let mut head = vec![0u8; head_len];
+    file.read_exact(&mut head).await.map_err(io)?;
+
+    let mut tail = vec![0u8; central_len + END];
+    file.seek(std::io::SeekFrom::Start(data_start + size))
+        .await
+        .map_err(io)?;
+    file.read_exact(&mut tail).await.map_err(io)?;
+    let (central, end) = tail.split_at(central_len);
+
+    if le32(&head, 0) != 0x0403_4b50
+        || le32(central, 0) != 0x0201_4b50
+        || le32(end, 0) != 0x0605_4b50
+    {
+        return Err(UpdateError::Archive("it is not a one-file zip"));
+    }
+
+    // One entry, on one disk, with the central directory exactly where a
+    // one-file archive has it, and no comment.
+    if le16(end, 4) != 0
+        || le16(end, 6) != 0
+        || le16(end, 8) != 1
+        || le16(end, 10) != 1
+        || le32(end, 12) != central_len as u64
+        || le32(end, 16) != data_start + size
+        || le16(end, 20) != 0
+    {
+        return Err(UpdateError::Archive("it holds more than the installer"));
+    }
+
+    // Flags: only "the name is UTF-8" (bit 11) may be set — not encrypted,
+    // no data descriptor. Method 0: stored.
+    let plain = |flags: u64, method: u64| flags & !0x0800 == 0 && method == 0;
+    if !plain(le16(&head, 6), le16(&head, 8)) || !plain(le16(central, 8), le16(central, 10)) {
+        return Err(UpdateError::Archive(
+            "the installer in it is not stored plainly",
+        ));
+    }
+
+    let crc = le32(central, 16);
+    if le32(&head, 14) != crc
+        || le32(&head, 18) != size
+        || le32(&head, 22) != size
+        || le32(central, 20) != size
+        || le32(central, 24) != size
+        || le16(&head, 26) != name_len
+        || le16(&head, 28) != 0
+        || le16(central, 28) != name_len
+        || le16(central, 30) != 0
+        || le16(central, 32) != 0
+        || le32(central, 42) != 0
+    {
+        return Err(UpdateError::Archive("its contents do not add up"));
+    }
+
+    if head[LOCAL..] != *name || central[CENTRAL..] != *name {
+        return Err(UpdateError::Archive(
+            "it does not hold the expected installer",
+        ));
+    }
+
+    let target = dir.join(expected);
+    let partial = dir.join(format!("{expected}.part"));
+
+    let copied: Result<(), UpdateError> = async {
+        file.seek(std::io::SeekFrom::Start(data_start))
+            .await
+            .map_err(io)?;
+
+        let mut out = tokio::fs::File::create(&partial).await.map_err(io)?;
+        let mut buffer = vec![0u8; 1 << 16];
+        let mut left = size;
+        let mut sum = 0xFFFF_FFFFu32;
+
+        while left > 0 {
+            let want = usize::try_from(left).map_or(buffer.len(), |left| left.min(buffer.len()));
+            file.read_exact(&mut buffer[..want]).await.map_err(io)?;
+            sum = crc32_update(sum, &buffer[..want]);
+            out.write_all(&buffer[..want]).await.map_err(io)?;
+            left -= want as u64;
+        }
+
+        out.flush().await.map_err(io)?;
+
+        if u64::from(sum ^ 0xFFFF_FFFF) != crc {
+            return Err(UpdateError::Archive("the installer in it is damaged"));
+        }
+
+        Ok(())
+    }
+    .await;
+
+    if let Err(error) = copied {
+        let _ = tokio::fs::remove_file(&partial).await;
+        return Err(error);
+    }
+
+    let _ = tokio::fs::remove_file(&target).await;
+    tokio::fs::rename(&partial, &target).await.map_err(io)?;
+
+    Ok(target)
 }
 
 #[cfg(test)]
@@ -854,10 +1155,12 @@ mod tests {
     }
 
     /// `make-manifest.mjs --zip-windows` adds the Windows installer as a
-    /// `.zip` for the download page. It is never what this fetches and runs,
-    /// even listed first, and on its own it is not an update.
+    /// `.zip` for the download page. The installer itself is what this
+    /// fetches whenever the release has it, even with the zip listed first;
+    /// the zip is fetched (and unpacked) only when it is all there is — and
+    /// never on a Mac, or under a name that is not `<stem>-Setup.zip`.
     #[test]
-    fn a_zipped_installer_is_never_what_the_updater_fetches() {
+    fn a_zipped_installer_is_fetched_only_when_there_is_no_bare_one() {
         let zipped = |m: &mut ReleaseManifest| {
             let mut zip = m.files[0].clone();
             zip.kind = "zipped-installer".into();
@@ -876,17 +1179,235 @@ mod tests {
         let mut only_zip = manifest("1.1.0");
         zipped(&mut only_zip);
         only_zip.files.retain(|file| file.kind != "installer");
+        let installer = evaluate(
+            &only_zip,
+            "1.0.0",
+            None,
+            "windows",
+            "x64",
+            DOWNLOADS_BASE_URL,
+        )
+        .expect("a release with only the zip is still an update")
+        .installer
+        .expect("and the zip is what is fetched");
+        assert_eq!(installer.kind, "zipped-installer");
         assert_eq!(
-            evaluate(
-                &only_zip,
-                "1.0.0",
-                None,
-                "windows",
-                "x64",
-                DOWNLOADS_BASE_URL
-            ),
+            installer.url,
+            "https://downloads.aicountly.com/remote/1.1.0/Aicountly-Remote-1.1.0-x64-Setup.zip"
+        );
+
+        // A zip that is not named as the publisher names one is announced, not fetched.
+        let mut odd = only_zip.clone();
+        odd.files[0].file = "Aicountly-Remote-1.1.0-x64.zip".into();
+        assert_eq!(
+            evaluate(&odd, "1.0.0", None, "windows", "x64", DOWNLOADS_BASE_URL)
+                .unwrap()
+                .installer,
             None
         );
+
+        // Not an installable thing on a Mac at all.
+        let mut mac = only_zip.clone();
+        mac.files.retain(|file| file.kind == "zipped-installer");
+        mac.files[0].platform = "macos".into();
+        assert_eq!(
+            evaluate(&mac, "1.0.0", None, "macos", "x64", DOWNLOADS_BASE_URL),
+            None
+        );
+    }
+
+    /// The archive `make-manifest.mjs` `storedZip` writes, byte for byte.
+    fn stored_zip(name: &str, data: &[u8]) -> Vec<u8> {
+        let crc = crc32_update(0xFFFF_FFFF, data) ^ 0xFFFF_FFFF;
+        let size = data.len() as u32;
+        let name_len = name.len() as u16;
+
+        let mut local = vec![0u8; 30];
+        local[0..4].copy_from_slice(&0x0403_4b50u32.to_le_bytes());
+        local[4..6].copy_from_slice(&20u16.to_le_bytes());
+        local[6..8].copy_from_slice(&0x0800u16.to_le_bytes());
+        local[14..18].copy_from_slice(&crc.to_le_bytes());
+        local[18..22].copy_from_slice(&size.to_le_bytes());
+        local[22..26].copy_from_slice(&size.to_le_bytes());
+        local[26..28].copy_from_slice(&name_len.to_le_bytes());
+
+        let mut central = vec![0u8; 46];
+        central[0..4].copy_from_slice(&0x0201_4b50u32.to_le_bytes());
+        central[4..6].copy_from_slice(&20u16.to_le_bytes());
+        central[6..8].copy_from_slice(&20u16.to_le_bytes());
+        central[8..10].copy_from_slice(&0x0800u16.to_le_bytes());
+        central[16..20].copy_from_slice(&crc.to_le_bytes());
+        central[20..24].copy_from_slice(&size.to_le_bytes());
+        central[24..28].copy_from_slice(&size.to_le_bytes());
+        central[28..30].copy_from_slice(&name_len.to_le_bytes());
+        central[38..42].copy_from_slice(&0x20u32.to_le_bytes());
+
+        let central_offset = (30 + name.len() + data.len()) as u32;
+        let central_size = (46 + name.len()) as u32;
+
+        let mut end = vec![0u8; 22];
+        end[0..4].copy_from_slice(&0x0605_4b50u32.to_le_bytes());
+        end[8..10].copy_from_slice(&1u16.to_le_bytes());
+        end[10..12].copy_from_slice(&1u16.to_le_bytes());
+        end[12..16].copy_from_slice(&central_size.to_le_bytes());
+        end[16..20].copy_from_slice(&central_offset.to_le_bytes());
+
+        [
+            local,
+            name.as_bytes().to_vec(),
+            data.to_vec(),
+            central,
+            name.as_bytes().to_vec(),
+            end,
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn crc32_is_the_zip_one() {
+        assert_eq!(
+            crc32_update(0xFFFF_FFFF, b"123456789") ^ 0xFFFF_FFFF,
+            0xCBF4_3926
+        );
+    }
+
+    #[test]
+    fn only_a_setup_zip_names_a_file_to_unpack() {
+        assert_eq!(
+            unzipped_name("Aicountly-Remote-1.1.0-x64-Setup.zip").as_deref(),
+            Some("Aicountly-Remote-1.1.0-x64-Setup.exe")
+        );
+        for name in [
+            "Aicountly-Remote-1.1.0-x64.zip",
+            "-Setup.zip",
+            "Setup.exe",
+            "../x-Setup.zip",
+            "a/b-Setup.zip",
+        ] {
+            assert_eq!(unzipped_name(name), None, "{name:?}");
+        }
+    }
+
+    /// The zip-only release, end to end: fetched, verified as a whole,
+    /// unpacked to the one name its own name promises, and the zip removed.
+    #[tokio::test]
+    async fn a_zipped_installer_is_verified_then_unpacked_to_its_setup_exe() {
+        let zip_name = "Aicountly-Remote-1.1.0-x64-Setup.zip";
+        let exe_name = "Aicountly-Remote-1.1.0-x64-Setup.exe";
+        let zip = stored_zip(exe_name, INSTALLER);
+
+        let base = serve(HashMap::from([(
+            format!("/1.1.0/{zip_name}"),
+            (200, zip.clone()),
+        )]))
+        .await;
+        let checker = UpdateChecker::with_urls(&format!("{base}/manifest.json"), &base).unwrap();
+
+        let installer = UpdateInstaller {
+            file: zip_name.into(),
+            url: format!("{base}/1.1.0/{zip_name}"),
+            size: zip.len() as u64,
+            sha256: sha(&zip),
+            kind: "zipped-installer".into(),
+            signed: false,
+        };
+
+        let dir = temp_dir("zip");
+        let mut seen = Vec::new();
+        let path = checker
+            .fetch(&installer, &dir, |progress| seen.push(progress))
+            .await
+            .unwrap();
+
+        assert_eq!(path, dir.join(exe_name));
+        assert_eq!(std::fs::read(&path).unwrap(), INSTALLER);
+        assert!(!dir.join(zip_name).exists(), "the zip is not left behind");
+        assert!(!dir.join(format!("{exe_name}.part")).exists());
+        assert_eq!(
+            seen.last(),
+            Some(&DownloadProgress {
+                received: zip.len() as u64,
+                total: zip.len() as u64
+            })
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Anything but the publisher's own one-file archive is refused, and
+    /// nothing is written under a name the archive chose.
+    #[tokio::test]
+    async fn a_zip_that_is_not_the_one_expected_installer_is_refused() {
+        let expected = "Aicountly-Remote-1.1.0-x64-Setup.exe";
+        let good = stored_zip(expected, INSTALLER);
+
+        let mut damaged = good.clone();
+        damaged[30 + expected.len()] ^= 0xFF;
+
+        let mut compressed = good.clone();
+        compressed[8] = 8;
+
+        let mut encrypted = good.clone();
+        encrypted[6] |= 1;
+
+        let mut two_entries = good.clone();
+        let end = two_entries.len() - 22;
+        two_entries[end + 10] = 2;
+
+        let mut trailing = good.clone();
+        trailing.extend_from_slice(b"more");
+
+        let cases: Vec<(&str, Vec<u8>)> = vec![
+            ("another name", stored_zip("evil.exe", INSTALLER)),
+            (
+                "a path",
+                stored_zip("../../Aicountly-Remote-1.1.0-x64-Setup.exe", INSTALLER),
+            ),
+            ("damaged", damaged),
+            ("compressed", compressed),
+            ("encrypted", encrypted),
+            ("two entries", two_entries),
+            ("trailing bytes", trailing),
+            ("not a zip", b"MZ this is not a zip".to_vec()),
+            ("empty", Vec::new()),
+        ];
+
+        for (what, bytes) in cases {
+            let dir = temp_dir("badzip");
+            std::fs::create_dir_all(&dir).unwrap();
+            let zip = dir.join("x-Setup.zip");
+            std::fs::write(&zip, &bytes).unwrap();
+
+            let result = extract_single_installer(&zip, &dir, expected).await;
+
+            assert!(
+                matches!(result, Err(UpdateError::Archive(_))),
+                "{what}: got {result:?}"
+            );
+            let left: Vec<_> = std::fs::read_dir(&dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect();
+            assert_eq!(
+                left,
+                vec![std::ffi::OsString::from("x-Setup.zip")],
+                "{what}"
+            );
+            assert!(!dir.parent().unwrap().join(expected).exists(), "{what}");
+
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        // And the good one, for contrast.
+        let dir = temp_dir("goodzip");
+        std::fs::create_dir_all(&dir).unwrap();
+        let zip = dir.join("x-Setup.zip");
+        std::fs::write(&zip, &good).unwrap();
+        let path = extract_single_installer(&zip, &dir, expected)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), INSTALLER);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1169,6 +1690,8 @@ mod tests {
                 url: format!("{base}/1.1.0/{name}"),
                 size: INSTALLER.len() as u64,
                 sha256: sha(INSTALLER),
+                kind: "installer".into(),
+                signed: true,
             };
 
             let dir = temp_dir("tampered");
@@ -1228,51 +1751,92 @@ mod tests {
         assert!(DOWNLOADS_BASE_URL.starts_with("https://downloads.aicountly.com/"));
         assert!(DOWNLOAD_PAGE_URL.starts_with("https://aicountly.com/"));
     }
-    /// A build the publisher knows is unsigned is not offered for installation.
+    /// A build the publisher knows is unsigned IS offered for installation, marked unsigned.
     ///
-    /// `signed` is written into the manifest by `make-manifest.mjs`, which reads the PE
-    /// certificate table rather than taking the caller's word for it — and was then never
-    /// deserialized here, so an installer the publisher had already identified as unsigned
-    /// was downloaded and executed like any other, on a product whose installer registers a
-    /// LocalSystem service. The person is still told an update exists and sent to the
-    /// download page; only the silent fetch-and-run is withheld.
+    /// This asserted the opposite until 12 Dec 2026: an unsigned build was announced and
+    /// the person sent to the download page. Every published beta is unsigned, so every
+    /// update meant downloading, unzipping and running Setup by hand — the same file, from
+    /// the same host, over the same HTTPS. The owner asked for it to be installed in the
+    /// application instead. What is kept is the honesty: `signed` reaches the window, which
+    /// says beside the button that the build is not code-signed and the operating system
+    /// will ask to confirm. The size and SHA-256 check, the host pinning and the file-name
+    /// rule apply to an unsigned build exactly as to a signed one.
     #[test]
-    fn an_unsigned_build_is_not_offered_for_installation() {
+    fn an_unsigned_build_is_offered_and_marked_unsigned() {
         let mut m = manifest("1.1.0");
         for file in &mut m.files {
             file.signed = Some(false);
         }
         let unsigned = evaluate(&m, "1.0.0", None, "windows", "x64", DOWNLOADS_BASE_URL)
-            .expect("the update is still announced");
+            .expect("the update is announced");
         assert!(
-            unsigned.installer.is_none(),
-            "a build the publisher marked unsigned must not be handed to the installer"
+            !unsigned.required,
+            "unsigned or not, only a minimum build forces it"
         );
-        assert_eq!(unsigned.latest_version, "1.1.0");
         assert_eq!(unsigned.download_page_url, DOWNLOAD_PAGE_URL);
+        let installer = unsigned
+            .installer
+            .expect("an unsigned build is installed in the application too");
+        assert!(!installer.signed, "and the window is told it is unsigned");
+        assert_eq!(installer.kind, "installer");
+        assert_eq!(
+            installer.url,
+            "https://downloads.aicountly.com/remote/1.1.0/Aicountly-Remote-1.1.0-x64-Setup.exe",
+            "from the fixed downloads host, under the manifest's name"
+        );
+        assert_eq!(installer.sha256, sha(INSTALLER));
 
-        // Absent is NOT read as unsigned: a manifest published before the field existed
-        // would otherwise stop updating every machine in the field. That gap is exactly why
-        // the manifest itself still needs signing — a blocker, not something this closes.
+        let mac = evaluate(&m, "1.0.0", None, "macos", "arm64", DOWNLOADS_BASE_URL)
+            .and_then(|info| info.installer)
+            .expect("the same for a Mac disk image");
+        assert!(!mac.signed);
+        assert_eq!(mac.kind, "disk-image");
+
+        // Absent is offered, as it always was, and described as unsigned: only a manifest
+        // that says `true` is believed, because nothing on this machine can tell.
         for file in &mut m.files {
             file.signed = None;
         }
-        assert!(
-            evaluate(&m, "1.0.0", None, "windows", "x64", DOWNLOADS_BASE_URL)
-                .and_then(|info| info.installer)
-                .is_some(),
-            "an older manifest without the field still offers its installer"
-        );
+        let unknown = evaluate(&m, "1.0.0", None, "windows", "x64", DOWNLOADS_BASE_URL)
+            .and_then(|info| info.installer)
+            .expect("an older manifest without the field still offers its installer");
+        assert!(!unknown.signed);
 
         for file in &mut m.files {
             file.signed = Some(true);
         }
-        assert!(
-            evaluate(&m, "1.0.0", None, "windows", "x64", DOWNLOADS_BASE_URL)
-                .and_then(|info| info.installer)
-                .is_some(),
-            "a signed build is offered"
-        );
+        let signed = evaluate(&m, "1.0.0", None, "windows", "x64", DOWNLOADS_BASE_URL)
+            .and_then(|info| info.installer)
+            .expect("a signed build is offered");
+        assert!(signed.signed);
+    }
+
+    /// An unsigned build gets no easier a ride through verification.
+    #[tokio::test]
+    async fn an_unsigned_download_is_still_checked_against_the_manifest() {
+        let name = "Aicountly-Remote-1.1.0-x64-Setup.exe";
+        let base = serve(HashMap::from([(
+            format!("/1.1.0/{name}"),
+            (200, b"pretend this is a TAMPERED installer".to_vec()),
+        )]))
+        .await;
+        let checker = UpdateChecker::with_urls(&format!("{base}/manifest.json"), &base).unwrap();
+
+        let installer = UpdateInstaller {
+            file: name.into(),
+            url: format!("{base}/1.1.0/{name}"),
+            size: INSTALLER.len() as u64,
+            sha256: sha(INSTALLER),
+            kind: "installer".into(),
+            signed: false,
+        };
+
+        let dir = temp_dir("unsigned");
+        let error = checker.fetch(&installer, &dir, |_| {}).await.unwrap_err();
+        assert!(matches!(error, UpdateError::Mismatch), "got {error:?}");
+        assert!(!dir.join(name).exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A publisher's minimum build makes the update required for older builds only, and only

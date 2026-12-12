@@ -43,6 +43,14 @@ pub struct DeviceCredential {
 }
 
 impl DeviceCredential {
+    /// This computer's own credential, to show that the machine asking is the
+    /// one already registered — sent with a sign-in at a registered computer,
+    /// so the computer answers to whoever is signed in at it.
+    #[must_use]
+    pub fn proof(&self) -> String {
+        self.token.clone()
+    }
+
     /// The `Authorization` header value.
     #[must_use]
     pub fn header_value(&self) -> String {
@@ -162,6 +170,14 @@ pub struct EnrolmentRequest {
     pub agent_version: String,
     /// What the software can do. An upper bound the server intersects.
     pub capabilities: AgentCapabilities,
+    /// Which machine this is — a hash, never the system's own identifier — so
+    /// a reinstall is recognised as the same computer and keeps its Remote ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<String>,
+    /// [`DeviceCredential::proof`], when this computer is registered already
+    /// and somebody signs in at it: the computer then answers to them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_proof: Option<String>,
 }
 
 /// What the agent sends to `POST /desktop-signin/start`.
@@ -190,6 +206,10 @@ pub struct DesktopSignInRequest {
     /// What the software can do, already constrained by what the machine
     /// permits.
     pub capabilities: AgentCapabilities,
+    /// Which machine this is — a hash, never the system's own identifier — so
+    /// a reinstall is recognised as the same computer and keeps its Remote ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<String>,
 }
 
 /// What `POST /desktop-signin/start` answers.
@@ -988,6 +1008,10 @@ pub struct HistoryEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceHistory {
+    /// Sessions the owner connected to from anywhere, that this computer was
+    /// not part of. Absent from an older server.
+    #[serde(default)]
+    pub outgoing: Vec<HistorySession>,
     /// Newest first.
     #[serde(default)]
     pub sessions: Vec<HistorySession>,
@@ -2761,6 +2785,7 @@ mod tests {
             hostname: "WS-01".into(),
             agent_version: "1.0.0".into(),
             capabilities: AgentCapabilities::windows(),
+            machine_id: None,
         })
         .unwrap();
 
@@ -2861,6 +2886,7 @@ mod tests {
                     hostname: "WS-01".into(),
                     agent_version: "1.0.0".into(),
                     capabilities: AgentCapabilities::windows(),
+                    machine_id: None,
                 })
                 .await
                 .err(),
@@ -2941,6 +2967,8 @@ mod tests {
             hostname: "WS-01".into(),
             agent_version: crate::AGENT_VERSION.into(),
             capabilities: AgentCapabilities::windows(),
+            machine_id: None,
+            device_proof: None,
         };
 
         let json = serde_json::to_string(&request).unwrap();

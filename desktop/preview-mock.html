@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AICountly Remote (preview mock, not shipped)</title>
+    <script>
+      const now = Date.now()
+      const iso = (ms) => new Date(now - ms).toISOString()
+      const state = {
+        status: { status: location.hash.includes('welcome') ? 'not_enrolled' : 'online' }, deviceName: 'PC-25', deviceUuid: 'device-uuid', companyName: null, keyFingerprint: 'AAAA BBBB',
+        unattended: { enabled: false, enabledAt: null, lastUsedAt: null, allowedByPolicy: true },
+        allowedCapabilities: null, agentVersion: '1.0.0', recentSessions: [], remoteId: '704 577 166', nameVersion: 1,
+        access: { incomingRequestsEnabled: true, incomingStoppedAt: null, temporaryPassword: { enabled: true, autoAccept: false, allowControl: true, live: true, expiresAt: iso(-3600000) } },
+        incomingRequests: [],
+      }
+      const answers = {
+        get_state: state,
+        get_permissions: { screen_capture: 'ready', input_injection: 'ready', clipboard: 'ready', background_service: 'ready', power: 'ready' },
+        get_configuration: { apiBaseUrl: 'https://remote.aicountly.com/api', portalUrl: 'https://my.aicountly.com', presenceIntervalSeconds: 60, runInBackground: true, startAtLogin: true, captureQuality: 'adaptive', openh264Enabled: true, allowSecureDesktopUnattended: false, shareSound: false },
+        about: { product: 'AICountly Remote', version: '1.0.0', build: '202612120000', platform: 'Windows', supported: true, supportsHosting: true, supportsCompanion: true, supportsSound: true, supportsSecureDesktop: true, stopShortcut: 'Ctrl+Alt+Shift+S', keyStorage: 'Windows DPAPI', logFile: null, service: { running: true, version: '1.0.0', enrolled: true, deviceUuid: null, keyFingerprint: null, unattendedEnabled: false, detail: null }, privacyPolicyUrl: 'https://aicountly.com/privacy-policy' },
+        device_identity: 'AAAA BBBB',
+        codec_status: { enabled: true, status: { state: 'ready', version: '2.6.0', path: 'x', sizeBytes: 1 }, attribution: 'OpenH264 Video Codec provided by Cisco Systems, Inc.', version: '2.6.0', file: 'openh264-2.6.0-win64.dll' },
+        check_for_update: location.hash.includes('update') ? { latestVersion: '1.0.0', latestBuild: '202612130000', required: false, downloadPageUrl: 'https://aicountly.com/remote', installer: { file: 'Aicountly-Remote-1.0.0-b202612130000-x64-Setup.exe', size: 9000000, sha256: 'a'.repeat(64), signed: false, kind: 'installer' } } : null,
+        computer_history: {
+          sessions: [{ uuid: 's1', displayId: 'AR-10311', accessMode: 'ATTENDED', role: 'HOST', status: 'ENDED', startedAt: iso(3 * 86400000), endedAt: null, durationSeconds: 40, peers: ['Sam'], controlled: true }],
+          outgoing: [{ uuid: 's2', displayId: 'AR-10402', accessMode: 'REQUEST', role: 'CONNECTED', status: 'ENDED', startedAt: iso(86400000), endedAt: null, durationSeconds: 720, peers: ['PC-2'], controlled: true }],
+          events: [{ event: 'DEVICE_ENROLLED', at: iso(3 * 86400000), summary: 'Registered with AICOUNTLY Remote', actorName: null }],
+        },
+        list_computers: { count: 3, computers: [
+          { uuid: 'a', deviceName: 'PC-25', remoteId: '704 577 166', operatingSystem: 'Windows', osVersion: '11 26H2', status: 'ACTIVE', online: true, lastSeenAt: iso(1000), enrolledAt: iso(9e8), unattendedAccessEnabled: false, isThisComputer: true },
+          { uuid: 'b', deviceName: 'PC-2', remoteId: '677 118 155', operatingSystem: 'Windows', osVersion: '10 22H2', status: 'ACTIVE', online: false, lastSeenAt: iso(6e7), enrolledAt: iso(9e8), unattendedAccessEnabled: false, isThisComputer: false },
+          { uuid: 'c', deviceName: 'MacBook Air', remoteId: '300 748 124', operatingSystem: 'macOS', osVersion: '27.2.1', status: 'ACTIVE', online: true, lastSeenAt: iso(1000), enrolledAt: iso(9e8), unattendedAccessEnabled: true, isThisComputer: false },
+        ] },
+        list_favourites: { favourites: [{ uuid: 'f1', remoteId: '300 748 124', label: 'MacBook Air', pinned: true, ownComputer: true, presence: 'ONLINE', deviceName: 'MacBook Air', operatingSystem: 'macOS', unattendedAccessEnabled: true }] },
+        help_participants: { waiting: [], joined: [] },
+        browser_sign_in_status: { phase: 'idle', intent: 'sign_in', message: null },
+        reveal_temporary_password: null,
+      }
+      let callbacks = 0
+      window.__TAURI_INTERNALS__ = {
+        transformCallback() { return ++callbacks },
+        unregisterCallback() {},
+        async invoke(command) {
+          if (command.startsWith('plugin:')) return ++callbacks
+          return command in answers ? answers[command] : undefined
+        },
+      }
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

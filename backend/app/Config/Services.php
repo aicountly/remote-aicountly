@@ -363,6 +363,26 @@ class Services extends BaseService
         return new \App\Domain\Access\FavouriteService(db_connect(), static::deviceService());
     }
 
+    /** AICOUNTLY Contacts, asked with the caller's own session. Remote keeps no contacts of its own. */
+    public static function contactsClient(bool $getShared = true): \App\Domain\Contacts\ContactsClient
+    {
+        if ($getShared) {
+            return static::getSharedInstance('contactsClient');
+        }
+
+        return new \App\Domain\Contacts\ContactsClient(static::remoteConfig());
+    }
+
+    /** Contacts in Remote: the list, the people from recent sessions, and connecting from a contact. */
+    public static function remoteContacts(bool $getShared = true): \App\Domain\Contacts\RemoteContactService
+    {
+        if ($getShared) {
+            return static::getSharedInstance('remoteContacts');
+        }
+
+        return new \App\Domain\Contacts\RemoteContactService(db_connect(), static::contactsClient(), static::deviceService());
+    }
+
     /** A computer's sessions and the things done to it, for the desktop app and the owner's console. */
     public static function deviceHistory(bool $getShared = true): DeviceHistory
     {

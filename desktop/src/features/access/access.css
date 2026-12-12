@@ -1,16 +1,16 @@
 /*
  * Remote 2.0 — "Allow remote access" and the incoming request dialog.
  *
- * The approved 2.0 identity (handoff CLAUDE-PROMPT.md §9): indigo #2F3169 from
- * the Remote mark, deep indigo #20213B, lavender #E6E8F5 / #C9C6F6. Scoped to
+ * The approved 2.0 identity (handoff CLAUDE-PROMPT.md §9): indigo #343fb8 from
+ * the Remote mark, deep indigo #1e2470, lavender #e8eafa / #c5caf3. Scoped to
  * `.r2`; its colours follow the window's System / Light / Dark choice. Green
  * stays reserved for a genuinely positive status.
  */
 .r2 {
   /* Fixed: the "Allow remote access" card is deep indigo in both appearances. */
-  --r2-brand: #2f3169;
-  --r2-brand-deep: #20213b;
-  --r2-lavender: #c9c6f6;
+  --r2-brand: #343fb8;
+  --r2-brand-deep: #1e2470;
+  --r2-lavender: #c5caf3;
   /* The rest follow the window's appearance (tokens.css, `data-theme`). */
   --r2-brand-soft: var(--brand-soft);
   --r2-panel: var(--bg-surface);
@@ -32,7 +32,7 @@
   border-radius: var(--r2-radius);
   padding: 22px;
   color: #fff;
-  background: linear-gradient(125deg, #22233f, #36396d);
+  background: linear-gradient(125deg, #1b1f4d, #2f3a9a);
   box-shadow: 0 8px 26px #24254b14;
 }
 

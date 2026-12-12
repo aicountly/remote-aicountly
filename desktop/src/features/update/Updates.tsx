@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import * as bridge from '../../services/tauri'
-import type { UpdateInfo, UpdateStarted } from '../../types/agent'
+import type { UpdateInfo, UpdateProgress as UpdateProgressEvent, UpdateStarted } from '../../types/agent'
 
 /**
  * Telling somebody a newer AICountly Remote is published, and installing it
@@ -20,6 +20,14 @@ import type { UpdateInfo, UpdateStarted } from '../../types/agent'
  * A check that failed — no network, the host down, a manifest this build
  * cannot read — is indistinguishable here from "up to date": nothing is
  * shown, and nothing else in the window waits on it.
+ *
+ * **Installing happens here, not on a web page.** Update now downloads this
+ * computer's installer inside the application, checks it against the published
+ * manifest, starts setup and closes — for an unsigned beta build too (owner's
+ * decision, 12 Dec 2026; `remote_core::update` says why). The download page is
+ * only the fallback: for a computer with no installer of its own, when the
+ * download fails, or for anyone who prefers it. A build that is not
+ * code-signed is said to be so, beside the button, before anything is fetched.
  *
  * **Required updates.** When the publisher sets a minimum build (the manifest's
  * `minimumBuild`) and this build is older, the prompt says Update required and
@@ -46,7 +54,29 @@ export function Updates({
   const [prompting, setPrompting] = useState(false)
   const [installing, setInstalling] = useState(false)
   const [started, setStarted] = useState<UpdateStarted | null>(null)
+  const [progress, setProgress] = useState<UpdateProgressEvent | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // How far the download has got, and the moment setup is about to start.
+  useEffect(() => {
+    let cancelled = false
+    let stop: (() => void) | undefined
+
+    void bridge
+      .onUpdateProgress((next) => {
+        if (!cancelled) setProgress(next)
+      })
+      .then((unlisten) => {
+        if (cancelled) unlisten()
+        else stop = unlisten
+      })
+      .catch(() => undefined)
+
+    return () => {
+      cancelled = true
+      stop?.()
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -98,6 +128,7 @@ export function Updates({
       return
     }
 
+    setProgress(null)
     setInstalling(true)
 
     try {
@@ -166,6 +197,7 @@ export function Updates({
           <UpdateProgress
             update={update}
             installing={installing}
+            progress={progress}
             started={started}
             error={error}
             onDownloadPage={openDownloadPage}
@@ -174,7 +206,7 @@ export function Updates({
           {started ? null : (
             <div className="update-dialog__actions">
               <button type="button" className="btn btn--primary" onClick={() => void install()} disabled={installing}>
-                {installing ? 'Downloading…' : 'Install update'}
+                {installing ? busyLabel(progress) : 'Install update'}
               </button>
               {required ? (
                 <button type="button" className="btn btn--secondary" onClick={openDownloadPage} disabled={installing}>
@@ -207,6 +239,7 @@ export function Updates({
         <UpdateProgress
           update={update}
           installing={installing}
+          progress={progress}
           started={started}
           error={error}
           onDownloadPage={openDownloadPage}
@@ -216,7 +249,7 @@ export function Updates({
       {started ? null : (
         <div className="update-banner__actions">
           <button type="button" className="btn btn--primary" onClick={() => void install()} disabled={installing}>
-            {installing ? 'Downloading…' : 'Update now'}
+            {installing ? busyLabel(progress) : 'Update now'}
           </button>
           <button type="button" className="btn btn--secondary" onClick={openDownloadPage} disabled={installing}>
             Download page
@@ -238,16 +271,52 @@ export function versionLabel(version: string, build: string | null | undefined):
   return build ? `${version} (build ${build})` : version
 }
 
+/** The button while an install is under way: the download, then setup starting. */
+function busyLabel(progress: UpdateProgressEvent | null): string {
+  return progress?.phase === 'starting' ? 'Starting setup…' : 'Downloading…'
+}
+
+/** `42% (46.2 of 110.0 MB)`, or nothing before the first byte arrives. */
+function downloaded(progress: UpdateProgressEvent | null): string | null {
+  if (!progress || progress.total <= 0) return null
+
+  const megabytes = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1)
+  const percent = Math.min(100, Math.floor((progress.received / progress.total) * 100))
+
+  return `${percent}% (${megabytes(progress.received)} of ${megabytes(progress.total)} MB)`
+}
+
+/**
+ * Said once, beside the button, before anything is downloaded: this build is
+ * not code-signed. It is installed all the same — that was the owner's call —
+ * but nobody should meet the operating system's question without having been
+ * told why it is asked.
+ */
+function UnsignedNote({ update }: { update: UpdateInfo }) {
+  if (!update.installer || update.installer.signed) return null
+
+  return (
+    <p className="update-progress update-unsigned">
+      {update.installer.kind === 'disk-image'
+        ? 'This beta build is not code-signed yet, so macOS may ask you to confirm before it opens. '
+        : 'This beta build is not code-signed yet, so Windows will ask you to confirm before setup runs. '}
+      It is downloaded from aicountly.com and checked against the published file first.
+    </p>
+  )
+}
+
 /** What is happening with an install the person asked for, if anything. */
 function UpdateProgress({
   update,
   installing,
+  progress,
   started,
   error,
   onDownloadPage,
 }: {
   update: UpdateInfo
   installing: boolean
+  progress: UpdateProgressEvent | null
   started: UpdateStarted | null
   error: string | null
   onDownloadPage: () => void
@@ -263,24 +332,48 @@ function UpdateProgress({
   }
 
   if (installing) {
+    if (progress?.phase === 'starting') {
+      return (
+        <p className="update-progress" role="status">
+          The download is complete and checked. Starting setup…
+        </p>
+      )
+    }
+
+    const sofar = downloaded(progress)
+
     return (
-      <p className="update-progress" role="status">
-        Downloading AICountly Remote {versionLabel(update.latestVersion, update.latestBuild)}. This can take a minute.
-      </p>
+      <div className="update-progress" role="status">
+        <p>
+          Downloading AICountly Remote {versionLabel(update.latestVersion, update.latestBuild)}
+          {sofar ? `: ${sofar}.` : '. This can take a minute.'}
+        </p>
+        {progress && progress.total > 0 ? (
+          <progress
+            className="update-progress__bar"
+            aria-label="Download progress"
+            value={Math.min(progress.received, progress.total)}
+            max={progress.total}
+          />
+        ) : null}
+      </div>
     )
   }
 
   if (error) {
     return (
-      <div className="notice notice--danger update-progress" role="alert">
-        <p>{error}</p>
-        <p>
-          You can also download it yourself.{' '}
-          <button type="button" className="link-button" onClick={onDownloadPage}>
-            Open the download page
-          </button>
-        </p>
-      </div>
+      <>
+        <div className="notice notice--danger update-progress" role="alert">
+          <p>{error}</p>
+          <p>
+            Nothing was installed. You can try again, or download it yourself.{' '}
+            <button type="button" className="link-button" onClick={onDownloadPage}>
+              Open the download page
+            </button>
+          </p>
+        </div>
+        <UnsignedNote update={update} />
+      </>
     )
   }
 
@@ -292,5 +385,5 @@ function UpdateProgress({
     )
   }
 
-  return null
+  return <UnsignedNote update={update} />
 }

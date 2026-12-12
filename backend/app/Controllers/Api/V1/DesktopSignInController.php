@@ -38,6 +38,7 @@ class DesktopSignInController extends BaseApiController
             'architecture'    => $this->optionalString($body, 'architecture', 16),
             'hostname'        => $this->optionalString($body, 'hostname', 160),
             'agentVersion'    => $this->optionalString($body, 'agentVersion', 32),
+            'machineId'       => $this->optionalString($body, 'machineId', 64),
             'capabilities'    => is_array($body['capabilities'] ?? null) ? $body['capabilities'] : [],
         ];
 

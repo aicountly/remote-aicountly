@@ -424,6 +424,20 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
         'filter' => ['api-auth', 'rate-limit:favourites,60,60'],
     ]);
 
+    // --- Contacts (AICOUNTLY Contacts, read with the caller's own session; Remote stores none) ---
+    //
+    // Signed-in people only: a guest or a device has no session to ask Contacts with. A contact's computers
+    // are listed only after a session together, and connecting is still `POST connect` above.
+    $routes->get('contacts', 'ContactsController::index', [
+        'filter' => ['api-auth', 'rate-limit:contacts,120,60'],
+    ]);
+    $routes->post('contacts/sync', 'ContactsController::sync', [
+        'filter' => ['api-auth', 'rate-limit:contacts-sync,12,60'],
+    ]);
+    $routes->get('contacts/(:segment)/computers', 'ContactsController::computers/$1', [
+        'filter' => ['api-auth', 'rate-limit:contacts-computers,60,60'],
+    ]);
+
     // --- Invitations -------------------------------------------------------
     $routes->get('sessions/(:segment)/invitations', 'InvitationController::index/$1', ['filter' => 'api-auth']);
     $routes->post('sessions/(:segment)/invitations', 'InvitationController::create/$1', [

@@ -553,6 +553,8 @@ final class Presenter
     {
         return [
             'sessions' => array_map([self::class, 'deviceHistorySession'], $history['sessions']),
+            // Sessions the owner connected to elsewhere.
+            'outgoing' => array_map([self::class, 'deviceHistorySession'], $history['outgoing'] ?? []),
             'events'   => array_map([self::class, 'deviceHistoryEvent'], $history['events']),
         ];
     }

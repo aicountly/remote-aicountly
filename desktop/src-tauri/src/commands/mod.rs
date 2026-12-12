@@ -171,6 +171,7 @@ pub async fn start_desktop_sign_in(
         hostname: material.host_name,
         agent_version: material.agent_version,
         capabilities: material.capabilities,
+        machine_id: crate::machine::machine_id(),
     };
 
     client
@@ -877,6 +878,20 @@ pub async fn portal_show(
     crate::portal::show(&app, &origin, path.as_deref(), bounds)
 }
 
+/// Find out, off screen, whether the workspace is signed in — so the window
+/// does not say "signed in" and then stop for a sign-in when Connect or
+/// Contacts is opened (`portal::check`).
+#[tauri::command]
+pub async fn portal_check(
+    app: tauri::AppHandle,
+    agent: tauri::State<'_, Arc<Agent>>,
+) -> Result<(), String> {
+    let origin = crate::portal::portal_origin(&agent.config().api_base_url)
+        .ok_or("AICountly Remote's address is not set up for this computer.")?;
+
+    crate::portal::check(&app, &origin)
+}
+
 /// The window's layout changed: move the portal with it.
 #[tauri::command]
 pub async fn portal_set_bounds(
@@ -972,6 +987,23 @@ pub struct UpdateStarted {
 /// read what happens next, short enough to be out of the installer's way.
 const UPDATE_CLOSE_DELAY_SECONDS: u64 = 4;
 
+/// How an install the person asked for is getting on, for the window's
+/// progress line.
+pub const UPDATE_PROGRESS_EVENT: &str = "aicountly-remote://update-progress";
+
+/// One step of [`install_update`], as the window is told about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
+    /// `downloading`, then `starting` once the verified installer is about
+    /// to be opened.
+    pub phase: &'static str,
+    /// Bytes fetched so far.
+    pub received: u64,
+    /// Bytes the manifest says there are.
+    pub total: u64,
+}
+
 /// Download this computer's installer, verify it, open it, and close.
 ///
 /// Nothing about what to fetch comes from the window: the manifest is read
@@ -981,6 +1013,12 @@ const UPDATE_CLOSE_DELAY_SECONDS: u64 = 4;
 /// then does what it does with the file: on Windows the installer runs (and
 /// asks for elevation itself); on macOS the disk image opens in Finder.
 ///
+/// An unsigned build goes the same way (owner's decision, 12 Dec 2026; see
+/// `remote_core::update`): same host, same checks, same folder, opened the
+/// same way. Nothing is done to make the operating system or an antivirus
+/// look at it any less — no exclusion, no renaming, no flag cleared — and
+/// the window has already said the build is not code-signed.
+///
 /// Refused while a session is running: closing this application ends it, and
 /// somebody is on the other end.
 #[tauri::command]
@@ -988,6 +1026,8 @@ pub async fn install_update(
     app: tauri::AppHandle,
     agent: tauri::State<'_, Arc<Agent>>,
 ) -> Result<UpdateStarted, String> {
+    use tauri::Emitter;
+
     if agent.state().active_session().is_some() {
         return Err(
             "Finish the current session first — installing the update closes AICountly Remote."
@@ -1010,13 +1050,55 @@ pub async fn install_update(
         .installer
         .ok_or("There is no installer for this computer to download automatically. Use the download page instead.")?;
 
+    tracing::info!(
+        version = %update.latest_version,
+        file = %installer.file,
+        signed = installer.signed,
+        "downloading the update installer"
+    );
+
+    // One event per whole percent, not one per chunk.
+    let mut last_percent = None;
+    let progress_app = app.clone();
+    let on_progress = move |progress: remote_core::update::DownloadProgress| {
+        let percent = progress
+            .received
+            .saturating_mul(100)
+            .checked_div(progress.total)
+            .unwrap_or(0);
+
+        if last_percent != Some(percent) {
+            last_percent = Some(percent);
+            let _ = progress_app.emit(
+                UPDATE_PROGRESS_EVENT,
+                UpdateProgress {
+                    phase: "downloading",
+                    received: progress.received,
+                    total: progress.total,
+                },
+            );
+        }
+    };
+
+    // The same folder whether or not the build is signed. A zipped installer
+    // is unpacked there, to the one file its name promises.
     let path = checker
-        .download(
+        .fetch(
             &installer,
             &std::env::temp_dir().join("AicountlyRemoteUpdate"),
+            on_progress,
         )
         .await
         .map_err(|error| error.to_string())?;
+
+    let _ = app.emit(
+        UPDATE_PROGRESS_EVENT,
+        UpdateProgress {
+            phase: "starting",
+            received: installer.size,
+            total: installer.size,
+        },
+    );
 
     open::that(&path).map_err(|error| format!("The installer could not be opened: {error}"))?;
 
@@ -1149,6 +1231,7 @@ mod tests {
 
         for command in [
             "portal_show",
+            "portal_check",
             "portal_set_bounds",
             "portal_hide",
             "portal_action",

@@ -65,7 +65,7 @@
   height: 30px;
   border-radius: 50%;
   background: var(--lavender);
-  color: #2f3169;
+  color: #343fb8;
   display: grid;
   place-items: center;
   font-weight: 700;
@@ -854,6 +854,77 @@
 
 .ws-table-card .empty {
   padding: 18px 16px;
+}
+
+/* Contacts: what "Connect" on a contact opens, under its row. */
+.ws-contacts__notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px;
+}
+
+.ws-contacts__notice .empty {
+  padding: 0 0 8px;
+}
+
+.ws-table tr.ws-contacts__open td {
+  background: var(--bg-inset);
+}
+
+.ws-contacts__panel {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ws-contacts__panel .empty {
+  padding: 0;
+}
+
+.ws-contacts__pcs {
+  flex: 1;
+  min-width: 0;
+}
+
+.ws-contacts__ask {
+  margin: 0 0 4px;
+  font-weight: 650;
+}
+
+.ws-contacts__list {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ws-contacts__pc {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-surface);
+}
+
+.ws-contacts__pc > .ws-table__name {
+  flex: 1;
+  min-width: 0;
+}
+
+.ws-contacts__pc--off {
+  color: var(--text-muted);
+}
+
+.ws-contacts__pc--off .ws-fav__icon {
+  opacity: 0.55;
 }
 
 /* --- Web only ------------------------------------------------------------------------------ */

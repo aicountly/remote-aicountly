@@ -596,6 +596,16 @@ impl Agent {
         }
     }
 
+    /// This computer's own credential, as proof that it is the registered
+    /// machine asking ([`remote_core::DeviceCredential::proof`]).
+    pub fn device_proof(&self) -> Option<String> {
+        self.credential
+            .lock()
+            .ok()?
+            .as_ref()
+            .map(remote_core::DeviceCredential::proof)
+    }
+
     /// A client carrying the current credential, if there is one.
     ///
     /// A fresh client rather than a shared one: sharing would mean a slow

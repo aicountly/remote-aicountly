@@ -57,6 +57,9 @@ class DeviceController extends BaseApiController
             'architecture'    => $this->optionalString($body, 'architecture', 16),
             'hostname'        => $this->optionalString($body, 'hostname', 160),
             'agentVersion'    => $this->optionalString($body, 'agentVersion', 32),
+            'machineId'       => $this->optionalString($body, 'machineId', 64),
+            // This computer's own credential, when it is registered already and somebody signs in at it.
+            'deviceProof'     => $this->optionalString($body, 'deviceProof', 4096),
             'capabilities'    => is_array($body['capabilities'] ?? null) ? $body['capabilities'] : [],
         ]);
 

@@ -128,6 +128,7 @@ function answers(table: Record<string, Answer>) {
     check_for_update: null,
     portal_show: undefined,
     portal_hide: undefined,
+    portal_check: undefined,
     portal_set_bounds: undefined,
     computer_history: { sessions: [], events: [] },
     list_computers: { computers: [], count: 0 },
@@ -240,6 +241,40 @@ describe('the window', () => {
     // Back in the workspace, on Home.
     expect(await screen.findByRole('heading', { name: 'Ready to connect?' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Welcome back.' })).toBeNull()
+  })
+
+  it('checks the workspace sign-in as it opens, and asks for a sign-in at once if there is none', async () => {
+    answers({ get_state: state({ status: 'online' }) })
+    render(<App />)
+
+    // Before any workspace page is opened: nobody has clicked Connect or Contacts.
+    expect(await screen.findByRole('heading', { name: 'Ready to connect?' })).toBeInTheDocument()
+    await waitFor(() => expect(called('portal_check')).toBe(true))
+    expect(called('portal_show')).toBe(false)
+
+    // The workspace turned out to have nobody signed in.
+    await waitFor(() => expect(events.has('aicountly-remote://portal-sign-in')).toBe(true))
+    deliver('aicountly-remote://portal-sign-in', null)
+
+    expect(await screen.findByRole('heading', { name: 'Welcome back.' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /sign out/i })).toBeNull()
+
+    // Signing in hands the workspace its sign-in straight away, off screen.
+    const before = core.invoke.mock.calls.filter(([name]) => name === 'portal_check').length
+    deliver('aicountly-remote://browser-sign-in', { phase: 'done', intent: 'sign_in', message: null })
+
+    expect(await screen.findByRole('heading', { name: 'Ready to connect?' })).toBeInTheDocument()
+    await waitFor(() =>
+      expect(core.invoke.mock.calls.filter(([name]) => name === 'portal_check').length).toBe(before + 1),
+    )
+  })
+
+  it('does not check the workspace of a computer that is not registered', async () => {
+    answers({ get_state: state({ status: 'not_enrolled' }) })
+    render(<App />)
+
+    expect(await screen.findByRole('button', { name: /sign in/i })).toBeInTheDocument()
+    expect(called('portal_check')).toBe(false)
   })
 
   it('keeps a running session and its Stop button on screen while the workspace asks for a sign-in', async () => {
@@ -364,6 +399,23 @@ describe('the window', () => {
     )
   })
 
+  it('connects when Enter is pressed in the Remote ID box, and keeps the ID', async () => {
+    answers({ get_state: state({ status: 'online' }) })
+    render(<App />)
+
+    await screen.findByRole('heading', { name: 'Ready to connect?' })
+    const box = screen.getByLabelText('Remote ID')
+    await userEvent.type(box, '391825074{Enter}')
+
+    await waitFor(() =>
+      expect(core.invoke).toHaveBeenCalledWith(
+        'portal_show',
+        expect.objectContaining({ path: expect.stringContaining('remoteId=391825074') }),
+      ),
+    )
+    expect(box).toHaveValue('391 825 074')
+  })
+
   it('lists the owner computers with their Remote IDs, and saved computers under Favourites', async () => {
     answers({
       get_state: state({ status: 'online' }),
@@ -395,6 +447,32 @@ describe('the window', () => {
     await userEvent.click(await tab('Favourites'))
     expect(await screen.findByText('Client laptop')).toBeInTheDocument()
     expect(screen.getByText('Asks the person there')).toBeInTheDocument()
+  })
+
+  /** Contacts are the AICOUNTLY Contacts app's, shown by the web workspace: the entry opens its page here. */
+  it('opens Contacts from the sidebar as the web workspace page, under its own entry and name', async () => {
+    answers({ get_state: state({ status: 'online' }) })
+    render(<App />)
+
+    const entry = await tab('Contacts')
+    expect(entry).not.toHaveAttribute('aria-current')
+    await userEvent.click(entry)
+
+    await waitFor(() =>
+      expect(core.invoke).toHaveBeenCalledWith('portal_show', expect.objectContaining({ path: '/contacts' })),
+    )
+    expect(await tab('Contacts')).toHaveAttribute('aria-current', 'page')
+    expect(await tab('Home')).not.toHaveAttribute('aria-current')
+    expect(
+      within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByText('Contacts'),
+    ).toHaveAttribute('aria-current', 'page')
+
+    // Between Favourites and Session history, as on the web.
+    const labels = within(screen.getByRole('navigation', { name: 'Workspace' }))
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+    expect(labels.indexOf('Contacts')).toBe(labels.indexOf('Favourites') + 1)
+    expect(labels.indexOf('Session history')).toBe(labels.indexOf('Contacts') + 1)
   })
 
   it('does not offer a Mac the Windows administrator-prompt tick', async () => {

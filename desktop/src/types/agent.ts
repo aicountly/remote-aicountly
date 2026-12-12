@@ -348,11 +348,35 @@ export interface UpdateInfo {
   /** Which build is published, when the manifest says. */
   latestBuild: string | null
   /** The installer for this OS and architecture; null when there is none to fetch automatically. */
-  installer: { file: string; url: string; size: number; sha256: string } | null
+  installer: UpdateInstaller | null
   /** The download page, for installing by hand. */
   downloadPageUrl: string
   /** This build is older than the publisher's minimum: the update is asked for with no Skip. */
   required?: boolean
+}
+
+/** The one file that installs the update on this computer. */
+export interface UpdateInstaller {
+  file: string
+  url: string
+  size: number
+  sha256: string
+  /** A Windows Setup.exe, a macOS .dmg, or a Windows Setup.exe inside a .zip (unpacked for the person). */
+  kind: 'installer' | 'disk-image' | 'zipped-installer'
+  /**
+   * Whether the publisher says the build is code-signed. False does not stop
+   * the install — it is downloaded, verified and opened all the same — but the
+   * window says so beside the button before anything is fetched.
+   */
+  signed: boolean
+}
+
+/** How an install the person asked for is getting on (`aicountly-remote://update-progress`). */
+export interface UpdateProgress {
+  /** `downloading`, then `starting` once the verified installer is about to be opened. */
+  phase: 'downloading' | 'starting'
+  received: number
+  total: number
 }
 
 /** What happens once the installer has been opened. */
@@ -496,6 +520,8 @@ export interface HistoryEvent {
 
 export interface DeviceHistory {
   sessions: HistorySession[]
+  /** Sessions the owner connected to elsewhere, from any of their computers or the web. */
+  outgoing?: HistorySession[]
   events: HistoryEvent[]
 }
 

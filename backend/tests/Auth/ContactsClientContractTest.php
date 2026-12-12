@@ -1,0 +1,167 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Auth;
+
+use AicountlyContacts\ContactsApiClient;
+use App\Domain\Contacts\ContactsClient;
+use App\Domain\Contacts\ContactsUnavailable;
+use CodeIgniter\Test\CIUnitTestCase;
+use Config\Remote as RemoteConfig;
+
+/**
+ * Remote's Contacts adapter over the vendored contacts-react-app client, with
+ * the HTTP answers of AICOUNTLY Contacts (contract v1) played by a transport.
+ *
+ * What is pinned: the request is the caller's own (`Bearer <ses_key>`, the
+ * configured origin, only the parameters the contract allows, an
+ * `Idempotency-Key` on a create), and every answer that is not an answer —
+ * 401, 503, a timeout, a page that is not JSON — is {@see ContactsUnavailable},
+ * never "no contacts" and never anything a caller could read as a sign-out.
+ *
+ * @internal
+ */
+final class ContactsClientContractTest extends CIUnitTestCase
+{
+    /** @var list<array{method: string, url: string, headers: list<string>, body: ?string}> */
+    private array $sent = [];
+
+    /** @var array{0: int, 1: array<string, string>, 2: string} */
+    private array $answer = [200, [], '{"status":1,"data":[]}'];
+
+    public function testTheListIsAskedAsTheCallerWithOnlyTheContractsParameters(): void
+    {
+        $this->answer = [200, [], json_encode([
+            'status' => 1,
+            'data'   => [['id' => 'c-1', 'displayName' => 'Arjun', 'emails' => [['value' => 'arjun@example.test']]]],
+            'meta'   => ['page' => 2, 'per_page' => 25, 'total' => 26, 'total_pages' => 2],
+        ])];
+
+        $page = $this->client()->listContacts('ses-meera', 'arj un', 2, 25);
+
+        $this->assertSame('Arjun', $page['contacts'][0]['displayName']);
+        $this->assertSame(26, $page['meta']['total']);
+
+        $request = $this->sent[0];
+        $this->assertSame('GET', $request['method']);
+        $this->assertSame('https://contacts.example.test/api/contacts?page=2&per_page=25&q=arj%20un', $request['url']);
+        $this->assertContains('Authorization: Bearer ses-meera', $request['headers']);
+        $this->assertSame([], array_filter($request['headers'], static fn (string $h) => str_starts_with($h, 'X-AIC-Service')), 'Remote has no service credential');
+
+        // No search: `q` is not sent at all.
+        $this->client()->listContacts('ses-meera', '', 1, 25);
+        $this->assertSame('https://contacts.example.test/api/contacts?page=1&per_page=25', $this->sent[1]['url']);
+    }
+
+    public function testLookupReportsHowManyMatched(): void
+    {
+        $this->answer = [200, [], '{"status":1,"data":{"id":"c-1","displayName":"Arjun"},"meta":{"matchCount":2}}'];
+        $found        = $this->client()->lookupByEmail('ses-meera', 'arjun@example.test');
+        $this->assertSame(2, $found['matchCount']);
+        $this->assertSame('c-1', $found['contact']['id']);
+        $this->assertSame('https://contacts.example.test/api/contacts/lookup?email=arjun%40example.test', $this->sent[0]['url']);
+
+        $this->answer = [200, [], '{"status":1,"data":null,"meta":{"matchCount":0}}'];
+        $this->assertSame(['contact' => null, 'matchCount' => 0], $this->client()->lookupByEmail('ses-meera', 'nobody@example.test'));
+    }
+
+    public function testACreateCarriesTheIdempotencyKeyAndReturnsTheStoredContact(): void
+    {
+        $this->answer = [201, [], '{"status":1,"data":{"id":"c-9","displayName":"Arjun","source":"aicountly"}}'];
+
+        $stored = $this->client()->createContact('ses-meera', ['displayName' => 'Arjun', 'emails' => [['value' => 'arjun@example.test']], 'tags' => ['remote']], 'remote-contact-abc');
+
+        $this->assertSame('c-9', $stored['id']);
+        $request = $this->sent[0];
+        $this->assertSame('POST', $request['method']);
+        $this->assertSame('https://contacts.example.test/api/contacts', $request['url']);
+        $this->assertContains('Idempotency-Key: remote-contact-abc', $request['headers']);
+        $this->assertContains('Authorization: Bearer ses-meera', $request['headers']);
+        $this->assertSame(
+            ['displayName' => 'Arjun', 'emails' => [['value' => 'arjun@example.test']], 'tags' => ['remote']],
+            json_decode((string) $request['body'], true),
+        );
+    }
+
+    public function testAContactThatDoesNotExistIsNullNotAnOutage(): void
+    {
+        $this->answer = [404, [], '{"status":0,"error":{"code":"not_found","message":"Contact not found"}}'];
+
+        $this->assertNull($this->client()->getContact('ses-meera', '0b5f6b0e-6d0c-4f6e-9f43-0d6a1c1f2a10'));
+    }
+
+    /**
+     * @dataProvider notAnAnswer
+     *
+     * @param array{0: int, 1: array<string, string>, 2: string} $answer
+     */
+    public function testAnythingThatIsNotAnAnswerIsContactsBeingUnavailable(array $answer, int $status): void
+    {
+        $this->answer = $answer;
+
+        foreach ([
+            fn () => $this->client()->listContacts('ses-meera', '', 1, 25),
+            fn () => $this->client()->lookupByEmail('ses-meera', 'arjun@example.test'),
+            fn () => $this->client()->createContact('ses-meera', ['displayName' => 'Arjun'], 'key-1'),
+        ] as $call) {
+            try {
+                $call();
+                $this->fail('Expected Contacts to be reported as unavailable.');
+            } catch (ContactsUnavailable $e) {
+                $this->assertSame($status, $e->httpStatus);
+            }
+        }
+    }
+
+    /** @return iterable<string, array{0: array{0: int, 1: array<string, string>, 2: string}, 1: int}> */
+    public static function notAnAnswer(): iterable
+    {
+        yield 'Contacts does not know the session' => [[401, [], '{"status":0,"error":{"code":"unauthorized","message":"Unauthorized"}}'], 401];
+        yield 'Contacts is down'                   => [[503, ['retry-after' => '5'], '{"status":0,"error":{"code":"service_unavailable","message":"Try later"}}'], 503];
+        yield 'nothing answered'                   => [[0, [], ''], 0];
+        yield 'a page that is not JSON'            => [[200, [], '<html>Maintenance</html>'], 502];
+        yield 'a refused request'                  => [[400, [], '{"status":0,"error":{"code":"validation_failed","message":"displayName: is required"}}'], 400];
+    }
+
+    public function testWithoutASessionNothingIsSent(): void
+    {
+        try {
+            $this->client()->listContacts('  ', '', 1, 25);
+            $this->fail('Expected Contacts to be reported as unavailable.');
+        } catch (ContactsUnavailable $e) {
+            $this->assertSame('no_session', $e->reason);
+        }
+        $this->assertSame([], $this->sent);
+    }
+
+    public function testTheOriginComesFromConfiguration(): void
+    {
+        $this->assertSame('https://contacts.aicountly.com', (new RemoteConfig())->contactsBase);
+    }
+
+    private function client(): ContactsClient
+    {
+        $config               = new RemoteConfig();
+        $config->contactsBase = 'https://contacts.example.test';
+
+        $transport = function (string $method, string $url, array $headers, ?string $body): array {
+            $this->sent[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
+
+            return $this->answer;
+        };
+
+        return new class ($config, $transport) extends ContactsClient {
+            /** @param callable(string, string, list<string>, ?string): array{0: int, 1: array<string, string>, 2: string} $transport */
+            public function __construct(private readonly RemoteConfig $testConfig, private $transport)
+            {
+                parent::__construct($testConfig);
+            }
+
+            protected function client(int $timeout): ContactsApiClient
+            {
+                return new ContactsApiClient($this->testConfig->contactsBase . '/api', ['transport' => $this->transport]);
+            }
+        };
+    }
+}

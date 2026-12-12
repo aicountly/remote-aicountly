@@ -21,6 +21,15 @@ export function formatDuration(seconds: number | null): string | null {
 
 /** "Unattended · Sam · controlled · 12 min" */
 export function describeSession(session: HistorySession): string {
+  // One the owner went out to: where, not who came.
+  if (session.role === 'CONNECTED') {
+    const parts = [session.peers.length > 0 ? `Connected to ${session.peers.join(', ')}` : `Connected · ${session.displayId}`]
+    if (session.controlled) parts.push('controlled')
+    const duration = formatDuration(session.durationSeconds)
+    if (duration) parts.push(duration)
+    return parts.join(' · ')
+  }
+
   const parts = [
     // In the words the rest of the window uses: "Attended" and "Control
     // companion" are the API's names for them, and nobody's.
@@ -38,6 +47,13 @@ export function describeSession(session: HistorySession): string {
   if (duration) parts.push(duration)
 
   return parts.join(' · ')
+}
+
+/** Both lists as one, newest first: what the owner did, wherever it was. */
+export function allSessions(history: DeviceHistory): HistorySession[] {
+  return [...history.sessions, ...(history.outgoing ?? [])].sort((a, b) =>
+    (b.startedAt ?? '').localeCompare(a.startedAt ?? ''),
+  )
 }
 
 /**
@@ -71,7 +87,9 @@ export function ComputerHistory({ recent }: { recent: SessionSummary[] }) {
           <h2 className="card__title" id="computer-history-title">
             History
           </h2>
-          <p className="card__subtitle">Connections to this computer and changes to it, newest first.</p>
+          <p className="card__subtitle">
+            Sessions you ran from your account, connections to this computer and changes to it, newest first.
+          </p>
         </div>
         <button type="button" className="btn btn--secondary btn--small" onClick={() => void load()}>
           Refresh
@@ -82,7 +100,23 @@ export function ComputerHistory({ recent }: { recent: SessionSummary[] }) {
         <p className="empty">Reading the history…</p>
       ) : (
         <>
-          <h3 className="help__list-title">Connections</h3>
+          <h3 className="help__list-title">Your connections</h3>
+          {(history.outgoing ?? []).length === 0 ? (
+            <p className="empty">You have not connected to another computer yet.</p>
+          ) : (
+            <div className="card__rows">
+              {(history.outgoing ?? []).map((session) => (
+                <div className="row" key={session.uuid}>
+                  <span className="row__label">{describeSession(session)}</span>
+                  <span className="row__value" style={{ fontWeight: 400 }}>
+                    {formatDate(session.startedAt)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <h3 className="help__list-title">Connections to this computer</h3>
           {history.sessions.length === 0 ? (
             <p className="empty">Nobody has connected to this computer yet.</p>
           ) : (

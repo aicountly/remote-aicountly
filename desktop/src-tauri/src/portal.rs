@@ -313,6 +313,40 @@ pub fn sign_in_path(auth_token: &str, nonce: &str) -> String {
     format!("/auth/desktop#desktop_token={auth_token}&n={nonce}")
 }
 
+/// A hand-over (`/auth/desktop#…`), carried on the page that was asked for.
+///
+/// The web application takes a hand-over out of the fragment of any page
+/// (`captureDesktopHandoff`) and leaves the page and its query as they were, so
+/// the person lands where they meant to go, signed in. The start page is kept
+/// when no page was asked for, when it was the start page anyway, when the path
+/// has a fragment of its own, and when the portal is already showing that very
+/// page — an address that differs only in its fragment does not load again.
+#[must_use]
+pub fn handover_on(handover: &str, wanted: Option<&str>, showing: Option<&Url>) -> String {
+    let Some((_, fragment)) = handover.split_once('#') else {
+        return handover.to_owned();
+    };
+
+    match wanted {
+        Some(path) if path != "/" && !path.contains('#') => {
+            let same_page = showing.is_some_and(|url| {
+                let here = match url.query() {
+                    Some(query) => format!("{}?{query}", url.path()),
+                    None => url.path().to_owned(),
+                };
+                here == path
+            });
+
+            if same_page {
+                handover.to_owned()
+            } else {
+                format!("{path}#{fragment}")
+            }
+        }
+        _ => handover.to_owned(),
+    }
+}
+
 /// Tells the portal page it is inside the desktop application, and this
 /// launch's nonce — on the portal's own origin only, never on a sign-in page
 /// it passes through.
@@ -421,25 +455,97 @@ pub fn show(
     path: Option<&str>,
     bounds: PortalBounds,
 ) -> Result<(), String> {
+    CHECKING.store(false, std::sync::atomic::Ordering::SeqCst);
+    open(app, origin, path, bounds, true)
+}
+
+/// Set while the workspace is being looked at off screen ([`check`]), so a
+/// sign-in it turns out to need does not pull the window up from the tray.
+static CHECKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the workspace is only being checked, with nobody looking at it.
+pub fn checking() -> bool {
+    CHECKING.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Find out, without showing it, whether the workspace is signed in.
+///
+/// The window used to say "signed in" from this computer's registration alone
+/// and learn that the workspace had nobody signed in only when one of its pages
+/// was first opened — Connect, Contacts, Manage devices — which then stopped
+/// for a sign-in in the middle of what the person was doing. The workspace is
+/// loaded off screen instead, as the window opens: if it goes to a sign-in
+/// page, the window says so at once ([`PORTAL_SIGN_IN_EVENT`]). A sign-in that
+/// is waiting to be handed over is handed over here too, so it is kept even if
+/// no workspace page is opened before the application closes.
+///
+/// Nothing new is trusted: it is the same web view, the same origin and the
+/// same navigation rules as [`show`].
+pub fn check(app: &tauri::AppHandle, origin: &Url) -> Result<(), String> {
+    let waiting = SIGN_IN.lock().map(|held| held.is_some()).unwrap_or(false)
+        || HANDOFF.lock().map(|held| held.is_some()).unwrap_or(false);
+
+    // Already loaded this launch, and nothing to hand over: it has said what
+    // it needs, and a page the person may be on is left alone.
+    if app.get_webview(PORTAL_LABEL).is_some() && !waiting {
+        return Ok(());
+    }
+
+    CHECKING.store(true, std::sync::atomic::Ordering::SeqCst);
+    let off_screen = PortalBounds {
+        x: 0.0,
+        y: 0.0,
+        width: 800.0,
+        height: 600.0,
+    };
+    open(app, origin, None, off_screen, false)
+}
+
+fn open(
+    app: &tauri::AppHandle,
+    origin: &Url,
+    path: Option<&str>,
+    bounds: PortalBounds,
+    visible: bool,
+) -> Result<(), String> {
     // A sign-in waiting to be handed over goes first: the portal opens on the
     // page that redeems it, and lands on its dashboard signed in.
-    let target = match (take_sign_in(), take_handoff()) {
+    //
+    // The page that was asked for is kept: the hand-over rides on it, in the
+    // fragment. Before, the first page opened after signing in was replaced by
+    // the start page, so a Remote ID typed on Home was dropped and nothing was
+    // asked of that computer until it was typed a second time.
+    let handover = match (take_sign_in(), take_handoff()) {
         // Redeemed already, with this machine's device credential.
-        (Some(token), _) => Some(portal_url(origin, &sign_in_path(&token, launch_nonce()))?),
+        (Some(token), _) => Some(sign_in_path(&token, launch_nonce())),
         // Not redeemed: an older server, or this machine had no credential to
         // redeem with. The page redeems the code itself, as it always did.
-        (None, Some(code)) => Some(portal_url(origin, &handoff_path(&code, launch_nonce()))?),
-        (None, None) => path.map(|path| portal_url(origin, path)).transpose()?,
+        (None, Some(code)) => Some(handoff_path(&code, launch_nonce())),
+        (None, None) => None,
+    };
+    let showing = app
+        .get_webview(PORTAL_LABEL)
+        .and_then(|portal| portal.url().ok());
+    let target = match handover {
+        Some(handover) => Some(portal_url(
+            origin,
+            &handover_on(&handover, path, showing.as_ref()),
+        )?),
+        None => path.map(|path| portal_url(origin, path)).transpose()?,
     };
 
     if let Some(portal) = app.get_webview(PORTAL_LABEL) {
-        portal
-            .set_bounds(bounds.rect())
-            .map_err(|error| error.to_string())?;
+        if visible {
+            portal
+                .set_bounds(bounds.rect())
+                .map_err(|error| error.to_string())?;
+        }
         if let Some(target) = target {
             portal.navigate(target).map_err(|error| error.to_string())?;
         }
-        portal.show().map_err(|error| error.to_string())?;
+        if visible {
+            portal.show().map_err(|error| error.to_string())?;
+        }
         return Ok(());
     }
 
@@ -520,9 +626,13 @@ pub fn show(
             });
 
     let rect = bounds.rect();
-    window
+    let portal = window
         .add_child(builder, rect.position, rect.size)
         .map_err(|error| error.to_string())?;
+
+    if !visible {
+        portal.hide().map_err(|error| error.to_string())?;
+    }
 
     Ok(())
 }
@@ -771,6 +881,39 @@ mod tests {
         assert_eq!(
             url.fragment(),
             Some(format!("desktop_handoff={code}&n=n0nce").as_str())
+        );
+    }
+
+    /// The first page asked for after signing in used to be dropped for the
+    /// start page: a Remote ID typed on Home vanished and nothing was asked.
+    #[test]
+    fn a_hand_over_rides_on_the_page_that_was_asked_for() {
+        let token = "e".repeat(64);
+        let handover = sign_in_path(&token, "n0nce");
+        let wanted = "/connect?remoteId=391825074&mode=CONTROL&go=1";
+
+        let carried = handover_on(&handover, Some(wanted), None);
+        let opened = portal_url(&origin(), &carried).unwrap();
+        assert_eq!(opened.path(), "/connect");
+        assert_eq!(opened.query(), Some("remoteId=391825074&mode=CONTROL&go=1"));
+        assert_eq!(
+            opened.fragment(),
+            Some(format!("desktop_token={token}&n=n0nce").as_str()),
+            "the sign-in stays in the fragment, never sent to a server"
+        );
+
+        // No page, or the start page: as before.
+        assert_eq!(handover_on(&handover, None, None), handover);
+        assert_eq!(handover_on(&handover, Some("/"), None), handover);
+        assert_eq!(handover_on(&handover, Some("/a#b"), None), handover);
+
+        // Already on that page: only the fragment would differ, which loads nothing.
+        let here = url(&format!("https://remote.aicountly.com{wanted}"));
+        assert_eq!(handover_on(&handover, Some(wanted), Some(&here)), handover);
+        let elsewhere = url("https://remote.aicountly.com/");
+        assert_eq!(
+            handover_on(&handover, Some(wanted), Some(&elsewhere)),
+            carried
         );
     }
 

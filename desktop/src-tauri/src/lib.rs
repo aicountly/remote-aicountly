@@ -25,6 +25,7 @@ pub mod browser_sign_in;
 pub mod commands;
 pub mod companion;
 pub mod ipc;
+pub mod machine;
 pub mod platform;
 pub mod portal;
 pub mod runtime;
@@ -275,6 +276,7 @@ pub fn run() {
             commands::check_for_update,
             commands::install_update,
             commands::portal_show,
+            commands::portal_check,
             commands::portal_set_bounds,
             commands::portal_hide,
             commands::portal_action,

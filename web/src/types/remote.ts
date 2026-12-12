@@ -730,3 +730,42 @@ export interface RemoteFavourite {
   createdAt: string | null;
   updatedAt: string | null;
 }
+
+/**
+ * One of the person's AICOUNTLY Contacts, as Remote shows it. The contacts are the Contacts app's own;
+ * Remote stores none. `remoteUser`: somebody on AICOUNTLY Remote this person has had a session with.
+ */
+export interface RemoteContact {
+  id: string;
+  displayName: string;
+  organisationName: string | null;
+  emails: string[];
+  phones: string[];
+  remoteUser: boolean;
+}
+
+export interface RemoteContactPage {
+  page: number;
+  perPage: number;
+  total: number;
+  totalPages: number;
+}
+
+/** A contact's computer that can be asked. `available`: switched on and taking requests. */
+export interface RemoteContactComputer {
+  remoteId: string;
+  name: string;
+  operatingSystem: string | null;
+  online: boolean;
+  acceptingRequests: boolean;
+  available: boolean;
+}
+
+/**
+ * A contact's computers. Empty with `NO_SHARED_SESSION` until the two people have had a session
+ * together (ask them for their Remote ID); `YOURSELF` for the person's own card.
+ */
+export interface RemoteContactComputers {
+  computers: RemoteContactComputer[];
+  reason: 'NO_SHARED_SESSION' | 'YOURSELF' | null;
+}

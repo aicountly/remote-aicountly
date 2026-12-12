@@ -13,6 +13,7 @@ import type { ReactNode } from 'react'
 import {
   ChevronRight,
   Clock3,
+  Contact,
   Contrast,
   Home,
   LifeBuoy,
@@ -29,6 +30,7 @@ export type WorkspacePage =
   | 'home'
   | 'devices'
   | 'favourites'
+  | 'contacts'
   | 'history'
   | 'unattended'
   | 'support'
@@ -39,6 +41,7 @@ export const PAGE_TITLES: Record<WorkspacePage, string> = {
   home: 'Home',
   devices: 'My devices',
   favourites: 'Favourites',
+  contacts: 'Contacts',
   history: 'Session history',
   unattended: 'Unattended access',
   support: 'Support',
@@ -88,6 +91,8 @@ export function Sidebar({
     { page: 'home', label: 'Home', icon: <Home size={17} /> },
     { page: 'devices', label: 'My devices', icon: <Monitor size={17} />, count: deviceCount },
     { page: 'favourites', label: 'Favourites', icon: <Star size={17} /> },
+    // The person's AICOUNTLY Contacts: the web workspace's page (/contacts), opened inside this window.
+    { page: 'contacts', label: 'Contacts', icon: <Contact size={17} /> },
     { page: 'history', label: 'Session history', icon: <Clock3 size={17} /> },
     ...(showUnattended ? [{ page: 'unattended' as const, label: 'Unattended access', icon: <ShieldCheck size={17} /> }] : []),
     { page: 'support', label: 'Support', icon: <LifeBuoy size={17} /> },

@@ -5,7 +5,7 @@ const bridge = vi.hoisted(() => ({ computerHistory: vi.fn() }))
 
 vi.mock('../../services/tauri', () => bridge)
 
-const { ComputerHistory, describeSession, formatDuration } = await import('./ComputerHistory')
+const { ComputerHistory, allSessions, describeSession, formatDuration } = await import('./ComputerHistory')
 
 beforeEach(() => {
   bridge.computerHistory.mockReset()
@@ -37,6 +37,29 @@ describe('describeSession', () => {
         controlled: true,
       }),
     ).toBe('Unattended · Sam · controlled · 12 min')
+  })
+
+  /** A session the owner ran from here, or from another of their computers, to somebody else's PC. */
+  it('says where the owner connected to', () => {
+    const outgoing = {
+      uuid: 's-9',
+      displayId: 'AR-9',
+      accessMode: 'REQUEST',
+      role: 'CONNECTED',
+      status: 'ENDED',
+      startedAt: '2026-12-11T12:00:00Z',
+      endedAt: null,
+      durationSeconds: 720,
+      peers: ['Office PC'],
+      controlled: true,
+    }
+
+    expect(describeSession(outgoing)).toBe('Connected to Office PC · controlled · 12 min')
+    expect(describeSession({ ...outgoing, peers: [], controlled: false, durationSeconds: null })).toBe('Connected · AR-9')
+
+    const hosted = { ...outgoing, uuid: 's-8', role: 'HOST', startedAt: '2026-12-09T12:00:00Z' }
+    expect(allSessions({ sessions: [hosted], outgoing: [outgoing], events: [] }).map((s) => s.uuid)).toEqual(['s-9', 's-8'])
+    expect(allSessions({ sessions: [hosted], events: [] }).map((s) => s.uuid)).toEqual(['s-8'])
   })
 
   /** "Attended" and "Control companion" are the API's names for them, and nobody's. */

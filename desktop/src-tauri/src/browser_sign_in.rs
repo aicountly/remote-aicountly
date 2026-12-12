@@ -646,6 +646,7 @@ pub async fn redeem(agent: &Agent, code: &str, verifier: &str) -> Result<Redeeme
     // the whole way, so the server's refusal reaches the person.
     let state = agent.state();
     if state.device_uuid.is_some() && state.status != remote_core::AgentStatus::Revoked {
+        answer_to_whoever_signed_in(agent, &identity, &auth_token).await;
         return Ok(Redeemed::Session { auth_token });
     }
 
@@ -674,6 +675,8 @@ pub async fn redeem(agent: &Agent, code: &str, verifier: &str) -> Result<Redeeme
         hostname: description.host_name,
         agent_version: description.agent_version,
         capabilities: agent.capabilities(),
+        machine_id: crate::machine::machine_id(),
+        device_proof: None,
     };
 
     let api = remote_core::ApiClient::new(config)?;
@@ -686,6 +689,73 @@ pub async fn redeem(agent: &Agent, code: &str, verifier: &str) -> Result<Redeeme
         })),
         Err(error) => Err(error.into()),
     }
+}
+
+/// Somebody signed in at a computer that is registered already: tell the API
+/// who, with this computer's own credential to show it is the one asking.
+///
+/// A personal computer belongs to the person signed in at it. Before this, a
+/// PC first signed in by one person stayed in that person's list — and kept
+/// showing their computers on it — after a colleague signed in with their own
+/// account. For the same person it changes nothing but the details the server
+/// holds, which now include which machine this is.
+///
+/// Best effort: the sign-in itself has already succeeded, and a refusal here
+/// (two-step verification wanted, the network, an older server) leaves the
+/// computer registered as it was.
+async fn answer_to_whoever_signed_in(
+    agent: &Agent,
+    identity: &IdentityClient,
+    auth_token: &AuthToken,
+) {
+    let Some(request) = registered_request(agent) else {
+        return;
+    };
+
+    let ses_key = match identity.ses_key(auth_token).await {
+        Ok(ses_key) => ses_key,
+        Err(_) => {
+            tracing::info!("the sign-in could not be told to AICountly Remote; the computer stays as registered");
+            return;
+        }
+    };
+
+    let Ok(api) = remote_core::ApiClient::new(agent.config()) else {
+        return;
+    };
+
+    match api.enrol(ses_key.expose(), &request).await {
+        Ok(_) => tracing::info!("this computer answers to the person signed in at it"),
+        Err(error) if error.is_two_step_required() => tracing::info!(
+            "two-step verification is on; the computer stays registered to whoever registered it"
+        ),
+        Err(_) => tracing::info!(
+            "AICountly Remote did not take the sign-in for this computer; it stays as registered"
+        ),
+    }
+}
+
+/// This computer as it is registered, with its credential as proof — or
+/// `None` when it has no credential to show at this moment.
+fn registered_request(agent: &Agent) -> Option<remote_core::EnrolmentRequest> {
+    let device_proof = agent.device_proof()?;
+    let public_key = agent.enrolment_public_key().ok()?;
+    let description = agent.describe().ok()?;
+
+    Some(remote_core::EnrolmentRequest {
+        company_id: None,
+        device_name: description.host_name.clone(),
+        public_key,
+        device_type: "DESKTOP".to_owned(),
+        operating_system: description.operating_system,
+        os_version: description.os_version,
+        architecture: description.architecture,
+        hostname: description.host_name,
+        agent_version: description.agent_version,
+        capabilities: agent.capabilities(),
+        machine_id: crate::machine::machine_id(),
+        device_proof: Some(device_proof),
+    })
 }
 
 /// What checking a two-step code produced.
@@ -1029,7 +1099,13 @@ mod glue {
         emit(app, &flow);
         tracing::info!("the workspace needs a sign-in; showing the welcome screen");
         let _ = app.emit(crate::portal::PORTAL_SIGN_IN_EVENT, ());
-        tray::show_window(app);
+
+        // Found out by the check made as the window opens, with nobody
+        // looking at the workspace: the window says so when it is next looked
+        // at, and is not pulled up from the tray for it.
+        if !crate::portal::checking() {
+            tray::show_window(app);
+        }
     }
 
     /// The person signed out of the app (`commands::portal_sign_out`): the
@@ -1383,6 +1459,8 @@ mod tests {
                 hostname: "PC".into(),
                 agent_version: "1.0.0".into(),
                 capabilities: remote_device::AgentCapabilities::windows(),
+                machine_id: None,
+                device_proof: None,
             },
         }
     }

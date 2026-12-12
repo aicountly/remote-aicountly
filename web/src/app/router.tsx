@@ -29,6 +29,7 @@ const SupportHub = lazy(() => import('../features/support/SupportHubPage'))
 const Devices = lazy(() => import('../features/devices/DevicesPage'))
 const DevicesOverview = lazy(() => import('../features/devices/DevicesOverviewPage'))
 const Favourites = lazy(() => import('../features/workspace/FavouritesPage'))
+const Contacts = lazy(() => import('../features/contacts/ContactsPage'))
 const SessionRoom = lazy(() => import('../features/room/SessionRoomPage'))
 const GuestJoin = lazy(() => import('../features/sessions/GuestJoinPage'))
 const AdminPolicy = lazy(() => import('../features/admin/PolicyPage'))
@@ -70,6 +71,8 @@ export const router = createBrowserRouter([
       { path: 'devices', element: page(<DevicesRoute />) },
       { path: 'devices/manage', element: page(<Devices />) },
       { path: 'favourites', element: page(<Favourites />) },
+      // The person's AICOUNTLY Contacts (read from the Contacts app; Remote stores none), with Connect.
+      { path: 'contacts', element: page(<Contacts />) },
       // Connect to one of your own computers and go straight to the session —
       // what the desktop application's "Your computers" list opens.
       { path: 'connect/:deviceUuid', element: page(<ConnectDevice />) },
