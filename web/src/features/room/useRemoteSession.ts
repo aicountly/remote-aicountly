@@ -263,8 +263,11 @@ export function useRemoteSession({ sessionUuid, policy, guestParticipantUuid }: 
 
   // A guest holds no AICOUNTLY permission and the control endpoints refuse a
   // guest token, so asking would be a 401 on every poll. Guests see the room
-  // without a control panel, which is exactly what they are entitled to.
-  const isGuestParticipant = Boolean(guestParticipantUuid)
+  // without a control panel, which is exactly what they are entitled to — except
+  // AICOUNTLY customer care, who join from Flow as a guest and may ask for control
+  // (owner's rule, 15 Dec 2026); the control endpoints accept their token.
+  const isCustomerCare = session?.me?.role === 'CUSTOMER_CARE'
+  const isGuestParticipant = Boolean(guestParticipantUuid) && !isCustomerCare
 
   // Who was controlling and who was waiting at the last control read, to notice when that changes.
   const controlSeenRef = useRef<string | null>(null)

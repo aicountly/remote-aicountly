@@ -21,6 +21,7 @@ import {
 } from './portal'
 import { callbackAction, verifyCallback } from './callbackState'
 import { clearAllTokens, clearSession, commitAuthToken, discardStagedAuthToken, getAuthToken, stageAuthToken } from './tokens'
+import { isCustomerCareVisit } from './customerCareHandoff'
 import { redeemDesktopHandoff, takeDesktopHandoff } from './desktopHandoff'
 
 /**
@@ -180,6 +181,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           settle(failedSignIn(err))
           return
         }
+      }
+
+      // AICOUNTLY customer care opened this tab from flow.aicountly.org: it is a guest visit to the customer's
+      // room, even when this browser also holds the agent's own Remote sign-in, which stays untouched. Without
+      // this the account was used for /bootstrap with the guest credential attached, which that route refuses.
+      if (isCustomerCareVisit() && isGuestPath(window.location.pathname)) {
+        settle({ status: 'guest', message: null })
+        return
       }
 
       if (!getAuthToken()) {

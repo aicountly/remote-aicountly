@@ -160,6 +160,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  sessionStorage.clear()
   room.session = null
   room.control = null
   room.myControlState = null
@@ -282,6 +283,30 @@ describe('this person’s own request for control', () => {
     // Before the stage in the page, and so before the toolbar under it.
     expect(notice.compareDocumentPosition(stage as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(notice.compareDocumentPosition(toolbar as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+/**
+ * Codex on PR 145: AICOUNTLY customer care join from Flow as a guest, and the room hid the Control
+ * tool from every guest, so an admitted agent could never ask. They may; any other guest still may not.
+ */
+describe('AICOUNTLY customer care in the customer’s room', () => {
+  it('are offered Control, as a guest from Flow', () => {
+    sessionStorage.setItem('remote:guestToken', 'guest.payload.signature')
+    room.session = { ...session, me: { ...bala, role: 'CUSTOMER_CARE', displayName: 'AICOUNTLY customer care · Priya' } }
+    room.control = controlState()
+    renderRoom()
+
+    expect(screen.getByRole('button', { name: /^Control/ })).toBeInTheDocument()
+  })
+
+  it('but a guest from an invitation link is not', () => {
+    sessionStorage.setItem('remote:guestToken', 'guest.payload.signature')
+    room.session = { ...session, me: { ...bala, role: 'GUEST' } }
+    room.control = controlState()
+    renderRoom()
+
+    expect(screen.queryByRole('button', { name: /^Control/ })).not.toBeInTheDocument()
   })
 })
 
