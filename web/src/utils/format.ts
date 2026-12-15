@@ -311,6 +311,10 @@ const EVENT_LABELS: Record<string, string> = {
   DEVICE_ACCESS_SETTINGS_CHANGED: 'Incoming access settings changed',
   INCOMING_ACCESS_STOPPED: 'All incoming access was stopped at the computer',
   SESSION_ENDED_DEVICE_REVOKED: 'Session ended because the computer was removed',
+  // AICOUNTLY customer care, from flow.aicountly.org.
+  CUSTOMER_CARE_JOIN_REQUESTED: 'AICOUNTLY customer care asked to join, from flow.aicountly.org',
+  CUSTOMER_CARE_SCREEN_OPENED: 'AICOUNTLY customer care opened their screen to you',
+  SUPPORT_CODE_REFUSED: 'Somebody who is not AICOUNTLY customer care tried this code, and was refused',
 }
 
 export function describeEvent(eventType: string): string {

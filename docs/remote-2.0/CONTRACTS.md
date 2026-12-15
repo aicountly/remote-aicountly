@@ -447,6 +447,26 @@ The network addresses involved in one session, and whose each is.
   `note` then says so.
 * The session list itself still carries no addresses.
 
+#### `GET /devices/me/sessions/{uuid}/record` (`device-auth:device.self`, manage scope) — 15 Dec 2026
+
+The same as `GET /sessions/{uuid}/addresses`, for the desktop app's Session history, plus the session's
+timeline: `{sessionUuid, addresses, notRecorded, note, events}`. `events[]` is what
+`GET /sessions/{uuid}/events` returns (`eventType`, `actorType`, `actorName`, `metadata`, `occurredAt`),
+oldest first.
+
+* Read as the calling computer's owner: allowed for a session that person started, owns, was admitted to,
+  or one with a computer of theirs. Anything else, a computer with no owner included, is `404 NOT_FOUND`,
+  the same as for a session that does not exist.
+* `isYou` and `isYours` are about the computer's owner. Rate-limited to 60 a minute per computer.
+
+### AICOUNTLY customer care from flow.aicountly.org (15 Dec 2026)
+
+`POST /flow/join` and `POST /flow/share` (Flow's server only, `X-Flow-Service-Key`), the `CUSTOMER_CARE`
+participant role, `#cc=` on `/room/{uuid}`, and `POST /join/code` answering `403 CUSTOMER_CARE_ONLY` for any
+code customer care did not open: see `docs/FLOW_INTEGRATION.md`. `GET /sessions/{uuid}/addresses` and
+`/devices/me/sessions/{uuid}/record` add the address kind `CUSTOMER_CARE`. `GET /sessions/{uuid}/control`,
+`POST …/control/request` and `…/control/revoke` accept a customer care guest credential.
+
 ### The desktop app's account menu (12 Dec 2026)
 
 `GET /v1/remote/devices/me/owner` (`device-auth:device.self`) answers `{owner}`: the person the

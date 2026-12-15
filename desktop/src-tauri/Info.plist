@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Merged by Tauri into the macOS app's Info.plist.
+
+  NSAppSleepDisabled: no App Nap. A Mac has no background service, so the app
+  itself sends the heartbeat that keeps this computer "Online" for its owner's
+  other computers and contacts. Closing the window only hides it, and App Nap
+  then throttled the app's timers until the computer read "Offline" while it
+  was still running.
+-->
+<plist version="1.0">
+<dict>
+  <key>NSAppSleepDisabled</key>
+  <true/>
+</dict>
+</plist>

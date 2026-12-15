@@ -212,13 +212,14 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
     // `remote.control.request` at one organisation grants nothing in another's
     // session. Revoking needs no permission at all: stopping someone
     // controlling your computer must never depend on a grant.
-    $routes->get('sessions/(:segment)/control', 'ControlController::show/$1', ['filter' => 'api-auth']);
+    // A guest here is AICOUNTLY customer care (ControlService::requestAsCustomerCare refuses any other guest).
+    $routes->get('sessions/(:segment)/control', 'ControlController::show/$1', ['filter' => 'api-auth:guest']);
     $routes->post('sessions/(:segment)/control/request', 'ControlController::request/$1', [
-        'filter' => ['api-auth', 'rate-limit:control-request,20,60'],
+        'filter' => ['api-auth:guest', 'rate-limit:control-request,20,60'],
     ]);
     $routes->post('sessions/(:segment)/control/grant', 'ControlController::grant/$1', ['filter' => 'api-auth']);
     $routes->post('sessions/(:segment)/control/deny', 'ControlController::deny/$1', ['filter' => 'api-auth']);
-    $routes->post('sessions/(:segment)/control/revoke', 'ControlController::revoke/$1', ['filter' => 'api-auth']);
+    $routes->post('sessions/(:segment)/control/revoke', 'ControlController::revoke/$1', ['filter' => 'api-auth:guest']);
     $routes->post('sessions/(:segment)/control/clipboard', 'ControlController::clipboard/$1', ['filter' => 'api-auth']);
 
     // Control companions (docs/desktop/CONTROL_COMPANION.md): the person sharing from a browser links their
@@ -297,6 +298,10 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
     ]);
     $routes->get('devices/me/sessions/(:segment)/participants', 'DeviceAgentController::sessionParticipants/$1', [
         'filter' => ['device-auth:device.self', 'rate-limit:device-session-participants,120,60'],
+    ]);
+    // The security record of one session in this computer's history: every address involved and its timeline.
+    $routes->get('devices/me/sessions/(:segment)/record', 'DeviceAgentController::sessionRecord/$1', [
+        'filter' => ['device-auth:device.self', 'rate-limit:device-session-record,60,60'],
     ]);
     $routes->post('devices/me/sessions/(:segment)/participants/(:segment)/admit', 'DeviceAgentController::admitParticipant/$1/$2', [
         'filter' => ['device-auth:device.self', 'rate-limit:device-session-admit,30,60'],
@@ -478,6 +483,10 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
 
     // --- Joining -----------------------------------------------------------
     // Nine digits is a small space, so this is the tightest limit in the API.
+    // AICOUNTLY customer care, from flow.aicountly.org's server only (its key, never a browser): join a
+    // customer's Support code, or open an agent's own code to customers ("Help someone").
+    $routes->post('flow/join', 'FlowController::join', ['filter' => ['flow-key', 'rate-limit:flow-join,60,60']]);
+    $routes->post('flow/share', 'FlowController::share', ['filter' => ['flow-key', 'rate-limit:flow-share,60,60']]);
     $routes->post('join/code', 'JoinController::byCode', [
         'filter' => ['api-auth', 'rate-limit:join-code,10,60'],
     ]);

@@ -18,6 +18,9 @@ use Tests\Support\RemoteTestCase;
  */
 final class InvitationAndJoinTest extends RemoteTestCase
 {
+    /** Joins by code to put a viewer in a session; the customer-care-only rule is CustomerCareTest's. */
+    protected bool $codesForCustomerCareOnly = false;
+
     public function testTheInvitationSecretIsNeverStored(): void
     {
         $host    = $this->makeIdentity('Host');

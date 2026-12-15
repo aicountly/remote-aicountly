@@ -77,7 +77,7 @@ export function GetHelp({
   return (
     <section className="card help" aria-labelledby="get-help-title">
       <h2 className="card__title" id="get-help-title">
-        Get help on this {computerName}
+        Get help from AICOUNTLY customer care
       </h2>
 
       {needsScreenRecording ? (
@@ -91,8 +91,8 @@ export function GetHelp({
       {!help ? (
         <>
           <ol className="how-it-works__steps">
-            <li>Get a code and read it to the person helping you.</li>
-            <li>They type it in AICountly Remote. You let them in here, and they see your screen.</li>
+            <li>Get a code and give it to AICOUNTLY customer care, on the call, chat or ticket you started.</li>
+            <li>They connect from flow.aicountly.org. You let them in here, and they see your screen.</li>
             <li>If they ask to use your mouse and keyboard, you decide. Stop them at any time.</li>
           </ol>
           <div className="how-it-works__actions">
@@ -107,8 +107,9 @@ export function GetHelp({
             </p>
           ) : null}
           <p className="help__caution">
-            <strong>Only give the code to somebody you know and asked for help.</strong> AICountly never calls or
-            messages anybody to ask for it.
+            <strong>Only AICOUNTLY customer care can connect with this code</strong>, from flow.aicountly.org. Nobody
+            else can use it, even with AICountly Remote. To let somebody else see your screen, they connect with your
+            Remote ID and you accept.
           </p>
         </>
       ) : (
@@ -126,15 +127,8 @@ export function GetHelp({
             <span className="field__hint">
               {hosting ? (
                 <>
-                  Read it to the person helping you. They type it under <strong>Join session</strong>
-                  {remoteAddress ? (
-                    <>
-                      {' '}
-                      at <strong>{remoteAddress}</strong>
-                    </>
-                  ) : null}
-                  , or under <strong>Connect → Help someone</strong> in AICountly Remote on their own computer. The
-                  code stops working when you end the session.
+                  Give it to AICOUNTLY customer care. They connect from flow.aicountly.org, and nobody else can use it.
+                  It stops working when you end the session.
                 </>
               ) : (
                 `Starting the session on this ${computerName}…`

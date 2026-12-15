@@ -7,7 +7,8 @@ import { PERMISSIONS } from '../../types/remote'
 import { fetchDevices } from '../../services/api/remote'
 import type { RemoteDevice } from '../../types/remote'
 import { formatDate } from '../../utils/format'
-import { PageHead, connectNowPath, remoteIdDigits } from '../workspace/Workspace'
+import { PageHead, connectNowPath, remoteIdDigits } from '../workspace/Workspace'
+import { useLiveTick } from '../../app/useLiveTick'
 
 type DeviceFilter = 'all' | 'online' | 'offline'
 
@@ -24,6 +25,8 @@ export default function DevicesOverviewPage() {
   const [mayConnectUnattended, setMayConnectUnattended] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<DeviceFilter>('all')
+  // Online and offline change while the page is open: read again on a look and every half minute.
+  const tick = useLiveTick()
 
   useEffect(() => {
     let live = true
@@ -38,7 +41,7 @@ export default function DevicesOverviewPage() {
     return () => {
       live = false
     }
-  }, [scopeType, companyId])
+  }, [scopeType, companyId, tick])
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase()

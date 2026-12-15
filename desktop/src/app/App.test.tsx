@@ -566,6 +566,131 @@ describe('the window', () => {
     expect(within(nav).getByRole('button', { name: 'Settings' })).not.toHaveAttribute('aria-current')
   })
 
+  it('shows every IP address and the timeline of a session from its info icon in Session history', async () => {
+    answers({
+      get_state: state({ status: 'online' }),
+      computer_history: {
+        sessions: [],
+        events: [],
+        outgoing: [
+          {
+            uuid: 'sess-1',
+            displayId: 'RS-1',
+            accessMode: 'ATTENDED',
+            role: 'CONNECTED',
+            status: 'ENDED',
+            startedAt: '2026-12-11T09:09:00Z',
+            endedAt: '2026-12-11T09:24:00Z',
+            durationSeconds: 900,
+            peers: ['PC-5'],
+            controlled: true,
+          },
+        ],
+      },
+      session_record: ({ sessionUuid }: { sessionUuid: string }) => ({
+        sessionUuid,
+        addresses: [
+          { kind: 'PERSON', name: 'Rahul', ownerName: null, isYou: true, isYours: false, tookPart: true, ip: '198.51.100.7', source: 'JOIN' },
+          { kind: 'COMPUTER', name: 'PC-5', ownerName: 'Meera', isYou: false, isYours: false, tookPart: true, ip: '203.0.113.9', source: 'JOIN' },
+        ],
+        notRecorded: 0,
+        note: null,
+        events: [
+          { eventType: 'REMOTE_ACCESS_REQUESTED', actorType: 'USER', actorName: 'Rahul', occurredAt: '2026-12-11T09:09:00Z' },
+          { eventType: 'CONTROL_GRANTED', actorType: 'USER', actorName: 'Meera', occurredAt: '2026-12-11T09:10:00Z' },
+        ],
+      }),
+    })
+    render(<App />)
+
+    await userEvent.click(await tab('Session history'))
+    await userEvent.click(await screen.findByRole('button', { name: /Security details: Connected to PC-5/ }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Security details' })
+    expect(core.invoke).toHaveBeenCalledWith('session_record', { sessionUuid: 'sess-1' })
+    const ips = await within(dialog).findByRole('list', { name: 'IP addresses' })
+    expect(within(ips).getByText('Rahul (you)')).toBeInTheDocument()
+    expect(within(ips).getByText('198.51.100.7')).toBeInTheDocument()
+    expect(within(ips).getByText('PC-5 — computer, Meera’s')).toBeInTheDocument()
+    expect(within(ips).getByText('203.0.113.9')).toBeInTheDocument()
+    const timeline = within(dialog).getByRole('list', { name: 'Timeline' })
+    expect(within(timeline).getByText('Asked to connect by Remote ID · Rahul')).toBeInTheDocument()
+    expect(within(timeline).getByText('Control of the computer allowed · Meera')).toBeInTheDocument()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Security details' })).not.toBeInTheDocument()
+  })
+
+  it('offers two-step verification in Settings, where it can be turned off', async () => {
+    answers({ get_state: state({ status: 'online' }) })
+    render(<App />)
+
+    await userEvent.click(await tab('Settings'))
+    expect(await screen.findByRole('heading', { name: 'Two-step verification' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on, turn off or see recovery codes' }))
+
+    await waitFor(() =>
+      expect(core.invoke).toHaveBeenCalledWith('portal_show', expect.objectContaining({ path: '/settings#two-step' })),
+    )
+  })
+
+  it('reads My devices again when the window is looked at again, so online and offline stay true', async () => {
+    answers({ get_state: state({ status: 'online' }) })
+    render(<App />)
+
+    await userEvent.click(await tab('My devices'))
+    await waitFor(() => expect(called('list_computers')).toBe(true))
+    const before = core.invoke.mock.calls.filter(([name]) => name === 'list_computers').length
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    await waitFor(() =>
+      expect(core.invoke.mock.calls.filter(([name]) => name === 'list_computers').length).toBeGreaterThan(before),
+    )
+  })
+
+  it('takes the Mac banners down once the permissions are granted in System Settings', async () => {
+    let granted = false
+    answers({
+      about: about({ platform: 'macOS', supportsSecureDesktop: false, stopShortcut: '⌘⌥⇧S' }),
+      get_state: state({ status: 'online' }),
+      get_permissions: () =>
+        granted ? PERMISSIONS : { ...PERMISSIONS, screen_capture: 'needs_attention', input_injection: 'needs_attention' },
+    })
+
+    render(<App />)
+
+    expect(await screen.findByText('Allow AICountly Remote in Accessibility')).toBeInTheDocument()
+    expect(screen.getByText('Allow AICountly Remote in Screen Recording')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Quit and reopen now' })).toBeInTheDocument()
+
+    // The person switches both on in System Settings and comes back to the window.
+    granted = true
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    await waitFor(() => expect(screen.queryByText('Allow AICountly Remote in Accessibility')).not.toBeInTheDocument())
+    expect(screen.queryByText('Allow AICountly Remote in Screen Recording')).not.toBeInTheDocument()
+  })
+
+  it('quits and reopens the app from the Screen Recording banner', async () => {
+    answers({
+      about: about({ platform: 'macOS', supportsSecureDesktop: false, stopShortcut: '⌘⌥⇧S' }),
+      get_state: state({ status: 'online' }),
+      get_permissions: { ...PERMISSIONS, screen_capture: 'needs_attention' },
+      relaunch_app: undefined,
+    })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Quit and reopen now' }))
+
+    expect(called('relaunch_app')).toBe(true)
+  })
+
   it('does not offer a Mac the Windows administrator-prompt tick', async () => {
     answers({
       about: about({ platform: 'macOS', supportsSecureDesktop: false, stopShortcut: '⌘⌥⇧S' }),

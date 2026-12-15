@@ -455,13 +455,17 @@ where
                     if hosting && may_share_a_screen {
                         tracing::info!(session = %help, "hosting a help session started here");
 
-                        let ended = session::host(
-                            Arc::clone(agent),
-                            Arc::clone(sink),
-                            factory.clone(),
-                            help.clone(),
-                            false,
-                            Arc::clone(stopping),
+                        let ended = with_heartbeat(
+                            client,
+                            interval,
+                            session::host(
+                                Arc::clone(agent),
+                                Arc::clone(sink),
+                                factory.clone(),
+                                help.clone(),
+                                false,
+                                Arc::clone(stopping),
+                            ),
                         )
                         .await;
 
@@ -493,13 +497,17 @@ where
                             "a session is waiting for this computer"
                         );
 
-                        let ended = session::host(
-                            Arc::clone(agent),
-                            Arc::clone(sink),
-                            factory.clone(),
-                            pending.uuid.clone(),
-                            unattended,
-                            Arc::clone(stopping),
+                        let ended = with_heartbeat(
+                            client,
+                            interval,
+                            session::host(
+                                Arc::clone(agent),
+                                Arc::clone(sink),
+                                factory.clone(),
+                                pending.uuid.clone(),
+                                unattended,
+                                Arc::clone(stopping),
+                            ),
                         )
                         .await;
 
@@ -648,13 +656,21 @@ where
                     continue;
                 };
 
-                let ended = companion::run(
-                    Arc::clone(agent),
-                    Arc::clone(sink),
-                    companion::LiveCompanionApi::new(device_client, Arc::clone(agent), &pending),
-                    factory.clone(),
-                    pending.clone(),
-                    Arc::clone(stopping),
+                let ended = with_heartbeat(
+                    client,
+                    interval,
+                    companion::run(
+                        Arc::clone(agent),
+                        Arc::clone(sink),
+                        companion::LiveCompanionApi::new(
+                            device_client,
+                            Arc::clone(agent),
+                            &pending,
+                        ),
+                        factory.clone(),
+                        pending.clone(),
+                        Arc::clone(stopping),
+                    ),
                 )
                 .await;
 
@@ -767,6 +783,39 @@ fn read_presence_token(
     Some((url, token, expires_at))
 }
 
+/// Run a session — hosted or companion — while still telling the server this
+/// computer is there, once every `interval`.
+///
+/// The session used to be awaited inside the presence loop, so no heartbeat
+/// was sent until it ended: three minutes into any session the computer read
+/// "Offline" on its owner's other computers and in their contacts, while it
+/// was busy being used. Both futures are polled by this one task — the
+/// heartbeat never holds the session up, and a refused heartbeat (a
+/// credential that expired meanwhile) is only logged: the outer loop renews
+/// the credential once the session is over, as it always did.
+async fn with_heartbeat<T>(
+    client: &ApiClient,
+    interval: Duration,
+    session: impl std::future::Future<Output = T>,
+) -> T {
+    let heartbeat = async {
+        loop {
+            tokio::time::sleep(interval).await;
+
+            if let Err(error) = client.report_presence(true).await {
+                tracing::debug!(%error, "a heartbeat during a session was not accepted");
+            }
+        }
+    };
+
+    tokio::pin!(session);
+    tokio::pin!(heartbeat);
+
+    tokio::select! {
+        ended = &mut session => ended,
+        _ = &mut heartbeat => unreachable!("the heartbeat loop never ends"),
+    }
+}
 /// Sleep for `total`, waking early — `true` — when the presence room carries
 /// a `device-invite`, or when the person at the machine starts a help session
 /// in the window. The invite is only a reason to read the API sooner; it

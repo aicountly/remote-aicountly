@@ -8,7 +8,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Eye, Monitor, MousePointer2, Star } from 'lucide-react'
 
 import { fetchFavourites } from '../../services/api/remote'
-import type { RemoteAccessMode, RemoteFavourite } from '../../types/remote'
+import type { RemoteAccessMode, RemoteFavourite } from '../../types/remote'
+import { useLiveTick } from '../../app/useLiveTick'
 
 export function remoteIdDigits(value: string): string {
   return value.replace(/\D/g, '').slice(0, 9)
@@ -160,6 +161,8 @@ export function FavouriteCard({
 export function useFavourites(): { favourites: RemoteFavourite[] | null; failed: boolean } {
   const [favourites, setFavourites] = useState<RemoteFavourite[] | null>(null)
   const [failed, setFailed] = useState(false)
+  // Each saved computer shows whether it is online, which changes while the page is open.
+  const tick = useLiveTick()
 
   useEffect(() => {
     let live = true
@@ -172,7 +175,7 @@ export function useFavourites(): { favourites: RemoteFavourite[] | null; failed:
     return () => {
       live = false
     }
-  }, [])
+  }, [tick])
 
   return { favourites, failed }
 }

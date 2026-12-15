@@ -25,6 +25,9 @@ use Tests\Support\RemoteTestCase;
  */
 final class RateLimitTest extends RemoteTestCase
 {
+    /** Joins by code to put a viewer in a session; the customer-care-only rule is CustomerCareTest's. */
+    protected bool $codesForCustomerCareOnly = false;
+
     use DeviceApiRequests;
     use FeatureTestTrait;
 

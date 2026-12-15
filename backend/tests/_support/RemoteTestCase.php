@@ -103,9 +103,17 @@ abstract class RemoteTestCase extends CIUnitTestCase
      *
      * @param callable(RemoteConfig): void $mutate
      */
+    /**
+     * Whether a session code is for AICOUNTLY customer care only (`remote.codesForCustomerCareOnly`, on in
+     * production). A test class that joins by code only to put a viewer in a session — file transfer, ICE,
+     * invitations — sets this false; `CustomerCareTest` covers the rule itself.
+     */
+    protected bool $codesForCustomerCareOnly = true;
+
     protected function configureRemote(callable $mutate): RemoteConfig
     {
         $config = new RemoteConfig();
+        $config->codesForCustomerCareOnly = $this->codesForCustomerCareOnly;
         // There is no Manage to ask under PHPUnit, so membership enforcement
         // starts off, and a test that is about it opts in (and supplies a
         // FakeManageClient) — the same arrangement as the Auditor's company guard.

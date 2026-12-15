@@ -131,3 +131,39 @@ describe('a call refused with TWO_STEP_REQUIRED', () => {
     expect(getTwoStepToken()).toBe('day-old-token')
   })
 })
+
+describe('a refusal from unattended access', () => {
+  it('asks in a dialog that can be cancelled, not a lock over every page', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.endsWith('/v1/remote/devices/dev-1/connect')
+          ? json(403, {
+              error: {
+                code: 'TWO_STEP_REQUIRED',
+                message: 'Connecting to a computer with nobody at it needs your two-step code.',
+                details: { reason: 'SESSION', purpose: 'UNATTENDED_CONNECT' },
+              },
+            })
+          : json(404, { error: { code: 'NOT_FOUND', message: 'no' } }),
+      ),
+    )
+
+    render(
+      <>
+        <MemoryRouter initialEntries={['/connect/dev-1']}>
+          <Routes>
+            <Route path="/connect/:deviceUuid" element={<ConnectDevicePage />} />
+          </Routes>
+        </MemoryRouter>
+        <TwoStepPrompt onSignOut={() => undefined} />
+      </>,
+    )
+
+    expect(await screen.findByRole('dialog', { name: 'Confirm it is you' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+})

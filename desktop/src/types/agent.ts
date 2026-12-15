@@ -537,6 +537,38 @@ export interface HistoryEvent {
   actorName: string | null
 }
 
+/** One network address in a session and whose it is (`GET /devices/me/sessions/{uuid}/record`). */
+export interface SessionRecordAddress {
+  kind: 'PERSON' | 'GUEST' | 'COMPUTER' | 'CONTROL_APP' | 'CUSTOMER_CARE'
+  name: string
+  ownerName: string | null
+  /** The address is the person this computer belongs to. */
+  isYou: boolean
+  /** The computer or control app belongs to the person this computer belongs to. */
+  isYours: boolean
+  /** False for somebody who asked to join and was never in the session. */
+  tookPart: boolean
+  ip: string | null
+  source: 'JOIN' | 'ACTIVITY' | null
+}
+
+/** One line of a session's timeline. */
+export interface SessionRecordEvent {
+  eventType: string
+  actorType: string
+  actorName: string | null
+  occurredAt: string | null
+}
+
+/** A session's security record: every IP address involved and what happened, in order. */
+export interface SessionRecord {
+  sessionUuid: string
+  addresses: SessionRecordAddress[]
+  notRecorded: number
+  note: string | null
+  events: SessionRecordEvent[]
+}
+
 export interface DeviceHistory {
   sessions: HistorySession[]
   /** Sessions the owner connected to elsewhere, from any of their computers or the web. */

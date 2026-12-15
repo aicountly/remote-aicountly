@@ -21,6 +21,9 @@ use Tests\Support\RemoteTestCase;
  */
 final class CompanyIsolationTest extends RemoteTestCase
 {
+    /** Joins by code to put a viewer in a session; the customer-care-only rule is CustomerCareTest's. */
+    protected bool $codesForCustomerCareOnly = false;
+
     private const ABC = 481;
     private const XYZ = 902;
 

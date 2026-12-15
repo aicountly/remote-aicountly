@@ -165,6 +165,21 @@ class Services extends BaseService
         );
     }
 
+    public static function customerCareService(bool $getShared = true): \App\Domain\Session\CustomerCareService
+    {
+        if ($getShared) {
+            return static::getSharedInstance('customerCareService');
+        }
+
+        return new \App\Domain\Session\CustomerCareService(
+            db_connect(),
+            static::sessionService(),
+            static::participantService(),
+            static::auditService(),
+            static::remoteConfig(),
+        );
+    }
+
     public static function supportRequestService(bool $getShared = true): SupportRequestService
     {
         if ($getShared) {

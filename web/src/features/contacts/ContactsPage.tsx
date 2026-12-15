@@ -10,7 +10,8 @@ import { PageHead, connectNowPath } from '../workspace/Workspace'
 import ContactCardDialog from './ContactCardDialog'
 import ContactComputers, { type OpenedComputers } from './ContactComputers'
 import MergeContactsDialog from './MergeContactsDialog'
-import { failureText, nameOf } from './contactText'
+import { failureText, nameOf } from './contactText'
+import { useLiveTick } from '../../app/useLiveTick'
 
 const PAGE_SIZE = 25
 
@@ -52,6 +53,8 @@ export default function ContactsPage() {
   const [ticked, setTicked] = useState<RemoteContact[]>([])
   const [merging, setMerging] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  // Whether each contact is online changes while the page is open: read again on a look and every half minute.
+  const liveTick = useLiveTick()
 
   // People from recent sessions go into Contacts when the page opens. Best effort and silent: the
   // list is shown either way, and is read again only when somebody was actually added.
@@ -100,7 +103,7 @@ export default function ContactsPage() {
       live = false
       controller.abort()
     }
-  }, [search, page, reload])
+  }, [search, page, reload, liveTick])
 
   async function connect(contact: RemoteContact, straight = true) {
     setOpened({ id: contact.id, state: 'loading' })

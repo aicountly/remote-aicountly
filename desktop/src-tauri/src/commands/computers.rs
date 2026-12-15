@@ -94,6 +94,18 @@ pub async fn computer_history(
     client(&agent)?.own_history(limit).await.map_err(say)
 }
 
+/// One session's security record: its IP addresses and timeline.
+#[tauri::command]
+pub async fn session_record(
+    agent: tauri::State<'_, Arc<Agent>>,
+    session_uuid: String,
+) -> Result<serde_json::Value, String> {
+    client(&agent)?
+        .session_record(&session_uuid)
+        .await
+        .map_err(say)
+}
+
 /// Why a help session cannot be started now, if it cannot.
 fn help_refusal(state: &remote_core::AgentState, hosting: bool) -> Option<&'static str> {
     if !hosting {

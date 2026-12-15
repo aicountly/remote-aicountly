@@ -37,7 +37,9 @@ export type ParticipantRole =
   | 'OBSERVER'
   | 'GUEST'
   /** A person's own desktop app, input-only, serving the screen they share from the browser. */
-  | 'CONTROL_COMPANION';
+  | 'CONTROL_COMPANION'
+  /** AICOUNTLY customer care, connected from flow.aicountly.org: no Remote account, may ask for control. */
+  | 'CUSTOMER_CARE';
 
 export type ParticipantStatus = 'REQUESTED' | 'APPROVED' | 'DENIED' | 'JOINED' | 'LEFT' | 'REMOVED';
 
@@ -246,7 +248,7 @@ export type SessionReconnect =
 
 /** One address involved in a session, and whose it is (`GET /sessions/{uuid}/addresses`). */
 export interface SessionAddress {
-  kind: 'PERSON' | 'GUEST' | 'COMPUTER' | 'CONTROL_APP';
+  kind: 'PERSON' | 'GUEST' | 'COMPUTER' | 'CONTROL_APP' | 'CUSTOMER_CARE';
   name: string;
   /** For a computer: the person it is registered to. */
   ownerName: string | null;
@@ -412,6 +414,8 @@ export interface TwoStepSummary {
   enabled: boolean;
   sessionVerified: boolean;
   verifiedUntil: string | null;
+  /** True when the whole account waits for the code; otherwise only unattended access asks for it. */
+  wholeAccount?: boolean;
 }
 
 /** `GET /me/two-step`. */

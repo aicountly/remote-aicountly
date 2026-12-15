@@ -1,8 +1,9 @@
 /**
- * Remote 2.0 Support, laid out as in the desktop app: getting help with a one-off session code
- * (share this browser's screen) and helping somebody who reads one out, for when there is no Remote
- * ID to hand, plus AICOUNTLY Support requests. Connecting by Remote ID is Home's job; these stay at
- * /start and /join.
+ * Remote 2.0 Support, laid out as in the desktop app, and for AICOUNTLY customer care only (owner's
+ * rule, 15 Dec 2026): a code from "Get help" is joined by customer care from flow.aicountly.org and by
+ * nobody else, and "Join AICOUNTLY customer care" joins only a code customer care opened from Flow —
+ * the server refuses any other. People connect to each other by Remote ID (Home), Contacts and
+ * Favourites. These stay at /start and /join.
  */
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -29,7 +30,7 @@ export default function SupportHubPage() {
       <PageHead
         eyebrow="Workspace"
         title="Support"
-        lead="One-off help with a session code, for somebody who does not have a Remote ID to hand, and your AICOUNTLY Support requests."
+        lead="Help from AICOUNTLY customer care: give them a code to see your screen, or join theirs. To connect to anybody else, use Home, Contacts or Favourites."
         aside={
           mayRequest ? (
             <Link to="/support" className="btn btn--secondary">
@@ -45,11 +46,11 @@ export default function SupportHubPage() {
             <span className="ws-card-icon" aria-hidden="true">
               <MonitorUp size={16} />
             </span>
-            Get help
+            Get help from AICOUNTLY customer care
           </h2>
           <p className="card__subtitle">
-            Share this browser’s screen with a one-off code. Read the code to the person helping you; they join and
-            see what you choose to share.
+            Share this browser’s screen with a one-off code. Give it to AICOUNTLY customer care: they connect from
+            flow.aicountly.org, and nobody else can use it.
           </p>
           <button
             type="button"
@@ -73,11 +74,11 @@ export default function SupportHubPage() {
             <span className="ws-card-icon" aria-hidden="true">
               <Users size={16} />
             </span>
-            Help someone
+            Join AICOUNTLY customer care
           </h2>
           <p className="card__subtitle">
-            Ask them to open AICOUNTLY Remote, go to <strong>Support</strong> and choose <strong>Get a code</strong>,
-            then type the code they read out.
+            When AICOUNTLY customer care want to show you something on their screen, they give you a code. Type it
+            here.
           </p>
           <form
             className="ws-connect__form"
@@ -101,7 +102,10 @@ export default function SupportHubPage() {
               Join <ArrowUpRight size={15} aria-hidden="true" />
             </button>
           </form>
-          <p className="field__hint">They are asked to let you in before you see anything.</p>
+          <p className="field__hint">
+            Only codes from AICOUNTLY customer care work here. To connect to somebody else, use their Remote ID on Home,
+            or your Contacts or Favourites.
+          </p>
         </section>
       </div>
     </div>

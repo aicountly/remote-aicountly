@@ -14,11 +14,18 @@
 export function ScreenRecordingNotice({
   computerName,
   onOpen,
+  onRelaunch,
   busy,
 }: {
   computerName: string
   /** Asks the agent for `screen_capture`, which opens System Settings there. */
   onOpen: () => void
+  /**
+   * Quits and reopens the app. Closing the window only hides it, so without
+   * this the last step could not be done from here. Left out while a session
+   * runs, which a restart would end.
+   */
+  onRelaunch?: () => void
   busy?: boolean
 }) {
   return (
@@ -34,8 +41,8 @@ export function ScreenRecordingNotice({
         </li>
         <li>Turn on <strong>AICountly Remote</strong>.</li>
         <li>
-          Quit and reopen AICountly Remote when macOS asks — the permission takes effect only once the app
-          has restarted.
+          Quit and reopen AICountly Remote — the permission takes effect only once the app has restarted.
+          {onRelaunch ? ' The button below does this for you.' : null}
         </li>
       </ol>
       <p>
@@ -46,6 +53,11 @@ export function ScreenRecordingNotice({
         <button type="button" className="btn btn--secondary" onClick={onOpen} disabled={busy}>
           Open Screen Recording settings
         </button>
+        {onRelaunch ? (
+          <button type="button" className="btn btn--secondary" onClick={onRelaunch} disabled={busy}>
+            Quit and reopen now
+          </button>
+        ) : null}
       </div>
     </div>
   )

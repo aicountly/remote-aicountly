@@ -69,6 +69,20 @@ class JoinService
             throw ApiException::notFound('That session code is not valid. It may have expired.');
         }
 
+        // A code is for AICOUNTLY customer care (owner's rule, 15 Dec 2026): customer care joins a customer's
+        // code from flow.aicountly.org (`CustomerCareService::join`), and a person here may join only a code
+        // customer care opened to them from Flow ("Help someone"). The attempt is recorded in the session, so
+        // the person whose code it is can see somebody tried.
+        if ($this->config->codesForCustomerCareOnly
+            && (string) ($session['source_product'] ?? '') !== CustomerCareService::SOURCE) {
+            $this->audit->record($session, EventType::SUPPORT_CODE_REFUSED, $identity->id, 'USER');
+
+            throw ApiException::forbidden(
+                'CUSTOMER_CARE_ONLY',
+                'This code is for AICOUNTLY customer care, who connect to it from flow.aicountly.org. To connect to somebody, use their Remote ID, your Contacts or Favourites.',
+            );
+        }
+
         return $this->joinAuthenticated($session, $identity, $userAgent, $ip);
     }
 

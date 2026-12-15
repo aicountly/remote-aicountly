@@ -218,7 +218,11 @@ async function withTwoStep<T>(attempt: () => Promise<T>): Promise<T> {
     if (!(error instanceof RemoteApiError) || error.code !== TWO_STEP_REQUIRED || getGuestToken()) throw error
 
     if (getTwoStepToken() === sent) {
-      const reason: TwoStepReason = error.details.reason === 'STEP_UP' ? 'STEP_UP' : 'SESSION'
+      // A refusal that names its purpose comes from unattended access, the only
+      // thing two-step guards unless the whole account is locked: a dialog for
+      // that one action, which can be cancelled, never the lock over every page.
+      const reason: TwoStepReason =
+        error.details.reason === 'STEP_UP' || typeof error.details.purpose === 'string' ? 'STEP_UP' : 'SESSION'
       try {
         await requestTwoStep(reason, error.message)
       } catch {

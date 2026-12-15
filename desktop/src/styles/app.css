@@ -1035,3 +1035,44 @@ kbd {
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* --- A session's security details (history) ---------------------------------- */
+
+.session-record__open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin-left: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--color-text-muted, inherit);
+  cursor: pointer;
+  flex: none;
+}
+
+.session-record__open:hover,
+.session-record__open:focus-visible {
+  border-color: var(--color-border, rgba(0, 0, 0, 0.15));
+  color: inherit;
+}
+
+.session-record {
+  max-width: 620px;
+  max-height: calc(100vh - 2 * var(--space-5));
+  overflow-y: auto;
+}
+
+.session-record__list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+}
+
+.row__end {
+  display: inline-flex;
+  align-items: center;
+}

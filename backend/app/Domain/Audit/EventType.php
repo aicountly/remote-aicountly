@@ -171,6 +171,14 @@ final class EventType
     /** AICOUNTLY support removing it for somebody who lost both their phone and their recovery codes. */
     public const TWO_STEP_RESET                      = 'TWO_STEP_RESET';
 
+    // --- AICOUNTLY customer care, from flow.aicountly.org (15 Dec 2026) ----------
+    /** An agent asked, from Flow, to join a customer's Support code. */
+    public const CUSTOMER_CARE_JOIN_REQUESTED = 'CUSTOMER_CARE_JOIN_REQUESTED';
+    /** Flow opened an agent's own code to customers ("Help someone": the agent shows their screen). */
+    public const CUSTOMER_CARE_SCREEN_OPENED  = 'CUSTOMER_CARE_SCREEN_OPENED';
+    /** Somebody tried to join a Support code from Remote itself, which only customer care may do. */
+    public const SUPPORT_CODE_REFUSED         = 'SUPPORT_CODE_REFUSED';
+
     /** Someone downloading the audit trail itself, and the feedback left on a session. */
     public const AUDIT_EXPORTED             = 'AUDIT_EXPORTED';
     public const SESSION_FEEDBACK_RECORDED  = 'SESSION_FEEDBACK_RECORDED';
@@ -195,6 +203,7 @@ final class EventType
             self::TWO_STEP_ENABLED, self::TWO_STEP_DISABLED, self::TWO_STEP_VERIFIED,
             self::TWO_STEP_VERIFY_FAILED, self::TWO_STEP_LOCKED, self::TWO_STEP_RECOVERY_CODE_USED,
             self::TWO_STEP_RECOVERY_CODES_REGENERATED, self::TWO_STEP_RESET,
+            self::CUSTOMER_CARE_JOIN_REQUESTED, self::CUSTOMER_CARE_SCREEN_OPENED, self::SUPPORT_CODE_REFUSED,
             self::AUDIT_EXPORTED => 'security',
 
             self::SESSION_CREATED, self::SESSION_ENDED, self::INVITATION_CREATED, self::INVITATION_REVOKED,

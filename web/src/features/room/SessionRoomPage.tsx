@@ -288,7 +288,9 @@ export default function SessionRoomPage() {
   const hasControllableHost =
     !myCompanion && (controllableHost !== null || (control?.controllableHostUuid ?? null) !== null)
   const controlAllowedByPolicy = control?.allowRemoteControl === true
-  const canRequestControl = !isGuest && can(PERMISSIONS.CONTROL_REQUEST)
+  // AICOUNTLY customer care joins from Flow as a guest and may ask; any other guest may not. Either way the
+  // person at the computer decides.
+  const canRequestControl = isGuest ? me?.role === 'CUSTOMER_CARE' : can(PERMISSIONS.CONTROL_REQUEST)
   const canAnswerControl = !isGuest && session.isHost && can(PERMISSIONS.CONTROL_ACCEPT)
   // Requests this person can answer. Their own is not one: it used to put a "1" on their own button.
   const pendingControl = askingControl.length
@@ -636,7 +638,9 @@ export default function SessionRoomPage() {
               <div>
                 <p className="approval-queue__name">{participant.displayName}</p>
                 <p className="approval-queue__role">
-                  {participant.role === 'GUEST'
+                  {participant.role === 'CUSTOMER_CARE'
+                    ? 'AICOUNTLY customer care, from flow.aicountly.org,'
+                    : participant.role === 'GUEST'
                     ? `External guest${participant.audit?.email ? ` · ${participant.audit.email}` : ''}`
                     : participant.role === 'SUPPORT_TECHNICIAN'
                       ? 'AICOUNTLY Support'

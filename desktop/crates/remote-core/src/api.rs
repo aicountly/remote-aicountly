@@ -1631,6 +1631,18 @@ impl ApiClient {
         .await
     }
 
+    /// The security record of one session in this computer's history: every
+    /// network address involved, whose each is, and the session's timeline.
+    /// Passed to the window as the server wrote it.
+    pub async fn session_record(&self, session_uuid: &str) -> Result<serde_json::Value, ApiError> {
+        require_identifier(session_uuid)?;
+
+        self.get(&format!(
+            "/v1/remote/devices/me/sessions/{session_uuid}/record"
+        ))
+        .await
+    }
+
     /// Start a help session that this computer hosts: an attended session in
     /// its owner's name, whose code the person here reads out to whoever is
     /// helping. Joining it as its screen is the ordinary

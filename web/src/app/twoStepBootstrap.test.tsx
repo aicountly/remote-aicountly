@@ -23,7 +23,10 @@ const { resetTwoStepPrompt } = await import('../services/twoStepPrompt')
 
 const POLICY = { remoteEnabled: true, scopeType: 'PERSONAL', companyId: null, companyName: null, permissions: {} }
 
-function bootstrap(twoStep: { enabled: boolean; sessionVerified: boolean }, recent: unknown[] = []) {
+function bootstrap(
+  twoStep: { enabled: boolean; sessionVerified: boolean; wholeAccount?: boolean },
+  recent: unknown[] = [],
+) {
   return {
     user: { uuid: 'u-1', displayName: 'Meera', email: 'meera@example.test', isSupportAgent: false },
     companies: [],
@@ -79,6 +82,18 @@ describe('a bootstrap that says this browser has not passed two-step verificatio
     expect(await screen.findByText('ready 1')).toBeInTheDocument()
     expect(api.fetchBootstrap).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('does not ask at all when two-step guards only unattended access', async () => {
+    api.fetchBootstrap.mockResolvedValue(
+      bootstrap({ enabled: true, sessionVerified: false, wholeAccount: false }, [{ uuid: 's-1' }]),
+    )
+
+    renderApp()
+
+    expect(await screen.findByText('ready 1')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.fetchBootstrap).toHaveBeenCalledTimes(1)
   })
 
   it('does not ask anybody who has it off, or who has already passed it', async () => {

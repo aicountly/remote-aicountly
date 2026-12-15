@@ -23,6 +23,7 @@ import type {
   DesktopSignInOutcome,
   DesktopSignInStart,
   DeviceHistory,
+  SessionRecord,
   EnrolmentConfirmation,
   EnrolmentMaterial,
   HelpSession,
@@ -195,9 +196,19 @@ export function requestPermission(permission: 'input_injection' | 'screen_captur
   return invoke<PermissionSummary>('request_permission', { permission })
 }
 
+/** Quit and start the app again, so macOS applies a new Screen Recording grant. */
+export function relaunchApp(): Promise<void> {
+  return invoke<void>('relaunch_app')
+}
+
 /** The signed-in person's computers, this one first, and how many. */
 export function listComputers(): Promise<OwnComputers> {
   return invoke<OwnComputers>('list_computers')
+}
+
+/** One session's security record from this computer's history: its IP addresses and timeline. */
+export function sessionRecord(sessionUuid: string): Promise<SessionRecord> {
+  return invoke<SessionRecord>('session_record', { sessionUuid })
 }
 
 /** Who this computer belongs to, for the account menu. */
