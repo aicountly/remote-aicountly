@@ -24,8 +24,9 @@ class ControlController extends BaseApiController
     /** `GET /sessions/{uuid}/control` — the current state, for rendering. */
     public function show(string $uuid): ResponseInterface
     {
-        $session = Services::sessionService()->findForUser($uuid, $this->identity());
-        $policy  = $this->sessionPolicy($session);
+        // AICOUNTLY customer care (a guest credential) reads it too: they ask for control.
+        $session = $this->sessionForCaller($uuid);
+        $policy  = $this->context()->guest() !== null ? $this->ownerPolicy($session) : $this->sessionPolicy($session);
 
         return $this->ok(array_merge(
             Services::controlService()->stateFor($session),
@@ -41,13 +42,20 @@ class ControlController extends BaseApiController
     /** `POST /sessions/{uuid}/control/request` */
     public function request(string $uuid): ResponseInterface
     {
-        $session = Services::sessionService()->findForUser($uuid, $this->identity());
+        $session = $this->sessionForCaller($uuid);
+        $guest   = $this->context()->guest();
 
-        $participant = Services::controlService()->request(
-            $session,
-            $this->identity(),
-            $this->sessionPolicy($session),
-        );
+        $participant = $guest !== null
+            ? Services::controlService()->requestAsCustomerCare(
+                $session,
+                Services::participantService()->findByUuidOrFail($guest->participantUuid),
+                $this->ownerPolicy($session),
+            )
+            : Services::controlService()->request(
+                $session,
+                $this->identity(),
+                $this->sessionPolicy($session),
+            );
 
         return $this->ok([
             'participant' => Presenter::participant($participant),
@@ -100,13 +108,19 @@ class ControlController extends BaseApiController
      */
     public function revoke(string $uuid): ResponseInterface
     {
-        $session = Services::sessionService()->findForUser($uuid, $this->identity());
+        $session = $this->sessionForCaller($uuid);
+        $guest   = $this->context()->guest();
 
-        $participant = Services::controlService()->revoke(
-            $session,
-            $this->identity(),
-            $this->optionalString($this->body(), 'participantUuid', 64),
-        );
+        $participant = $guest !== null
+            ? Services::controlService()->revokeAsCustomerCare(
+                $session,
+                Services::participantService()->findByUuidOrFail($guest->participantUuid),
+            )
+            : Services::controlService()->revoke(
+                $session,
+                $this->identity(),
+                $this->optionalString($this->body(), 'participantUuid', 64),
+            );
 
         return $this->ok([
             'participant' => Presenter::participant($participant),
@@ -132,6 +146,26 @@ class ControlController extends BaseApiController
             'participant' => Presenter::participant($participant),
             'control'     => Services::controlService()->stateFor($session),
         ]);
+    }
+
+    /**
+     * The policy of the person the session belongs to — for AICOUNTLY customer care, who have none of their own:
+     * what that person's computer may do is what it may do, whoever is asking.
+     *
+     * @param array<string, mixed> $session
+     */
+    private function ownerPolicy(array $session): \App\Domain\Policy\EffectivePolicy
+    {
+        $owner = Services::identityResolver()->findById((int) $session['owner_user_id']);
+        if ($owner === null) {
+            throw ApiException::notFound('That Remote session could not be found.');
+        }
+
+        return Services::policyResolver()->resolve(
+            $owner,
+            (string) $session['scope_type'],
+            $session['company_id'] !== null ? (int) $session['company_id'] : null,
+        );
     }
 
     /**

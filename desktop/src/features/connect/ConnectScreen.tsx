@@ -89,7 +89,10 @@ export function ConnectById({ onConnect }: { onConnect: (remoteId: string) => vo
   )
 }
 
-/** Join somebody else's session by the code they read out. */
+/**
+ * Join AICOUNTLY customer care's screen by the code they give (owner's rule, 15 Dec 2026): the only codes
+ * this joins are ones customer care opened from flow.aicountly.org; the server refuses any other.
+ */
 export function HelpSomeone({ onJoin }: { onJoin: (code: string) => void }) {
   const [code, setCode] = useState('')
   const digits = sessionCodeDigits(code)
@@ -98,10 +101,10 @@ export function HelpSomeone({ onJoin }: { onJoin: (code: string) => void }) {
   return (
     <section className="card" aria-labelledby="help-someone-title">
       <h2 className="card__title" id="help-someone-title">
-        Help someone
+        Join AICOUNTLY customer care
       </h2>
       <p className="card__subtitle">
-        Ask them to open AICountly Remote, go to <strong>Support</strong> and choose <strong>Get a code</strong>, then type the code they read out.
+        When AICOUNTLY customer care want to show you something on their screen, they give you a code. Type it here.
       </p>
 
       <form
@@ -128,7 +131,8 @@ export function HelpSomeone({ onJoin }: { onJoin: (code: string) => void }) {
         </button>
       </form>
       <p className="field__hint" id="help-someone-hint">
-        They let you in, and you ask before you use their mouse and keyboard. They can stop you at any time.
+        Only codes from AICOUNTLY customer care work here. To connect to somebody else, use their Remote ID on Home,
+        or your Contacts or Favourites.
       </p>
     </section>
   )

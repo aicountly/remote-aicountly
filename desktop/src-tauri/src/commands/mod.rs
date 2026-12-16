@@ -621,6 +621,14 @@ pub fn request_permission(
     Ok(agent.permissions())
 }
 
+/// Quit and start the app again. macOS applies a Screen Recording grant only
+/// to a process started after it, and closing the window only hides it, so
+/// "quit and reopen" needs a button that really does both.
+#[tauri::command]
+pub fn relaunch_app(app: tauri::AppHandle) {
+    app.restart();
+}
+
 /// Put each monitor's name on the monitor itself for a few seconds, so the
 /// person choosing which one they share can see which is which.
 ///

@@ -9,6 +9,7 @@ import { initAnalytics, trackRouterPageViews } from './utils/analytics'
 import { initEstateAnalytics, recordEstateRouterPageViews } from './analytics/estateAnalytics'
 import { stashDesktopSignInReturnPath } from './features/desktop/returnPath'
 import { captureDesktopHandoff } from './auth/desktopHandoff'
+import { captureCustomerCareHandoff } from './auth/customerCareHandoff'
 
 import './styles/tokens.css'
 import './styles/base.css'
@@ -23,6 +24,9 @@ import './company-access/company-access.css'
 // The desktop application's sign-in hand-off leaves the address before
 // analytics or the router can see it — see auth/desktopHandoff.ts.
 captureDesktopHandoff(window.location)
+
+// AICOUNTLY customer care's guest credential from flow.aicountly.org, likewise — see auth/customerCareHandoff.ts.
+captureCustomerCareHandoff(window.location)
 
 // Before AuthProvider's redirect effect can ever run — see returnPath.ts.
 stashDesktopSignInReturnPath(window.location)

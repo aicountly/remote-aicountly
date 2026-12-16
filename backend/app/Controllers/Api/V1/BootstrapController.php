@@ -39,7 +39,7 @@ class BootstrapController extends BaseApiController
         $identity  = $this->identity();
         $twoStep   = $this->context()->twoStep() ?? Services::twoStep()->currentStanding($identity);
 
-        if ($twoStep->blocksRequest()) {
+        if (Services::remoteConfig()->twoStepWholeAccount && $twoStep->blocksRequest()) {
             return $this->ok($this->lockedBootstrap($twoStep));
         }
 
@@ -173,13 +173,16 @@ class BootstrapController extends BaseApiController
         ];
     }
 
-    /** @return array{enabled: bool, sessionVerified: bool, verifiedUntil: ?string} */
+    /** @return array{enabled: bool, sessionVerified: bool, verifiedUntil: ?string, wholeAccount: bool} */
     private function twoStepSummary(TwoStepStanding $twoStep): array
     {
         return [
             'enabled'         => $twoStep->enabled,
             'sessionVerified' => $twoStep->sessionVerified(),
             'verifiedUntil'   => $twoStep->sessionVerified() ? Clock::iso($twoStep->verifiedUntil) : null,
+            // Whether the web must ask for the code before showing anything.
+            // False unless the deployment locks the whole account.
+            'wholeAccount'    => Services::remoteConfig()->twoStepWholeAccount,
         ];
     }
 

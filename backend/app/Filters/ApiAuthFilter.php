@@ -126,7 +126,12 @@ class ApiAuthFilter implements FilterInterface
         }
         $context->setTwoStep($standing);
 
-        if ($standing->blocksRequest() && ! in_array('allow-unverified', $modes, true)) {
+        // Only when the deployment asks for the whole account to be locked.
+        // Otherwise two-step guards unattended access alone, inside the
+        // services that grant it (`TwoStepService::requireVerified`).
+        if (Services::remoteConfig()->twoStepWholeAccount
+            && $standing->blocksRequest()
+            && ! in_array('allow-unverified', $modes, true)) {
             return $this->twoStepRequired();
         }
 

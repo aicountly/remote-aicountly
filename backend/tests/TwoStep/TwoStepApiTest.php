@@ -91,7 +91,12 @@ final class TwoStepApiTest extends RemoteTestCase
         $this->assertNotNull($status['confirmedAt']);
         $this->assertSame($confirmed['verifiedUntil'], $status['verifiedUntil']);
 
-        // Another browser — no token — is asked, and gets nothing else.
+        // Another browser — no token — is not verified. By default it still reads the person's history (the code
+        // guards unattended access only); with the whole-account lock on, it is asked and gets nothing else.
+        $this->dataOf($this->getJson($headers, 'sessions/history'));
+        $this->configureRemote(static function (RemoteConfig $config): void {
+            $config->twoStepWholeAccount = true;
+        });
         $this->assertSame('TWO_STEP_REQUIRED', $this->errorOf($this->getJson($headers, 'sessions/history'), 403));
         $this->assertFalse($this->dataOf($this->getJson($headers, 'me/two-step'))['sessionVerified']);
 
@@ -325,6 +330,10 @@ final class TwoStepApiTest extends RemoteTestCase
 
     public function testAPersonWithItOnGetsOnlyTheTwoStepRoutesAndBootstrapUntilThisBrowserPassesIt(): void
     {
+        // Only when the deployment locks the whole account; by default two-step guards unattended access alone.
+        $this->configureRemote(static function (RemoteConfig $config): void {
+            $config->twoStepWholeAccount = true;
+        });
         $meera   = $this->makeIdentity('Meera');
         $company = $this->makeCompany(481, 'ABC Private Limited');
         $this->grantCompanyAccess($meera, $company);
@@ -349,7 +358,7 @@ final class TwoStepApiTest extends RemoteTestCase
 
         // Let through: bootstrap — saying it must ask, and nothing of hers — the two-step routes, the sign-in check.
         $locked = $this->dataOf($this->getJson($headers, 'bootstrap'));
-        $this->assertSame(['enabled' => true, 'sessionVerified' => false, 'verifiedUntil' => null], $locked['twoStep']);
+        $this->assertSame(['enabled' => true, 'sessionVerified' => false, 'verifiedUntil' => null, 'wholeAccount' => true], $locked['twoStep']);
         $this->assertSame('Meera', $locked['user']['displayName']);
         $this->assertSame([], $locked['companies']);
         $this->assertSame([], $locked['recentSessions']);
@@ -376,17 +385,41 @@ final class TwoStepApiTest extends RemoteTestCase
         $this->assertFalse($this->dataOf($this->getJson($verified, 'bootstrap'))['twoStep']['sessionVerified']);
     }
 
+    public function testByDefaultOnlyUnattendedAccessAsksForTheCode(): void
+    {
+        $meera   = $this->makeIdentity('Meera');
+        $owner   = $this->makeIdentity('Owner');
+        $this->makeSession($meera, 'PERSONAL', null, ['issueSummary' => 'The March figures']);
+        $this->turnOnTwoStep($meera);
+        $headers = $this->withToken($this->asPerson($meera), null);
+
+        // Signing in, her devices, her history, contacts and an ordinary request: no code asked.
+        $this->dataOf($this->getJson($headers, 'sessions/history'));
+        $this->dataOf($this->getJson($headers, 'devices'));
+        $full = $this->dataOf($this->getJson($headers, 'bootstrap'));
+        $this->assertSame(['enabled' => true, 'sessionVerified' => false, 'verifiedUntil' => null, 'wholeAccount' => false], $full['twoStep']);
+        $this->assertCount(1, $full['recentSessions']);
+
+        // Asking for unattended access still needs it, and says what for.
+        $computer = $this->enrolDevice($owner, null, ['deviceName' => 'Owner laptop']);
+        $response = $this->postJson($headers, 'unattended-access', ['remoteId' => (string) $computer['device']['remote_id']]);
+        $this->assertSame('TWO_STEP_REQUIRED', $this->errorOf($response, 403));
+        $this->assertSame('UNATTENDED_CONNECT', $this->body($response)['error']['details']['purpose']);
+    }
     public function testSomebodyWithoutItIsUnaffectedAndBootstrapSaysItIsOff(): void
     {
         $sam     = $this->makeIdentity('Sam');
         $headers = $this->asPerson($sam);
 
         $this->dataOf($this->getJson($headers, 'sessions/history'));
-        $this->assertSame(['enabled' => false, 'sessionVerified' => false, 'verifiedUntil' => null], $this->dataOf($this->getJson($headers, 'bootstrap'))['twoStep']);
+        $this->assertSame(['enabled' => false, 'sessionVerified' => false, 'verifiedUntil' => null, 'wholeAccount' => false], $this->dataOf($this->getJson($headers, 'bootstrap'))['twoStep']);
     }
 
     public function testNothingAboutAnotherPersonIsReachable(): void
     {
+        $this->configureRemote(static function (RemoteConfig $config): void {
+            $config->twoStepWholeAccount = true;
+        });
         $meera = $this->makeIdentity('Meera');
         $ravi  = $this->makeIdentity('Ravi');
         $mine  = $this->turnOnTwoStep($meera);

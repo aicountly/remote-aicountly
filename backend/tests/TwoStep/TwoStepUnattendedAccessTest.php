@@ -162,7 +162,11 @@ final class TwoStepUnattendedAccessTest extends RemoteTestCase
 
         // A browser that has not passed two-step verification at all (no token): still allowed.
         $unverified = ['Authorization' => $this->asPerson($owner)['Authorization']];
-        $this->assertSame('TWO_STEP_REQUIRED', $this->errorOf($this->getJson($unverified, "devices/{$uuid}"), 403), 'other device routes are behind the gate');
+        $this->dataOf($this->getJson($unverified, "devices/{$uuid}"));
+        $this->configureRemote(static function (\Config\Remote $config): void {
+            $config->twoStepWholeAccount = true;
+        });
+        $this->assertSame('TWO_STEP_REQUIRED', $this->errorOf($this->getJson($unverified, "devices/{$uuid}"), 403), 'with the whole-account lock on, other device routes are behind the gate');
         $off = $this->dataOf($this->postJson($unverified, "devices/{$uuid}/unattended/disable"));
         $this->assertFalse($off['device']['unattendedAccessEnabled']);
 

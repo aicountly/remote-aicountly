@@ -23,6 +23,9 @@ use Tests\Support\RemoteTestCase;
  */
 final class FileTransferTest extends RemoteTestCase
 {
+    /** Joins by code to put a viewer in a session; the customer-care-only rule is CustomerCareTest's. */
+    protected bool $codesForCustomerCareOnly = false;
+
     /**
      * A session with two admitted participants — the shape every transfer test
      * needs.

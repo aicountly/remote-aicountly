@@ -166,7 +166,14 @@ computers.
 
 **What it protects.**
 
-* For a person who has it on, **every signed-in API call** is refused with
+* **By default it guards unattended access only** (owner's rule, 15 Dec 2026):
+  signing in, contacts, devices, favourites, support and ordinary requests
+  never ask for the code, and bootstrap carries the person's data with
+  `twoStep: {enabled, sessionVerified, verifiedUntil, wholeAccount: false}`.
+  A refusal from unattended access names its `purpose`, and the web asks in a
+  dialog that can be cancelled. `remote.twoStepWholeAccount = true` restores
+  the whole-account lock described in the next point.
+* With `remote.twoStepWholeAccount` on, for a person who has it on, **every signed-in API call** is refused with
   `403 TWO_STEP_REQUIRED` until the browser making it has passed the step. The
   check is in `ApiAuthFilter`, straight after the portal says who the caller
   is, so a route added later is covered without anybody remembering to. The

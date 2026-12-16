@@ -30,6 +30,8 @@ class ParticipantService
     public const ROLE_SUPPORT = 'SUPPORT_TECHNICIAN';
     public const ROLE_OBSERVER = 'OBSERVER';
     public const ROLE_GUEST   = 'GUEST';
+    /** AICOUNTLY customer care, connected from flow.aicountly.org: no Remote account, Flow vouches for them. */
+    public const ROLE_CUSTOMER_CARE = 'CUSTOMER_CARE';
     /** A person's own desktop app, input-only, serving the screen they share from a browser. */
     public const ROLE_COMPANION = 'CONTROL_COMPANION';
 

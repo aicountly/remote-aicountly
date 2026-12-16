@@ -4,6 +4,7 @@ import * as bridge from '../../services/tauri'
 import type { DeviceHistory, HistorySession, SessionSummary } from '../../types/agent'
 import { formatDate } from '../unattended/UnattendedCard'
 import { RecentSessions } from './RecentSessions'
+import { SessionRecordButton } from './SessionRecord'
 
 /** `3725` → `1 h 2 min`; under a minute reads `under a minute`. */
 export function formatDuration(seconds: number | null): string | null {
@@ -108,8 +109,11 @@ export function ComputerHistory({ recent }: { recent: SessionSummary[] }) {
               {(history.outgoing ?? []).map((session) => (
                 <div className="row" key={session.uuid}>
                   <span className="row__label">{describeSession(session)}</span>
-                  <span className="row__value" style={{ fontWeight: 400 }}>
-                    {formatDate(session.startedAt)}
+                  <span className="row__end">
+                    <span className="row__value" style={{ fontWeight: 400 }}>
+                      {formatDate(session.startedAt)}
+                    </span>
+                    <SessionRecordButton session={session} label={describeSession(session)} />
                   </span>
                 </div>
               ))}
@@ -124,8 +128,11 @@ export function ComputerHistory({ recent }: { recent: SessionSummary[] }) {
               {history.sessions.map((session) => (
                 <div className="row" key={session.uuid}>
                   <span className="row__label">{describeSession(session)}</span>
-                  <span className="row__value" style={{ fontWeight: 400 }}>
-                    {formatDate(session.startedAt)}
+                  <span className="row__end">
+                    <span className="row__value" style={{ fontWeight: 400 }}>
+                      {formatDate(session.startedAt)}
+                    </span>
+                    <SessionRecordButton session={session} label={describeSession(session)} />
                   </span>
                 </div>
               ))}

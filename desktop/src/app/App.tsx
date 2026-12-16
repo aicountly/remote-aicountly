@@ -599,6 +599,40 @@ export default function App() {
   const needsScreenRecording =
     about?.platform === 'macOS' && permissions !== null && !isUsable(permissions.screen_capture)
 
+  // A Mac banner asks the person to switch something on in System Settings and
+  // come back. Coming back has to be noticed: the permissions were read once
+  // at start, so a grant made meanwhile left both banners up for good. While
+  // either is showing they are read again whenever the window is looked at,
+  // and every few seconds while it stays in view.
+  const waitingForMacPermission = needsAccessibility || needsScreenRecording
+  useEffect(() => {
+    if (!waitingForMacPermission) return
+
+    const recheck = () => {
+      if (document.visibilityState !== 'visible') return
+      void bridge
+        .getPermissions()
+        .then(setPermissions)
+        .catch(() => undefined)
+    }
+
+    document.addEventListener('visibilitychange', recheck)
+    window.addEventListener('focus', recheck)
+    const timer = setInterval(recheck, 3_000)
+
+    return () => {
+      document.removeEventListener('visibilitychange', recheck)
+      window.removeEventListener('focus', recheck)
+      clearInterval(timer)
+    }
+  }, [waitingForMacPermission])
+
+  const relaunch = useCallback(() => {
+    void bridge.relaunchApp().catch((caught) => {
+      setError(bridge.describeError(caught, 'AICountly Remote could not restart. Quit it from the menu bar and open it again.'))
+    })
+  }, [])
+
   // Something is waiting on the person at this computer: somebody asking to
   // control it, somebody waiting to be let in, a link from the browser to
   // confirm. Each is a card with its buttons at the bottom, and on the Remote
@@ -895,7 +929,7 @@ export default function App() {
                   busy={busy}
                 />
               )}
-              <HelpSomeone onJoin={(code) => openPortal(`/join?code=${code}`, 'support', 'Join with a code')} />
+              <HelpSomeone onJoin={(code) => openPortal(`/join?code=${code}`, 'support', 'Join AICOUNTLY customer care')} />
             </SupportPage>
           ) : screen === 'unattended' ? (
             <div className="ws-page">
@@ -930,13 +964,19 @@ export default function App() {
                 }}
                 onConfigChange={setConfig}
                 onSignOut={!signedOut && !workspaceSignIn ? signOutOfApp : undefined}
+                onTwoStep={!signedOut ? () => openPortal('/settings#two-step', null, 'Two-step verification') : undefined}
                 busy={busy}
               />
             </div>
           ) : (
             <>
               {needsScreenRecording && canHost ? (
-                <ScreenRecordingNotice computerName={computerName} onOpen={openScreenRecording} busy={busy} />
+                <ScreenRecordingNotice
+                  computerName={computerName}
+                  onOpen={openScreenRecording}
+                  onRelaunch={session ? undefined : relaunch}
+                  busy={busy}
+                />
               ) : null}
 
               <HomePage

@@ -31,6 +31,37 @@ export function connectPath(remoteId: string, mode: ConnectMode = 'CONTROL'): st
   return `/connect?remoteId=${digits}&mode=${mode}&go=1`
 }
 
+/**
+ * How often a list of computers is read again while it is on screen. A
+ * computer counts as offline three minutes after its last heartbeat (once a
+ * minute), so a list read once and left open was wrong within minutes — the
+ * owner's Mac showed "Offline" on this window while it sat online beside it.
+ */
+export const LIST_REFRESH_MS = 30_000
+
+/**
+ * Read a list again when the window is looked at again, and every
+ * {@link LIST_REFRESH_MS} while it stays in view. Nothing is read while the
+ * window is hidden: nobody is looking, and the next look reads it at once.
+ */
+export function useLiveRefresh(reload: () => void, everyMs: number = LIST_REFRESH_MS): void {
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === 'visible') reload()
+    }
+
+    document.addEventListener('visibilitychange', again)
+    window.addEventListener('focus', again)
+    const timer = setInterval(again, everyMs)
+
+    return () => {
+      document.removeEventListener('visibilitychange', again)
+      window.removeEventListener('focus', again)
+      clearInterval(timer)
+    }
+  }, [reload, everyMs])
+}
+
 /** The owner's saved Remote IDs; `null` while loading, and the reason if they could not be read. */
 export function useFavourites(): { favourites: Favourite[] | null; failed: boolean; reload: () => void } {
   const [favourites, setFavourites] = useState<Favourite[] | null>(null)
@@ -47,6 +78,7 @@ export function useFavourites(): { favourites: Favourite[] | null; failed: boole
   }, [])
 
   useEffect(() => reload(), [reload])
+  useLiveRefresh(reload)
 
   return { favourites, failed, reload }
 }
@@ -67,6 +99,7 @@ export function useComputers(): { computers: OwnComputers | null; failed: boolea
   }, [])
 
   useEffect(() => reload(), [reload])
+  useLiveRefresh(reload)
 
   return { computers, failed, reload }
 }
@@ -533,7 +566,7 @@ export function SupportPage({ children, onRequests }: { children: ReactNode; onR
       <PageHead
         eyebrow="Workspace"
         title="Support"
-        lead="One-off help with a session code, for somebody who does not have your Remote ID, and your support requests."
+        lead="Help from AICOUNTLY customer care: give them a code to see your screen, or join theirs. To connect to anybody else, use Home, Contacts or Favourites."
         aside={
           <button type="button" className="btn btn--secondary" onClick={onRequests}>
             Support requests

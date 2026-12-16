@@ -112,6 +112,7 @@ final class SessionAddresses
             $kind = match (true) {
                 $isDevice && (string) $row['participant_role'] === ParticipantService::ROLE_COMPANION => 'CONTROL_APP',
                 $isDevice                                                                              => 'COMPUTER',
+                (string) $row['participant_role'] === ParticipantService::ROLE_CUSTOMER_CARE              => 'CUSTOMER_CARE',
                 $row['user_id'] === null                                                               => 'GUEST',
                 default                                                                                => 'PERSON',
             };

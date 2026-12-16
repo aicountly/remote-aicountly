@@ -93,8 +93,79 @@ class ControlService
             );
         }
 
-        $requester = $this->requireParticipant($session, $identity);
+        return $this->requestFor($session, $this->requireParticipant($session, $identity), $identity->id, 'USER');
+    }
 
+    /**
+     * AICOUNTLY customer care, connected from Flow, asks the person at the machine for control.
+     *
+     * They have no Remote account, so no permission of their own to check: Flow vouched for them when they
+     * joined, and the person at the computer admitted them and still decides here, exactly as for anybody.
+     * What the computer's owner's policy forbids stays forbidden.
+     *
+     * @param  array<string, mixed> $session
+     * @param  array<string, mixed> $participant the caller's own row, from their guest credential
+     * @return array<string, mixed>
+     */
+    public function requestAsCustomerCare(array $session, array $participant, EffectivePolicy $ownerPolicy): array
+    {
+        if (! SessionStatus::isLive((string) $session['status'])) {
+            throw ApiException::conflict('SESSION_ALREADY_ENDED', 'This Remote session has already finished.');
+        }
+
+        $this->assertCustomerCare($session, $participant);
+
+        if (! $ownerPolicy->allowRemoteControl) {
+            throw ApiException::forbidden(
+                'REMOTE_CONTROL_NOT_ALLOWED',
+                'Remote control is not enabled for this computer.',
+                ['restrictions' => $ownerPolicy->restrictions],
+            );
+        }
+
+        return $this->requestFor($session, $participant, null, 'GUEST');
+    }
+
+    /**
+     * Customer care stopping their own control. As for anybody: no permission is needed to stop.
+     *
+     * @param  array<string, mixed> $session
+     * @param  array<string, mixed> $participant
+     * @return array<string, mixed>
+     */
+    public function revokeAsCustomerCare(array $session, array $participant): array
+    {
+        $this->assertCustomerCare($session, $participant);
+
+        $target = $this->currentController((int) $session['id']);
+        if ($target === null || (int) $target['id'] !== (int) $participant['id']) {
+            throw ApiException::conflict('CONTROL_NOT_ACTIVE', 'You are not controlling this computer.');
+        }
+
+        return $this->applyEnd($session, $target, self::STATE_REVOKED, EventType::CONTROL_REVOKED, null, 'GUEST', ['by' => 'CONTROLLER']);
+    }
+
+    /**
+     * @param array<string, mixed> $session
+     * @param array<string, mixed> $participant
+     */
+    private function assertCustomerCare(array $session, array $participant): void
+    {
+        if ((int) $participant['session_id'] !== (int) $session['id']
+            || (string) $participant['participant_role'] !== ParticipantService::ROLE_CUSTOMER_CARE) {
+            throw ApiException::forbidden('CONTROL_REQUEST_DENIED', 'Only AICOUNTLY customer care can ask for control as a guest.');
+        }
+    }
+
+    /**
+     * The request itself, once who is asking is settled.
+     *
+     * @param  array<string, mixed> $session
+     * @param  array<string, mixed> $requester
+     * @return array<string, mixed>
+     */
+    private function requestFor(array $session, array $requester, ?int $actorUserId, string $actorType): array
+    {
         if (! in_array((string) $requester['status'], ['APPROVED', 'JOINED'], true)) {
             throw ApiException::forbidden(
                 'AWAITING_APPROVAL',
@@ -137,8 +208,8 @@ class ControlService
         $this->audit->record(
             $session,
             EventType::CONTROL_REQUESTED,
-            $identity->id,
-            'USER',
+            $actorUserId,
+            $actorType,
             (int) $updated['id'],
             (string) $updated['uuid'],
             ['hostParticipantUuid' => (string) $host['uuid']],

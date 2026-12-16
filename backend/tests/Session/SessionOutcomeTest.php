@@ -351,6 +351,39 @@ final class SessionOutcomeTest extends RemoteTestCase
         $this->assertStringNotContainsString('198.51.100.7', json_encode($this->historyRow($helper, $uuid), JSON_THROW_ON_ERROR));
     }
 
+    public function testTheDesktopAppReadsTheSecurityRecordOfASessionInItsHistory(): void
+    {
+        [, $device, $remoteId] = $this->onlineComputer('Meera', 'Office PC');
+        [, $strangerPc]        = $this->onlineComputer('Kiran', 'Kiran PC');
+        $helper                = $this->makeIdentity('Arjun');
+
+        $asked = $this->dataOf($this->connect($helper, $remoteId, 'VIEW'), 201);
+        $uuid  = (string) $asked['session']['uuid'];
+        $this->dataOf($this->postJson($this->asDevice($device), "devices/me/requests/{$uuid}/accept"));
+        $this->dataOf($this->postJson($this->asDevice($device), "devices/me/sessions/{$uuid}/join"));
+        $this->db->table('remote_participants')->where('uuid', $asked['participant']['uuid'])->update(['ip' => '198.51.100.7']);
+
+        // The owner's computer: every address, whose each is, and the timeline.
+        $record = $this->dataOf($this->getJson($this->asDevice($device), "devices/me/sessions/{$uuid}/record"));
+        $this->assertSame($uuid, $record['sessionUuid']);
+        $byKind = array_column($record['addresses'], null, 'kind');
+        $this->assertSame('198.51.100.7', $byKind['PERSON']['ip']);
+        $this->assertSame('Arjun', $byKind['PERSON']['name']);
+        $this->assertTrue($byKind['COMPUTER']['isYours']);
+        $this->assertContains('REMOTE_ACCESS_REQUESTED', array_column($record['events'], 'eventType'));
+
+        // A computer of somebody who had nothing to do with it: the same 404 as no session at all.
+        $this->assertSame('NOT_FOUND', $this->errorOf($this->getJson($this->asDevice($strangerPc), "devices/me/sessions/{$uuid}/record"), 404));
+        $this->assertSame('NOT_FOUND', $this->errorOf(
+            $this->getJson($this->asDevice($device), 'devices/me/sessions/' . \App\Domain\Support\Ids::uuid4() . '/record'),
+            404,
+        ));
+
+        // Not for a person's browser, nor anybody not signed in.
+        $this->getJson($this->asPerson($helper), "devices/me/sessions/{$uuid}/record")->assertStatus(401);
+        $this->getJson([], "devices/me/sessions/{$uuid}/record")->assertStatus(401);
+    }
+
     public function testOrganisationWideHistoryDoesNotOpenTheAddresses(): void
     {
         $host    = $this->makeIdentity('Meera');

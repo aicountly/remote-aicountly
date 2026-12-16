@@ -42,7 +42,7 @@ describe('GetHelp', () => {
     render(<GetHelp {...props({ onStart })} />)
 
     expect(screen.getByText(/they see your screen/i)).toBeInTheDocument()
-    expect(screen.getByText(/only give the code to somebody you know/i)).toBeInTheDocument()
+    expect(screen.getByText(/only AICOUNTLY customer care can connect with this code/i)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Get a code' }))
     expect(onStart).toHaveBeenCalledOnce()
@@ -83,13 +83,13 @@ describe('GetHelp', () => {
    * menu is; and a code that can only be read aloud cannot be sent in a
    * message, which is how most people would rather send nine digits.
    */
-  it('says where the helper types the code, and lets it be copied', async () => {
+  it('says the code is for AICOUNTLY customer care on Flow, and lets it be copied', async () => {
     const user = userEvent.setup()
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
 
     render(<GetHelp {...props({ help: HELP, hosting: true, remoteAddress: 'remote.aicountly.com' })} />)
 
-    expect(screen.getByText('remote.aicountly.com')).toBeInTheDocument()
+    expect(screen.getByText(/Give it to AICOUNTLY customer care\. They connect from flow\.aicountly\.org/)).toBeInTheDocument()
     expect(screen.getByText(/stops working when you end the session/i)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Copy code' }))

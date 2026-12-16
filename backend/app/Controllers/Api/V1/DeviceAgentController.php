@@ -7,6 +7,7 @@ namespace App\Controllers\Api\V1;
 use App\Controllers\BaseApiController;
 use App\Domain\Device\DeviceHistory;
 use App\Domain\Device\DevicePrincipal;
+use App\Domain\Session\SessionAddresses;
 use App\Domain\Support\ApiException;
 use App\Domain\Support\Presenter;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -494,6 +495,38 @@ class DeviceAgentController extends BaseApiController
             'waiting' => array_map([Presenter::class, 'hostedParticipant'], $result['waiting']),
             'joined'  => array_map([Presenter::class, 'hostedParticipant'], $result['joined']),
         ]);
+    }
+
+    /**
+     * `GET /devices/me/sessions/{uuid}/record` — `{sessionUuid, addresses, notRecorded, note, events}`
+     *
+     * The security record of one session in the history this computer shows (its owner's connections and
+     * connections to it): every network address involved and whose each is, and the session's timeline. The
+     * same rule as `GET /sessions/{uuid}/addresses`: only a session this computer's owner took part in, or
+     * one with a computer of theirs; anything else is the same 404 as a session that does not exist.
+     */
+    public function sessionRecord(string $uuid): ResponseInterface
+    {
+        $principal = $this->context()->requireDevice();
+        $principal->assertScope(DevicePrincipal::SCOPE_MANAGE);
+
+        $device  = Services::deviceService()->findByUuidOrFail($principal->deviceUuid);
+        $ownerId = $device['user_id'] === null ? null : (int) $device['user_id'];
+        $session = Services::sessionService()->findByUuid($uuid);
+
+        $addresses = new SessionAddresses(db_connect());
+        if ($ownerId === null || $session === null || ! $addresses->mayRead($session, $ownerId)) {
+            throw ApiException::notFound('That Remote session could not be found.');
+        }
+
+        return $this->ok(
+            ['sessionUuid' => (string) $session['uuid']]
+            + $addresses->for($session, $ownerId)
+            + ['events' => array_map(
+                static fn (array $row) => Presenter::event($row),
+                Services::sessionService()->events((int) $session['id']),
+            )],
+        );
     }
 
     /** `POST /devices/me/sessions/{uuid}/participants/{participantUuid}/admit` — `{participant}` */

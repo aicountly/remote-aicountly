@@ -204,6 +204,17 @@ class Remote extends BaseConfig
      */
     public int $twoStepStepUpSeconds = 600;
 
+    /**
+     * Whether two-step verification locks the whole account until it is
+     * passed (every signed-in page and call), or only guards unattended
+     * access — asking for it, accepting it, switching it on and connecting
+     * with it. Off by default: the owner's rule (15 Dec 2026) is that signing
+     * in, contacts, devices, support and ordinary requests never ask for the
+     * code; unattended access always does, through `TwoStepService::requireVerified`.
+     * Env `remote.twoStepWholeAccount`.
+     */
+    public bool $twoStepWholeAccount = false;
+
     /** Wrong codes in a row before verification is locked, and for how long. */
     public int $twoStepMaxFailures = 5;
     public int $twoStepLockoutSeconds = 900;
@@ -368,6 +379,24 @@ class Remote extends BaseConfig
      */
     public array $supportTechnicianUserIds = [];
 
+    /**
+     * AICOUNTLY customer care, from flow.aicountly.org (owner's rule, 15 Dec 2026).
+     *
+     * A code from Remote's Support menu is for customer care only, and customer care connects to it from
+     * Flow — anybody with access to Flow, and nobody else. Flow's server proves each request with this key
+     * (`X-Flow-Service-Key`, `POST /flow/join` and `/flow/share`); it never reaches a browser. Empty: those
+     * routes refuse every request, and codes cannot be joined at all except one customer care opened.
+     */
+    public string $flowServiceKey = '';
+
+    /**
+     * Whether a session code may be joined from Remote (the app, or the web's "Join with a code") only when
+     * AICOUNTLY customer care opened it from Flow ("Help someone"). On: every other code — a Support code a
+     * customer reads out — is for customer care, who connect to it from Flow. People connect to each other
+     * by Remote ID, Contacts and Favourites. Off restores joining any code, as before 15 Dec 2026.
+     */
+    public bool $codesForCustomerCareOnly = true;
+
     /** Origins allowed to call this API cross-origin (§29). */
     public array $corsAllowedOrigins = [];
 
@@ -376,6 +405,8 @@ class Remote extends BaseConfig
         parent::__construct();
 
         $this->appUrl    = rtrim($this->envString('remote.appUrl', $this->appUrl), '/');
+        $this->flowServiceKey = $this->envString('remote.flowServiceKey', '');
+        $this->codesForCustomerCareOnly = $this->envBool('remote.codesForCustomerCareOnly', $this->codesForCustomerCareOnly);
         $this->signalUrl = rtrim($this->envString('remote.signalUrl', $this->signalUrl), '/');
 
         $this->contextSecret        = $this->envString('remote.contextSecret', '');
@@ -410,6 +441,7 @@ class Remote extends BaseConfig
         $this->twoStepStepUpSeconds          = max(60, min($this->twoStepSessionLifetimeSeconds, $this->envInt('remote.twoStepStepUpSeconds', $this->twoStepStepUpSeconds)));
         $this->twoStepMaxFailures            = max(1, $this->envInt('remote.twoStepMaxFailures', $this->twoStepMaxFailures));
         $this->twoStepLockoutSeconds         = max(60, $this->envInt('remote.twoStepLockoutSeconds', $this->twoStepLockoutSeconds));
+        $this->twoStepWholeAccount           = $this->envBool('remote.twoStepWholeAccount', $this->twoStepWholeAccount);
 
         $stun = $this->envList('remote.stunUrls');
         if ($stun !== []) {

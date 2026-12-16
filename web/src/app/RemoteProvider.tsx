@@ -136,7 +136,11 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       // bootstrap that came back holds nothing of the person's, deliberately.
       // Ask for the code at once — the prompt covers everything — and fetch it
       // again once the code is accepted.
-      if (data.twoStep?.enabled && !data.twoStep.sessionVerified) {
+      //
+      // Only when the deployment locks the whole account (`wholeAccount`); by
+      // default two-step guards unattended access alone, and is asked for
+      // there. An older API that does not say is taken to lock it, as it did.
+      if (data.twoStep?.enabled && !data.twoStep.sessionVerified && data.twoStep.wholeAccount !== false) {
         try {
           await requestTwoStep('SESSION')
         } catch {

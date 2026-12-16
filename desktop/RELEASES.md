@@ -26,6 +26,19 @@ One entry per released version, newest first. This file is part of releasing, no
 The build number (`yyyyMMddHHmm`, the commit's time in UTC) still identifies the exact build and is
 shown beside the version in the app. It is no longer what tells releases apart.
 
+## 2.2.0
+
+### What's new
+- Support is now for AICOUNTLY customer care: "Get a code" makes a code that only AICOUNTLY customer care can use, from flow.aicountly.org, and "Join AICOUNTLY customer care" (formerly "Help someone") joins a code customer care gives you to see their screen. To connect to anybody else, use their Remote ID, your Contacts or Favourites.
+- Session history: an info icon on every session opens its security details: every IP address involved (yours, the other person's, each computer's) with whose it is, and the session's timeline (asked, accepted, control allowed, ended, and by whom), to the second.
+- Two-step verification can be turned off, or on, from Settings → Two-step verification, which also shows your recovery codes.
+- On a Mac, the Screen Recording notice has a "Quit and reopen now" button: macOS only applies that permission after the app restarts, and closing the window does not quit it.
+
+### What changed
+- Two-step verification is now asked for only for unattended access: asking for it, accepting it, switching it on and connecting with it. Signing in, Contacts, My devices, Support and ordinary requests no longer ask for the code.
+- My devices, Favourites and Contacts now refresh by themselves: when you come back to the window, and every 30 seconds while it is open. A computer no longer shows "Offline" while it is online.
+- A computer that is in a session now keeps telling AICountly Remote it is online, and a Mac no longer slows the app down while its window is closed (App Nap is off), so it stays "Online" for your other computers and contacts.
+- On a Mac, the Accessibility and Screen Recording notices now disappear as soon as you allow the app in System Settings, without pressing anything.
 ## 2.1.0
 
 ### What's new

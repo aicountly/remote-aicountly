@@ -279,16 +279,20 @@ export default function SessionRoomPage() {
   //   2. does the organisation allow it — the server's effective policy;
   //   3. may this person ask, or answer.
   //
-  // A guest is excluded outright: control belongs to somebody with an
-  // AICOUNTLY identity, an organisation and an audit trail behind them, and the
-  // API refuses a guest token for every one of these routes.
+  // A guest is excluded: control belongs to somebody with an AICOUNTLY identity,
+  // an organisation and an audit trail behind them, and the API refuses a guest
+  // token for these routes. The exception is AICOUNTLY customer care from Flow
+  // (role CUSTOMER_CARE), who may ask; the person at the computer still decides.
   // A control companion (docs/desktop/CONTROL_COMPANION.md) serving *my* screen
   // is not something I request control of: I am the person who grants it.
   const myCompanion = control?.companion != null && control.companion.linkedParticipantUuid === me?.uuid
   const hasControllableHost =
     !myCompanion && (controllableHost !== null || (control?.controllableHostUuid ?? null) !== null)
   const controlAllowedByPolicy = control?.allowRemoteControl === true
-  const canRequestControl = !isGuest && can(PERMISSIONS.CONTROL_REQUEST)
+  // AICOUNTLY customer care joins from Flow as a guest and may ask; any other guest may not. Either way the
+  // person at the computer decides.
+  const isCustomerCare = isGuest && me?.role === 'CUSTOMER_CARE'
+  const canRequestControl = isGuest ? isCustomerCare : can(PERMISSIONS.CONTROL_REQUEST)
   const canAnswerControl = !isGuest && session.isHost && can(PERMISSIONS.CONTROL_ACCEPT)
   // Requests this person can answer. Their own is not one: it used to put a "1" on their own button.
   const pendingControl = askingControl.length
@@ -312,7 +316,7 @@ export default function SessionRoomPage() {
   // this person may ask to control, or a request this person may answer.
   // Never otherwise — §19's rule that a browser host offers no control button.
   const showControlTool =
-    !isGuest &&
+    (!isGuest || isCustomerCare) &&
     controlAllowedByPolicy &&
     ((hasControllableHost && canRequestControl) || (canAnswerControl && pendingControl > 0) || canEnableCompanion)
 
@@ -636,7 +640,9 @@ export default function SessionRoomPage() {
               <div>
                 <p className="approval-queue__name">{participant.displayName}</p>
                 <p className="approval-queue__role">
-                  {participant.role === 'GUEST'
+                  {participant.role === 'CUSTOMER_CARE'
+                    ? 'AICOUNTLY customer care, from flow.aicountly.org,'
+                    : participant.role === 'GUEST'
                     ? `External guest${participant.audit?.email ? ` · ${participant.audit.email}` : ''}`
                     : participant.role === 'SUPPORT_TECHNICIAN'
                       ? 'AICOUNTLY Support'

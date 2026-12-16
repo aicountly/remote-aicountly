@@ -5,6 +5,7 @@ namespace Config;
 use App\Filters\ApiAuthFilter;
 use App\Filters\CorsFilter;
 use App\Filters\DeviceAuthFilter;
+use App\Filters\FlowServiceKeyFilter;
 use App\Filters\OptionalDeviceAuthFilter;
 use App\Filters\RateLimitFilter;
 use App\Filters\SecurityHeadersFilter;
@@ -47,6 +48,7 @@ class Filters extends BaseFilters
         'device-auth'     => DeviceAuthFilter::class,
         'device-auth-optional' => OptionalDeviceAuthFilter::class,
         'remote-context'  => SourceContextFilter::class,
+        'flow-key'        => FlowServiceKeyFilter::class,
         'rate-limit'      => RateLimitFilter::class,
         'remote-cors'     => CorsFilter::class,
         'remote-headers'  => SecurityHeadersFilter::class,

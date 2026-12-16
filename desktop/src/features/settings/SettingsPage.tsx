@@ -26,6 +26,7 @@ export function SettingsPage({
   onSave,
   onConfigChange,
   onSignOut,
+  onTwoStep,
   busy,
 }: {
   config: AgentConfig
@@ -36,6 +37,12 @@ export function SettingsPage({
   onConfigChange?: (config: AgentConfig) => void
   /** Sign out of this app only — offered while somebody is signed in to it. */
   onSignOut?: () => void
+  /**
+   * Opens two-step verification for the signed-in account (the workspace's
+   * Settings, inside this window): turn it on, see recovery codes, or turn it
+   * off. Offered while somebody is signed in.
+   */
+  onTwoStep?: () => void
   busy?: boolean
 }) {
   const [draft, setDraft] = useState(config)
@@ -181,6 +188,21 @@ export function SettingsPage({
       </section>
 
       <VideoCodecSettings onConfigChange={onConfigChange} />
+
+      {onTwoStep ? (
+        <section className="card" aria-labelledby="two-step-title">
+          <h2 className="card__title" id="two-step-title">
+            Two-step verification
+          </h2>
+          <p className="card__subtitle">
+            A code from your authenticator app, asked only for unattended access: asking for it, accepting it,
+            switching it on and connecting with it. Signing in, contacts and ordinary requests never ask for it.
+          </p>
+          <button type="button" className="btn btn--secondary" onClick={onTwoStep} disabled={busy}>
+            Turn on, turn off or see recovery codes
+          </button>
+        </section>
+      ) : null}
 
       {onSignOut ? (
         <section className="card" aria-labelledby="sign-out-title">

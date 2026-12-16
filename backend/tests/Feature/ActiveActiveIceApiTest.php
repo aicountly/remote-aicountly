@@ -28,6 +28,9 @@ use Tests\Support\RemoteTestCase;
  */
 final class ActiveActiveIceApiTest extends RemoteTestCase
 {
+    /** Joins by code to put a viewer in a session; the customer-care-only rule is CustomerCareTest's. */
+    protected bool $codesForCustomerCareOnly = false;
+
     use FeatureTestTrait;
 
     private FakeIdentityResolver $identities;

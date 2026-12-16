@@ -23,7 +23,8 @@ import UnattendedPeopleDialog from './UnattendedPeopleDialog'
 import DeviceHistory from './DeviceHistory'
 import TwoStepSetupLink from '../twoStep/TwoStepSetupLink'
 import type { DeviceListing, RemoteDevice, TwoStepStatus } from '../../types/remote'
-import { PERMISSIONS } from '../../types/remote'
+import { PERMISSIONS } from '../../types/remote'
+import { useLiveTick } from '../../app/useLiveTick'
 
 /**
  * Registered computers (§52).
@@ -190,6 +191,24 @@ export default function DevicesPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // Online and offline change while the page is open. Read again quietly — no spinner, and a
+  // failure keeps what is shown — on a look and every half minute.
+  const tick = useLiveTick()
+  useEffect(() => {
+    if (tick === 0) return
+    let live = true
+    const scope = personal ? null : companyId
+    const quiet = appliedSearch === '' ? fetchDevices(scope) : fetchDevices(scope, appliedSearch)
+    quiet.then(
+      (next) => live && setListing(next),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the tick alone triggers it
+  }, [tick])
 
   useEffect(() => {
     if (askedFor === null || listing === null) return
