@@ -285,6 +285,7 @@ pub fn run() {
             commands::portal_sign_out,
             commands::about,
             commands::show_log_folder,
+            commands::access::refresh_from_server,
             commands::access::reveal_temporary_password,
             commands::access::regenerate_temporary_password,
             commands::access::update_access,

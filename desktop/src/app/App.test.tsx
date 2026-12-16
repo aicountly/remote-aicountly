@@ -145,6 +145,7 @@ function answers(table: Record<string, Answer>) {
     open_manage_profile: undefined,
     help_participants: { waiting: [], joined: [] },
     browser_sign_in_status: { phase: 'idle', intent: 'sign_in', message: null },
+    refresh_from_server: undefined,
     ...table,
   }
 
@@ -529,6 +530,29 @@ describe('the window', () => {
       .map((button) => button.textContent)
     expect(labels.indexOf('Contacts')).toBe(labels.indexOf('Favourites') + 1)
     expect(labels.indexOf('Session history')).toBe(labels.indexOf('Contacts') + 1)
+  })
+
+  /**
+   * Unattended access is switched on in the portal, inside this window, and the Unattended access screen shows
+   * what the app last read from the server. It read once a minute, so coming back straight away showed OFF.
+   */
+  it('reads this computer from the server again on leaving a portal page and on opening Unattended access', async () => {
+    answers({ get_state: state({ status: 'online' }) })
+    render(<App />)
+    const refreshes = () => core.invoke.mock.calls.filter(([name]) => name === 'refresh_from_server').length
+
+    await userEvent.click(await tab('Contacts'))
+    await waitFor(() => expect(core.invoke).toHaveBeenCalledWith('portal_show', expect.anything()))
+    expect(refreshes()).toBe(0)
+
+    // Back from the portal: read now.
+    await userEvent.click(await tab('Home'))
+    await waitFor(() => expect(refreshes()).toBe(1))
+
+    // Opening Unattended access reads now too.
+    await userEvent.click(await tab('Unattended access'))
+    await waitFor(() => expect(refreshes()).toBe(2))
+    expect(await screen.findByRole('heading', { name: 'Unattended access' })).toBeInTheDocument()
   })
 
   it('keeps every page in the menu, with Support and Settings under Workspace tools', async () => {

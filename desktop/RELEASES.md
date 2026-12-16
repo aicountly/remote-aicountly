@@ -26,6 +26,14 @@ One entry per released version, newest first. This file is part of releasing, no
 The build number (`yyyyMMddHHmm`, the commit's time in UTC) still identifies the exact build and is
 shown beside the version in the app. It is no longer what tells releases apart.
 
+## 2.2.1
+
+### What's new
+- Unattended access shows its new setting straight away. After you switch it on (or off) on the Computers page, the Unattended access screen says so as soon as you open it, instead of up to a minute later.
+
+### What changed
+- Fixed: after switching unattended access on and moving to another page, the Unattended access screen still said OFF until the app's next check with AICOUNTLY Remote, up to a minute later. Unattended access had been on the whole time. The app now checks again when you leave a web page inside it and when you open Unattended access. Switching it on or off on remote.aicountly.com, from any computer, also tells this computer at once, which works with older versions of the app as well.
+
 ## 2.2.0
 
 ### What's new

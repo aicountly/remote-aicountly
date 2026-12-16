@@ -74,6 +74,17 @@ const HELP_START_TIMEOUT_MS = 30_000
 export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
   const [state, setState] = useState<AgentState | null>(null)
+
+  // Unattended access (and a computer's access settings) are switched in the portal, inside this window, but
+  // this window shows what the app last read from the server, and it reads once a minute. Leaving a portal page,
+  // or opening Unattended access, asks it to read now, so a switch just made does not show as the old value.
+  const previousScreen = useRef<Screen>(screen)
+  useEffect(() => {
+    const leftThePortal = previousScreen.current === 'portal' && screen !== 'portal'
+    previousScreen.current = screen
+
+    if (leftThePortal || screen === 'unattended') void bridge.refreshFromServer().catch(() => undefined)
+  }, [screen])
   const [permissions, setPermissions] = useState<PermissionSummary | null>(null)
   const [config, setConfig] = useState<AgentConfig | null>(null)
   const [about, setAbout] = useState<About | null>(null)

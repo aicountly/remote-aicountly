@@ -10,6 +10,7 @@ import { apiFetch, apiFetchText, apiFetchWithMeta, setGuestToken } from './clien
 import { getAuthToken, setTwoStepToken } from '../../auth/tokens'
 import type { ConnectivityReport } from '../../ice-kit/index.js'
 import { latencyBody } from './iceLatency'
+import { nudgeDevice, type DeviceInvite } from '../signalling/deviceNudge'
 import type {
   AuditEntry,
   AuditFilters,
@@ -583,15 +584,32 @@ export function revokeDevice(uuid: string, reason?: string): Promise<{ device: R
  * `confirm` is not ceremony: the API refuses without it, because a request
  * without it is a request that skipped the screen carrying the warning.
  */
-export function enableUnattendedAccess(uuid: string): Promise<{ device: RemoteDevice }> {
-  return apiFetch(`/devices/${uuid}/unattended/enable`, {
+export async function enableUnattendedAccess(uuid: string): Promise<{ device: RemoteDevice }> {
+  const result = await apiFetch<UnattendedSwitched>(`/devices/${uuid}/unattended/enable`, {
     method: 'POST',
     body: { confirm: true },
   })
+  tellTheComputer(result)
+
+  return result
 }
 
-export function disableUnattendedAccess(uuid: string): Promise<{ device: RemoteDevice }> {
-  return apiFetch(`/devices/${uuid}/unattended/disable`, { method: 'POST' })
+export async function disableUnattendedAccess(uuid: string): Promise<{ device: RemoteDevice }> {
+  const result = await apiFetch<UnattendedSwitched>(`/devices/${uuid}/unattended/disable`, { method: 'POST' })
+  tellTheComputer(result)
+
+  return result
+}
+
+/** The switch, and an invite for that computer's own presence room (absent from an older API). */
+type UnattendedSwitched = { device: RemoteDevice; deviceInvite?: DeviceInvite | null }
+
+/**
+ * Tell the app on that computer to read its state now. Its Unattended access screen otherwise kept saying OFF
+ * until its next poll, up to a minute later. Best effort and never awaited: the switch is already made.
+ */
+function tellTheComputer(result: UnattendedSwitched): void {
+  if (result.deviceInvite) void nudgeDevice(result.deviceInvite)
 }
 
 /** Who waits for unattended access to a computer, and who has it. Accepting gives 90 days. */

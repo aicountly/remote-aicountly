@@ -80,6 +80,30 @@ final class PersonalUnattendedAccessTest extends RemoteTestCase
         $this->assertSame([(string) $connected['session']['uuid']], array_column($me['pendingSessions'], 'uuid'));
     }
 
+    /**
+     * Switching it on or off in the portal hands back an invite for the computer's own presence room, so the
+     * app there re-reads `GET /devices/me` at once. Without it the app's Unattended access screen said OFF for
+     * up to a minute after it had been switched on.
+     */
+    public function testSwitchingItOnOrOffHandsBackAnInviteForTheComputersOwnRoom(): void
+    {
+        $owner    = $this->makeIdentity('Meera');
+        $enrolled = $this->enrolDevice($owner, null, ['deviceName' => 'Meera home PC']);
+        $uuid     = (string) $enrolled['device']['uuid'];
+        $this->markDeviceOnline($uuid);
+        $this->turnOnTwoStep($owner);
+
+        $enabled = $this->dataOf($this->postJson($this->asPerson($owner), "devices/{$uuid}/unattended/enable", ['confirm' => true]));
+        $this->assertTrue($enabled['device']['unattendedAccessEnabled']);
+        $this->assertNotEmpty($enabled['deviceInvite']['token']);
+        $this->assertSame('device-' . $uuid, $enabled['deviceInvite']['room']);
+
+        $disabled = $this->dataOf($this->postJson($this->asPerson($owner), "devices/{$uuid}/unattended/disable"));
+        $this->assertFalse($disabled['device']['unattendedAccessEnabled']);
+        $this->assertNotEmpty($disabled['deviceInvite']['token']);
+        $this->assertSame('device-' . $uuid, $disabled['deviceInvite']['room']);
+    }
+
     /** The confirmation still has to be given, and it says who could connect: you, not "a colleague". */
     public function testSwitchingItOnStillNeedsTheConfirmationWordedForAPerson(): void
     {

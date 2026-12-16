@@ -229,7 +229,10 @@ class DeviceController extends BaseApiController
             $this->boolean($this->body(), 'confirm'),
         );
 
-        return $this->ok(['device' => Presenter::device($device, Services::deviceService()->isOnline($device))]);
+        return $this->ok([
+            'device'       => Presenter::device($device, Services::deviceService()->isOnline($device)),
+            'deviceInvite' => $this->unattendedNudge($device),
+        ]);
     }
 
     /** `POST /devices/{uuid}/unattended/disable` */
@@ -237,7 +240,31 @@ class DeviceController extends BaseApiController
     {
         $device = Services::deviceService()->disableUnattended($this->identity(), $uuid);
 
-        return $this->ok(['device' => Presenter::device($device, Services::deviceService()->isOnline($device))]);
+        return $this->ok([
+            'device'       => Presenter::device($device, Services::deviceService()->isOnline($device)),
+            'deviceInvite' => $this->unattendedNudge($device),
+        ]);
+    }
+
+    /**
+     * A short-lived token for the computer's own presence room, so the browser can tell the app there to read
+     * `GET /devices/me` now. Without it, the app's Unattended access screen kept saying OFF for up to a minute
+     * after it was switched on in the portal (its next poll). The invite authorises nothing, and a signalling
+     * service that cannot issue one never stops the switch itself: the poll still brings it.
+     *
+     * @param array<string, mixed> $device
+     *
+     * @return array<string, mixed>|null
+     */
+    private function unattendedNudge(array $device): ?array
+    {
+        try {
+            return Services::devicePresenceService()->inviteToken($this->identity(), $device, 'unattended-' . $device['uuid']);
+        } catch (\Throwable $e) {
+            log_message('warning', 'Unattended access changed, but the computer could not be told at once: {message}', ['message' => $e->getMessage()]);
+
+            return null;
+        }
     }
 
     /** `GET /devices/{uuid}/unattended/people` — who waits for an answer and who can connect. */

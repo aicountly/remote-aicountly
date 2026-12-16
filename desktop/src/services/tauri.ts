@@ -129,6 +129,14 @@ export function unregisterDevice(): Promise<AgentState> {
   return invoke<AgentState>('unregister_device')
 }
 
+/**
+ * Ask the app to read this computer's state from the server now, not at its next poll. Called when a portal
+ * page closes and when Unattended access opens, so a switch made in the portal shows straight away.
+ */
+export function refreshFromServer(): Promise<void> {
+  return invoke<void>('refresh_from_server')
+}
+
 export function recordUnattendedEnabled(enabledAt: string | null): Promise<AgentState> {
   return invoke<AgentState>('enable_unattended', { enabledAt })
 }

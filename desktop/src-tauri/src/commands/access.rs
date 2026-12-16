@@ -24,6 +24,18 @@ pub struct RevealedPassword {
     pub expires_at: String,
 }
 
+/// Read this computer's state from the server now rather than at the next
+/// poll (up to a minute away).
+///
+/// The window calls this when a portal page closes and when the Unattended
+/// access screen opens: unattended access is switched on in the portal, and
+/// the screen used to say OFF until the next poll brought the change. It asks
+/// for nothing and changes nothing; the poll reads `GET /devices/me` as always.
+#[tauri::command]
+pub fn refresh_from_server(agent: tauri::State<'_, Arc<Agent>>) {
+    agent.nudge_access();
+}
+
 /// The temporary password held here, or `None` when there is none to show.
 #[tauri::command]
 pub fn reveal_temporary_password(agent: tauri::State<'_, Arc<Agent>>) -> Option<RevealedPassword> {
