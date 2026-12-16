@@ -1,0 +1,9 @@
+[Unit]
+Description=Publish owner-approved AICOUNTLY Remote desktop builds to downloads.aicountly.com
+After=aicountly-lab.service
+[Service]
+Type=oneshot
+UMask=0077
+Nice=10
+ExecStart=/usr/bin/python3 -I /opt/aicountly-beta-releases/remote-downloads-v1/publish.py --scan
+TimeoutStartSec=1800

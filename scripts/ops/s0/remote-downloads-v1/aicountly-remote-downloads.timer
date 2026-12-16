@@ -1,0 +1,7 @@
+[Unit]
+Description=Poll Dev Lab for owner /publish downloads commands (Remote desktop)
+[Timer]
+OnBootSec=120
+OnUnitInactiveSec=60
+[Install]
+WantedBy=timers.target

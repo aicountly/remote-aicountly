@@ -114,17 +114,26 @@ did on the built one.
    Nothing has to be deleted first: a new build is a new release.
 2. **`release-macos.yml`**, the same version and channel, from the same
    commit, if there is a Mac build to ship. It attaches to the same release.
-3. **`publish-downloads.yml`**, the same version and channel,
-   `mode: files-and-manifest`. It publishes the newest build of each platform
-   of that version — so a Windows rebuild on its own still publishes with the
-   Mac build that is already out.
+3. **Publish from S0.** Since the Dev Lab cutover (16 Dec 2026)
+   `publish-downloads.yml` is switched off. Builds go out through the S0
+   publisher in `scripts/ops/s0/remote-downloads-v1/`:
+   - the manifest is made on the PC with `make-manifest.mjs`;
+   - the operator stages the build on S0;
+   - the owner approves with `/publish downloads <version> b<build> <manifest-sha256>` on Dev Lab;
+   - a timer publishes it, in the release window.
+
+   The steps, checks and rollback are in that folder's `README.md`. The rest of
+   this document still describes the old workflow. Its file layout, manifest
+   and order of steps are unchanged.
 4. Make sure `REMOTE_DESKTOP_RELEASED` is `true` on `aicountly/aicountly-com`
    and that site has been deployed — see "Publishing is not releasing" below.
 5. Load `https://aicountly.com/remote#download`. The cards should name the new
    version, and the SHA-256 shown there should match `SHA256SUMS.txt` from the
    downloads host. The page caches for ten minutes, so give it a moment.
 
-A rollback is step 3 again with `mode: manifest-only` — with the previous
+With the S0 publisher, a rollback is `publish.py rollback` with a manifest
+saved under its `history/` (see its README). With the old workflow it was
+step 3 again with `mode: manifest-only` — with the previous
 version, or with the same version and `build` set to the build to go back to
 (each platform then gets its newest build at or before that number). The files
 are still on the host; only the manifest moves.
