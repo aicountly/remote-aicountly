@@ -30,7 +30,6 @@ export function GetHelp({
   onEnd,
   codec = null,
   onOpenSettings,
-  remoteAddress = null,
   offline = false,
   busy,
 }: {
