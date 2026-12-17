@@ -5,23 +5,21 @@
 The repository owner authorises Claude to merge a pull request in `aicountly/remote-aicountly` when they ask for it in their own prompt
 (for example "merge #12" or "merge both"). Merge only the pull request(s) named, only when asked, and report the merge commit.
 
-* Merge through the REST API, which `.claude/settings.json` pre-approves for this repository only:
-  `gh api -X PUT repos/aicountly/remote-aicountly/pulls/<n>/merge -f merge_method=merge`.
-  `gh pr merge` uses GraphQL, which the cloud session proxy blocks.
-* Check first that the pull request's CI is green and that it is mergeable; if not, stop and say why.
+* This authorisation is retired with GitHub. Pull requests now live on AICOUNTLY Dev Lab, where only the owner
+  merges, with `devlab merge`, after CI and the owner review pass on the exact head. Don't merge with `gh` or GitHub;
+  open the PR with `devlab pr-create` and stop.
 * A merge is not a deploy. Production deploys still need the owner's explicit go-ahead.
 
 
 ## PR and production routing
 
-At the start of work that may produce a PR, immediately before opening or merging it, and again immediately before dispatching a production deployment, fetch this repository's live route:
+This repository's source, PRs, CI, reviews, merges and releases are on AICOUNTLY Dev Lab (private Forgejo). GitHub is retired for this work: don't use `gh`, GitHub APIs, repository variables, Actions or Pages, and don't open, sync or merge GitHub PRs. There is no route variable to read any more.
 
-```sh
-gh variable get AICOUNTLY_RELEASE_ROUTE --repo aicountly/remote-aicountly
-```
+Follow `docs/dev-lab-operations.md` in `aicountly/aicountly-private-lab`, and use the approved `devlab` client with your own agent account, never the owner's:
 
-* `github` — open the primary PR on GitHub. Use this repo's existing GitHub production workflow after its normal approvals. S0 pairs eligible GitHub PRs into private Forgejo.
-* `forgejo` — open the primary PR on AICOUNTLY Dev Lab. Use only its approved production workflow. During the dual-forge period confirm the matching GitHub PR and merge receipt.
-* `hold`, a missing or unexpected value, or an unreadable result — pause PR merges and production deployments. Retry the lookup. Never fall back to a cached value or infer authority from the clone URL.
-
-If the route changes mid-task, reconcile the existing PR pair and recheck the release status on both platforms before proceeding. Never dispatch a second deployment for a mirrored merge. AICOUNTLY uses single-maintainer review. The owner `aicountly` may author and review the same change. Record the review on the primary PR against its exact head with the line `AIC-OWNER-REVIEW <full commit SHA>`. A new head needs a new review. Preserve each platform's required checks. Only the cutover operator changes the route.
+1. `devlab login -Agent <claude|codex> -ExpectedLogin <your login>`, then `devlab clone` or `devlab fetch` so you start from the current `main`.
+2. Work on a feature branch such as `claude/<topic>`. `devlab push` refuses `main`, `master`, `release` and `production`.
+3. Open the PR with `devlab pr-create` and notes that cover Problem, Changes, Validation, Deployment impact, Rollback and Handoff. Then stop.
+4. Only the owner requests CI (`/ci`), records the owner review (`lab/owner-review`), sets commit statuses, merges and posts `/deploy`. Never type or imitate those.
+5. Merges are fast-forward only. If `main` moves first, rebase the branch onto the new `main` and push again; CI and review then restart on the new head.
+6. Production releases run in the 20:00-08:00 IST window.
