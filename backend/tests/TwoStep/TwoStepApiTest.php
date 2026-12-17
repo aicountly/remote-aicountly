@@ -60,7 +60,8 @@ final class TwoStepApiTest extends RemoteTestCase
         $status = $this->dataOf($this->getJson($headers, 'me/two-step'));
         $this->assertSame(
             ['enabled' => false, 'pending' => false, 'available' => true, 'confirmedAt' => null, 'recoveryCodesLeft' => 0,
-             'sessionVerified' => false, 'verifiedAt' => null, 'verifiedUntil' => null, 'lockedUntil' => null],
+             'sessionVerified' => false, 'verifiedAt' => null, 'verifiedUntil' => null, 'lockedUntil' => null,
+             'requiredForUnattended' => false],
             $status,
         );
 
@@ -358,7 +359,7 @@ final class TwoStepApiTest extends RemoteTestCase
 
         // Let through: bootstrap — saying it must ask, and nothing of hers — the two-step routes, the sign-in check.
         $locked = $this->dataOf($this->getJson($headers, 'bootstrap'));
-        $this->assertSame(['enabled' => true, 'sessionVerified' => false, 'verifiedUntil' => null, 'wholeAccount' => true], $locked['twoStep']);
+        $this->assertSame(['enabled' => true, 'sessionVerified' => false, 'verifiedUntil' => null, 'wholeAccount' => true, 'requiredForUnattended' => false], $locked['twoStep']);
         $this->assertSame('Meera', $locked['user']['displayName']);
         $this->assertSame([], $locked['companies']);
         $this->assertSame([], $locked['recentSessions']);
@@ -397,7 +398,7 @@ final class TwoStepApiTest extends RemoteTestCase
         $this->dataOf($this->getJson($headers, 'sessions/history'));
         $this->dataOf($this->getJson($headers, 'devices'));
         $full = $this->dataOf($this->getJson($headers, 'bootstrap'));
-        $this->assertSame(['enabled' => true, 'sessionVerified' => false, 'verifiedUntil' => null, 'wholeAccount' => false], $full['twoStep']);
+        $this->assertSame(['enabled' => true, 'sessionVerified' => false, 'verifiedUntil' => null, 'wholeAccount' => false, 'requiredForUnattended' => false], $full['twoStep']);
         $this->assertCount(1, $full['recentSessions']);
 
         // Asking for unattended access still needs it, and says what for.
@@ -412,7 +413,7 @@ final class TwoStepApiTest extends RemoteTestCase
         $headers = $this->asPerson($sam);
 
         $this->dataOf($this->getJson($headers, 'sessions/history'));
-        $this->assertSame(['enabled' => false, 'sessionVerified' => false, 'verifiedUntil' => null, 'wholeAccount' => false], $this->dataOf($this->getJson($headers, 'bootstrap'))['twoStep']);
+        $this->assertSame(['enabled' => false, 'sessionVerified' => false, 'verifiedUntil' => null, 'wholeAccount' => false, 'requiredForUnattended' => false], $this->dataOf($this->getJson($headers, 'bootstrap'))['twoStep']);
     }
 
     public function testNothingAboutAnotherPersonIsReachable(): void

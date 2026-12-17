@@ -56,7 +56,7 @@ final class ConnectionCheckApiTest extends RemoteTestCase
     }
 
     /** @return array<string, mixed> */
-    private function result(string $grade = 'GOOD'): array
+    private function checkResult(string $grade = 'GOOD'): array
     {
         return [
             'platform'      => 'desktop-windows',
@@ -94,7 +94,7 @@ final class ConnectionCheckApiTest extends RemoteTestCase
         $meera = $this->makeIdentity('Meera');
         $arjun = $this->makeIdentity('Arjun');
 
-        $kept = $this->dataOf($this->postJson($this->asPerson($meera), 'connection-check/results', $this->result() + [
+        $kept = $this->dataOf($this->postJson($this->asPerson($meera), 'connection-check/results', $this->checkResult() + [
             'candidate' => 'candidate:1 1 udp 2122260223 192.168.1.4 54321 typ host',
             'ip'        => '203.0.113.7',
         ]), 201);
@@ -109,21 +109,21 @@ final class ConnectionCheckApiTest extends RemoteTestCase
         $this->assertCount(1, $this->dataOf($this->getJson($this->asPerson($meera), 'connection-check/history'))['checks']);
         $this->assertCount(0, $this->dataOf($this->getJson($this->asPerson($arjun), 'connection-check/history'))['checks']);
 
-        $this->assertSame(1, $this->db->table('remote_audit_logs')->where('event_type', EventType::CONNECTION_CHECK_RECORDED)->countAllResults());
+        $this->assertSame(1, $this->db->table('remote_audit_logs')->where('event', EventType::CONNECTION_CHECK_RECORDED)->countAllResults());
     }
 
     public function testAMalformedResultIsRefused(): void
     {
         $meera = $this->makeIdentity('Meera');
 
-        $unknownNode = $this->result();
+        $unknownNode = $this->checkResult();
         $unknownNode['nodes'][0]['id'] = 'xyz';
         $this->errorOf($this->postJson($this->asPerson($meera), 'connection-check/results', $unknownNode), 400);
 
-        $badGrade = $this->result('SUPERB');
+        $badGrade = $this->checkResult('SUPERB');
         $this->errorOf($this->postJson($this->asPerson($meera), 'connection-check/results', $badGrade), 400);
 
-        $badTransport = $this->result();
+        $badTransport = $this->checkResult();
         $badTransport['nodes'][0]['transport'] = 'carrier-pigeon';
         $this->errorOf($this->postJson($this->asPerson($meera), 'connection-check/results', $badTransport), 400);
 
@@ -133,7 +133,7 @@ final class ConnectionCheckApiTest extends RemoteTestCase
     public function testFiguresAreClamped(): void
     {
         $meera  = $this->makeIdentity('Meera');
-        $result = $this->result();
+        $result = $this->checkResult();
         $result['nodes'][0]['rttMs']   = 999999;
         $result['nodes'][0]['lossPct'] = 400;
 
