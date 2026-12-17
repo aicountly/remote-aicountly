@@ -36,6 +36,7 @@ shown beside the version in the app. It is no longer what tells releases apart.
 ### What changed
 - Two-step verification is now optional everywhere, unattended access included. Switching unattended access on, asking somebody for it, accepting a request and connecting to a computer with nobody at it no longer need it. If you have turned it on, you are still asked for your code for those, as before.
 - The Settings text for two-step verification says it is optional and recommended, and what it adds.
+- Fixed: the account menu (top right) could show "?" and "Your account details could not be loaded" for as long as the app stayed open. The app asked for your details once, just as it opened and before it had finished connecting, and did not ask again. It now asks again until it has them: when the connection comes up, a few seconds apart after a failure, and when you open the menu.
 
 ## 2.2.1
 

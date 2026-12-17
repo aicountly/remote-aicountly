@@ -221,12 +221,16 @@ export interface TopBarProps {
   tools?: ReactNode
   /** Who is signed in; `undefined` hides the account menu (nobody is, on this computer). */
   account?: AccountCard | null
+  /** The account card's first read has not answered yet. */
+  accountLoading?: boolean
+  /** Ask for the account card again. */
+  onAccountRetry?: () => void
   onSignOut?: () => void
   onAccountMenu?: (open: boolean) => void
   busy: boolean
 }
 
-export function TopBar({ page, portalTitle, onHome, tools, account, onSignOut, onAccountMenu, busy }: TopBarProps) {
+export function TopBar({ page, portalTitle, onHome, tools, account, accountLoading, onAccountRetry, onSignOut, onAccountMenu, busy }: TopBarProps) {
   const title = page === 'portal' ? (portalTitle ?? PAGE_TITLES.portal) : PAGE_TITLES[page]
 
   return (
@@ -242,7 +246,14 @@ export function TopBar({ page, portalTitle, onHome, tools, account, onSignOut, o
       <div className="ws-top__right">
         {tools}
         {account !== undefined ? (
-          <AccountMenu account={account} onSignOut={onSignOut} busy={busy} onOpenChange={onAccountMenu} />
+          <AccountMenu
+          account={account}
+          loading={accountLoading}
+          onRetry={onAccountRetry}
+          onSignOut={onSignOut}
+          busy={busy}
+          onOpenChange={onAccountMenu}
+        />
         ) : null}
       </div>
     </header>

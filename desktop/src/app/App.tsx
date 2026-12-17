@@ -609,7 +609,10 @@ export default function App() {
 
   // Who is signed in, for the top bar. Read again after a workspace sign-in or sign-out, when the
   // server may have just refreshed the name, mobile and photo.
-  const account = useOwnerAccount(!signedOut, workspaceSignIn)
+  // Also when the connection comes online: the device credential the read needs arrives with it.
+  const online = state?.status.status === 'online'
+  const owner = useOwnerAccount(!signedOut, `${workspaceSignIn}:${online}`)
+  const account = owner.account
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
 
   const needsScreenRecording =
@@ -744,6 +747,8 @@ export default function App() {
           onHome={() => selectScreen('home')}
           tools={portalMode && portalOnOwnPage ? <PortalTools /> : null}
           account={signedOut ? undefined : account}
+          accountLoading={owner.loading}
+          onAccountRetry={owner.retry}
           onSignOut={!signedOut && !workspaceSignIn ? signOutOfApp : undefined}
           onAccountMenu={setAccountMenuOpen}
           busy={busy}

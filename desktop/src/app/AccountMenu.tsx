@@ -12,31 +12,77 @@ import { ChevronDown, ExternalLink, LogOut, UserCog } from 'lucide-react'
 import * as bridge from '../services/tauri'
 import type { AccountCard } from '../types/agent'
 
-/** The owner's account card, read once and again whenever `reloadKey` changes. */
-export function useOwnerAccount(enabled: boolean, reloadKey: unknown): AccountCard | null {
+/**
+ * How long to wait before asking again after a failed read: soon at first, then less often.
+ *
+ * Remote 2.3.0. The window knows the computer is registered as soon as it opens, but the device
+ * credential this call needs arrives a moment later, from the connection loop. 2.2.x asked once,
+ * at that moment, and kept the failure: the menu then said "could not be loaded" until the next
+ * sign-in. Now a failed read is asked again until it succeeds.
+ */
+export const ACCOUNT_RETRY_MS = [2_000, 5_000, 10_000, 30_000, 60_000] as const
+
+export interface OwnerAccountState {
+  account: AccountCard | null
+  /** True until the first answer or failure. Not set again while retrying. */
+  loading: boolean
+  /** Ask again now (the menu does when it is opened with nothing to show). */
+  retry: () => void
+}
+
+/** The owner's account card: read when enabled, again whenever `reloadKey` changes, and after a failure until it succeeds. */
+export function useOwnerAccount(enabled: boolean, reloadKey: unknown): OwnerAccountState {
   const [account, setAccount] = useState<AccountCard | null>(null)
+  const [loading, setLoading] = useState(enabled)
+  const [attempt, setAttempt] = useState(0)
+  const failures = useRef(0)
+  const known = useRef(false)
+
+  const retry = useCallback(() => setAttempt((count) => count + 1), [])
+
+  // A new reason to read (enabled, signed in again, back online) starts the backoff over.
+  useEffect(() => {
+    failures.current = 0
+  }, [enabled, reloadKey])
 
   useEffect(() => {
     if (!enabled) {
+      known.current = false
       setAccount(null)
+      setLoading(false)
       return
     }
 
     let current = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Newly enabled with nothing known yet: say it is loading, not that it failed.
+    if (failures.current === 0 && !known.current) setLoading(true)
+
     bridge.ownerAccount().then(
       (answer) => {
-        if (current) setAccount(answer.owner ?? null)
+        if (!current) return
+        failures.current = 0
+        known.current = true
+        setAccount(answer.owner ?? null)
+        setLoading(false)
       },
-      // Not knowing who is no reason to show an error: the menu says less.
-      () => undefined,
+      // Not knowing who is no reason to show an error: the menu says less, and asks again.
+      () => {
+        if (!current) return
+        setLoading(false)
+        const wait = ACCOUNT_RETRY_MS[Math.min(failures.current, ACCOUNT_RETRY_MS.length - 1)]
+        failures.current += 1
+        timer = setTimeout(() => setAttempt((count) => count + 1), wait)
+      },
     )
 
     return () => {
       current = false
+      if (timer !== undefined) clearTimeout(timer)
     }
-  }, [enabled, reloadKey])
+  }, [enabled, reloadKey, attempt])
 
-  return account
+  return { account, loading, retry }
 }
 
 /** First letters of up to two words; from the e-mail when there is no name. */
@@ -62,6 +108,10 @@ function Avatar({ account, size }: { account: AccountCard | null; size: 'small' 
 
 interface AccountMenuProps {
   account: AccountCard | null
+  /** The first read has not answered yet. */
+  loading?: boolean
+  /** Ask the server again; called when the menu opens with no details to show. */
+  onRetry?: () => void
   /** Absent once the app is signed out of the workspace: nothing left to sign out of. */
   onSignOut?: () => void
   busy: boolean
@@ -69,7 +119,7 @@ interface AccountMenuProps {
   onOpenChange?: (open: boolean) => void
 }
 
-export function AccountMenu({ account, onSignOut, busy, onOpenChange }: AccountMenuProps) {
+export function AccountMenu({ account, loading = false, onRetry, onSignOut, busy, onOpenChange }: AccountMenuProps) {
   const [open, setOpen] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -114,7 +164,10 @@ export function AccountMenu({ account, onSignOut, busy, onOpenChange }: AccountM
         aria-controls={open ? menuId : undefined}
         aria-label={`Account: ${name}`}
         title={name}
-        onClick={() => set(!open)}
+        onClick={() => {
+          if (!open && account === null && !loading) onRetry?.()
+          set(!open)
+        }}
       >
         <Avatar account={account} size="small" />
         {firstName ? <span className="ws-me__name">{firstName}</span> : null}
@@ -135,8 +188,10 @@ export function AccountMenu({ account, onSignOut, busy, onOpenChange }: AccountM
                     Cust ID: <span className="ws-me__id">{account.custId}</span>
                   </span>
                 </>
+              ) : loading ? (
+                <span>Loading your account details…</span>
               ) : (
-                <span>Your account details could not be loaded right now.</span>
+                <span>Your account details could not be loaded right now. Trying again…</span>
               )}
             </div>
           </div>

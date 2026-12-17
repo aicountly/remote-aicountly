@@ -363,6 +363,24 @@ describe('the window', () => {
     expect(screen.queryByRole('group', { name: 'Your account' })).toBeNull()
   })
 
+  it('asks again for the account when the first read fails, as when the app has just opened (2.3.0)', async () => {
+    // 2.2.x asked once, before the device credential had arrived, and showed "?" until the next sign-in.
+    let reads = 0
+    answers({
+      get_state: state({ status: 'online' }),
+      owner_account: () => {
+        reads += 1
+        if (reads === 1) throw 'This computer is not signed in to AICountly Remote yet.'
+        return { owner: OWNER }
+      },
+    })
+    render(<App />)
+
+    // Opening the menu with nothing to show asks again at once.
+    await userEvent.click(await screen.findByRole('button', { name: /^Account:/ }))
+    expect(await screen.findByText('meera@example.test')).toBeInTheDocument()
+    expect(reads).toBeGreaterThanOrEqual(2)
+  })
   it('still offers Sign out when the server cannot say who is signed in', async () => {
     answers({
       get_state: state({ status: 'online' }),
@@ -374,7 +392,7 @@ describe('the window', () => {
     render(<App />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Account: Your account' }))
-    expect(screen.getByText('Your account details could not be loaded right now.')).toBeInTheDocument()
+    expect(await screen.findByText(/Your account details could not be loaded right now/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(called('portal_sign_out')).toBe(true))
   })
