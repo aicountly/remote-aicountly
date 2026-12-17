@@ -210,10 +210,23 @@ class Remote extends BaseConfig
      * access — asking for it, accepting it, switching it on and connecting
      * with it. Off by default: the owner's rule (15 Dec 2026) is that signing
      * in, contacts, devices, support and ordinary requests never ask for the
-     * code; unattended access always does, through `TwoStepService::requireVerified`.
-     * Env `remote.twoStepWholeAccount`.
+     * code. Env `remote.twoStepWholeAccount`.
      */
     public bool $twoStepWholeAccount = false;
+
+    /**
+     * Whether unattended access needs two-step verification switched ON.
+     *
+     * Off by default: the owner's rule (17 Dec 2026, Remote 2.3.0) is that
+     * two-step verification is optional everywhere, unattended access included.
+     * The apps recommend it but never force it. A person who turned it on is
+     * still asked for a code for unattended access (asking, accepting,
+     * switching on, connecting), through `TwoStepService::requireVerified`;
+     * a person who left it off is not asked. True brings back the 2.2 rule:
+     * unattended access refused with `TWO_STEP_SETUP_REQUIRED` until it is on.
+     * Env `remote.twoStepRequiredForUnattended`.
+     */
+    public bool $twoStepRequiredForUnattended = false;
 
     /** Wrong codes in a row before verification is locked, and for how long. */
     public int $twoStepMaxFailures = 5;
@@ -442,6 +455,7 @@ class Remote extends BaseConfig
         $this->twoStepMaxFailures            = max(1, $this->envInt('remote.twoStepMaxFailures', $this->twoStepMaxFailures));
         $this->twoStepLockoutSeconds         = max(60, $this->envInt('remote.twoStepLockoutSeconds', $this->twoStepLockoutSeconds));
         $this->twoStepWholeAccount           = $this->envBool('remote.twoStepWholeAccount', $this->twoStepWholeAccount);
+        $this->twoStepRequiredForUnattended  = $this->envBool('remote.twoStepRequiredForUnattended', $this->twoStepRequiredForUnattended);
 
         $stun = $this->envList('remote.stunUrls');
         if ($stun !== []) {

@@ -195,8 +195,9 @@ export function SettingsPage({
             Two-step verification
           </h2>
           <p className="card__subtitle">
-            A code from your authenticator app, asked only for unattended access: asking for it, accepting it,
-            switching it on and connecting with it. Signing in, contacts and ordinary requests never ask for it.
+            Optional, and recommended. Once you turn it on, a code from your authenticator app is asked for unattended
+            access: asking for it, accepting it, switching it on and connecting with it. Signing in, contacts and
+            ordinary requests never ask for it. Unattended access also works with it off.
           </p>
           <button type="button" className="btn btn--secondary" onClick={onTwoStep} disabled={busy}>
             Turn on, turn off or see recovery codes

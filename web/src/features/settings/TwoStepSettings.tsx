@@ -128,7 +128,7 @@ export default function TwoStepSettings() {
             Two-step verification
           </h2>
           <p className="card__subtitle">
-            A code from an authenticator app on your phone, as well as your AICOUNTLY sign-in.
+            Optional, recommended: a code from an authenticator app on your phone, as well as your AICOUNTLY sign-in.
           </p>
         </div>
         {isOn ? (
@@ -341,9 +341,10 @@ function StatusView({
     return (
       <div className="stack">
         <p>
-          With two-step verification on, a browser that starts using AICOUNTLY Remote must enter a code from your
-          authenticator app, even when somebody has your AICOUNTLY password. It is also what lets you connect to your own
-          computers with nobody at them: unattended access needs it.
+          Two-step verification is optional, and recommended. With it on, unattended access (connecting to a computer
+          with nobody at it, asking for that access and giving it) also needs a code from your authenticator app, so
+          somebody who learns your AICOUNTLY password still cannot reach your computers.
+          {status.requiredForUnattended ? ' On this server, unattended access needs it.' : ''}
         </p>
         {status.available ? (
           <div>

@@ -76,7 +76,7 @@ describe('turning two-step verification on', () => {
 
     render(<TwoStepSettings />)
 
-    expect(await screen.findByText(/unattended access needs it/)).toBeInTheDocument()
+    expect(await screen.findByText(/Two-step verification is optional, and recommended/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Turn on two-step verification' }))
 
     // Scan it, or type it.

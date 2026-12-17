@@ -416,6 +416,12 @@ export interface TwoStepSummary {
   verifiedUntil: string | null;
   /** True when the whole account waits for the code; otherwise only unattended access asks for it. */
   wholeAccount?: boolean;
+  /**
+   * True only on a deployment that refuses unattended access until two-step
+   * verification is on. False (the default since 2.3.0): it is optional and
+   * only recommended; somebody who turned it on is still asked for the code.
+   */
+  requiredForUnattended?: boolean;
 }
 
 /** `GET /me/two-step`. */

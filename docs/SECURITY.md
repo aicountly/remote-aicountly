@@ -38,10 +38,11 @@ not let it do, is [desktop/SECURITY.md](desktop/SECURITY.md).
 * **Unattended access is never a remembered approval.** Its own entitlement,
   policy switch, permission and per-device setting, off by default, audited on
   every connection, and switchable off from the machine itself.
-* **A portal session alone does not reach a computer with nobody at it.**
-  Turning unattended access on needs Remote's own two-step verification passed
+* **Two-step verification is optional (since 2.3.0, owner's rule 17 Dec 2026), and recommended.**
+  For a person who turned it on, turning unattended access on needs it passed
   in the last ten minutes, and connecting needs it passed in that browser
-  within its lifetime — see [Two-step verification](#two-step-verification).
+  within its lifetime. For a person who left it off, the portal session alone
+  reaches their unattended computers — see [Two-step verification](#two-step-verification).
 * **A machine cannot grant itself anything.** A device declares its
   capabilities at enrolment and the server intersects that declaration with the
   plan and the policy on every read. The declaration is an upper bound.
@@ -183,10 +184,18 @@ computers.
   the web knows to ask; the legacy `GET /api/session` sign-in check; and
   switching unattended access **off**. Sign-out is the portal relay and never
   reaches the filter.
-* **Unattended access needs it, whoever calls.** `DeviceService::enableUnattended`
-  and `DeviceSessionService::startUnattended` refuse a person without it with
-  `TWO_STEP_SETUP_REQUIRED` ("turn it on in Settings…"), and refuse one whose
-  verification is not recent enough with `TWO_STEP_REQUIRED`. This is a
+* **It is optional, and recommended** (owner's rule, 17 Dec 2026, Remote 2.3.0).
+  A person who has not turned it on can switch unattended access on, ask for
+  it, accept it and connect with it; the web and desktop apps recommend turning
+  it on wherever unattended access is offered, but never force it.
+  `remote.twoStepRequiredForUnattended = true` brings back the 2.2 rule (refuse
+  such a person with `TWO_STEP_SETUP_REQUIRED`, "turn it on in Settings…");
+  `GET me/two-step` and bootstrap report it as `requiredForUnattended`.
+* **Once on, unattended access is held to it, whoever calls.** `DeviceService::enableUnattended`,
+  `DeviceSessionService::startUnattended`, `UnattendedAccess` (asking, accepting,
+  connecting) and `RemoteAccessService` all go through
+  `TwoStepService::requireVerified`, which refuses a person who has it on but
+  whose verification is not recent enough with `TWO_STEP_REQUIRED`. This is a
   **step-up**: turning unattended access on needs a code from the last ten
   minutes (`remote.twoStepStepUpSeconds`); connecting needs a verification
   within its lifetime. The checks come after "is this computer yours", so a
@@ -256,13 +265,14 @@ round the second step, so confirm who is asking first.
 * The portal sign-in itself, and every other AICOUNTLY product. The portal's
   own second factor, if it has one, belongs to the portal team (audit P1-9).
 * A person who has **not** turned it on. Somebody holding their portal session
-  can use Remote as them; to reach their computers with nobody at them, that
-  somebody would first have to turn two-step verification on with an
-  authenticator of their own. That is recorded in the audit trail, locks the
-  real person out of Remote (so they notice and can ask support to reset it),
-  and unattended access, once on, shows on the computer itself — but it is a
-  speed bump, not a wall. Remote cannot require everybody to enrol until
-  something other than the portal session can vouch for who is enrolling.
+  (or their password) can use Remote as them, **including connecting to their
+  computers with nobody at them** where unattended access is on (accepted
+  risk, owner's decision 17 Dec 2026). What remains: unattended access is off
+  on every computer until somebody switches it on, every unattended connection
+  is audited and shows on the computer itself, and anyone at the computer can
+  switch it off. The apps recommend two-step verification to everybody who has
+  it off; a deployment can insist on it with
+  `remote.twoStepRequiredForUnattended = true`.
 
 Every step is audited (`TWO_STEP_*` events): enrolment started, turned on,
 each verification and each wrong code, a lockout, a recovery code spent, new
@@ -275,7 +285,7 @@ person. Responses use the usual `{data: …}` envelope.
 
 | Method and path | Rate limit | What it does |
 |---|---|---|
-| `GET /v1/remote/me/two-step` | — | `{enabled, pending, available, confirmedAt, recoveryCodesLeft, sessionVerified, verifiedAt, verifiedUntil, lockedUntil}` |
+| `GET /v1/remote/me/two-step` | — | `{enabled, pending, available, confirmedAt, recoveryCodesLeft, sessionVerified, verifiedAt, verifiedUntil, lockedUntil, requiredForUnattended}` |
 | `POST /v1/remote/me/two-step/enrol` | `two-step-enrol,10,60` | `201 {secret, otpauthUri}` — base32 secret (160 bits) and `otpauth://totp/AICOUNTLY%20Remote:<e-mail>?secret=…&issuer=AICOUNTLY%20Remote&algorithm=SHA1&digits=6&period=30`; pending until confirmed; again replaces a pending one; `409 TWO_STEP_ALREADY_ENABLED` once on; `503 TWO_STEP_UNAVAILABLE` with no key |
 | `POST /v1/remote/me/two-step/confirm` `{code}` | `two-step-verify,10,60` | `{recoveryCodes: [10 × "ABCDE-23456"], verificationToken, verifiedAt, verifiedUntil}` — the codes are shown once; this browser is verified |
 | `POST /v1/remote/me/two-step/verify` `{code}` or `{recoveryCode}` | `two-step-verify,10,60` | `{verificationToken, verifiedAt, verifiedUntil, method: "TOTP" or "RECOVERY_CODE", recoveryCodesLeft}`; refusals `400 TWO_STEP_CODE_INVALID {attemptsLeft}`, `409 TWO_STEP_CODE_USED`, `429 TWO_STEP_LOCKED {lockedUntil, retryAfterSeconds}`, `409 TWO_STEP_NOT_ENABLED` |
@@ -286,7 +296,8 @@ The refusals other routes give: `403 TWO_STEP_REQUIRED {reason: "SESSION"}`
 (this browser has not passed it), `403 TWO_STEP_REQUIRED {reason: "STEP_UP",
 purpose, withinSeconds}` (a fresher code is needed), and
 `403 TWO_STEP_SETUP_REQUIRED {purpose, setupPath: "/settings#two-step"}`
-(unattended access, for a person who has not turned it on). The web answers
+(unattended access, for a person who has not turned it on, only with
+`remote.twoStepRequiredForUnattended = true`). The web answers
 the first two with its one verification prompt and sends the refused request
 again once the code is accepted.
 

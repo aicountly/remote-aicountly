@@ -156,14 +156,23 @@ class TwoStepService
      * Refuse unless this browser has passed two-step verification — within
      * `$withinSeconds` when given (step-up), or at all when null.
      *
-     * Two refusals, each saying what to do: `TWO_STEP_SETUP_REQUIRED` when the
-     * person has not turned it on (the web links to the setting), and
-     * `TWO_STEP_REQUIRED` when they have but this browser has not passed it
-     * recently enough (the web asks for a code and tries again).
+     * Two-step verification is optional (Remote 2.3.0): somebody who has not
+     * turned it on is let through, and the apps only recommend it. Somebody who
+     * has turned it on is held to it: `TWO_STEP_REQUIRED` when this browser has
+     * not passed it recently enough (the web asks for a code and tries again).
+     *
+     * `TWO_STEP_SETUP_REQUIRED` (the web links to the setting) is only answered
+     * when the deployment insists on it for unattended access
+     * ({@see RemoteConfig::$twoStepRequiredForUnattended}), or for an act that
+     * only makes sense with it on.
      */
     public function requireVerified(RemoteIdentity $identity, ?int $withinSeconds, string $purpose): void
     {
         $standing = $this->currentStanding($identity);
+
+        if (! $standing->enabled && ! $this->isRequiredFor($purpose)) {
+            return;
+        }
 
         if (! $standing->enabled) {
             throw ApiException::forbidden('TWO_STEP_SETUP_REQUIRED', $this->setupMessage($purpose), [
@@ -182,11 +191,33 @@ class TwoStepService
         }
     }
 
+    /** Whether this deployment insists on two-step verification for unattended access. */
+    public function requiredForUnattended(): bool
+    {
+        return $this->config->twoStepRequiredForUnattended;
+    }
+
+    /**
+     * Whether `$purpose` needs two-step verification switched on, rather than
+     * merely honoured when it is. Unattended access only when the deployment
+     * says so; new recovery codes always, as there is nothing to make them for.
+     */
+    private function isRequiredFor(string $purpose): bool
+    {
+        return match ($purpose) {
+            self::PURPOSE_UNATTENDED_ENABLE,
+            self::PURPOSE_UNATTENDED_CONNECT,
+            self::PURPOSE_UNATTENDED_GRANT => $this->config->twoStepRequiredForUnattended,
+            default                        => true,
+        };
+    }
+
     /**
      * `GET me/two-step`, before presentation.
      *
      * @return array{enabled: bool, pending: bool, available: bool, confirmedAt: ?string, recoveryCodesLeft: int,
-     *               sessionVerified: bool, verifiedAt: ?int, verifiedUntil: ?int, lockedUntil: ?string}
+     *               sessionVerified: bool, verifiedAt: ?int, verifiedUntil: ?int, lockedUntil: ?string,
+     *               requiredForUnattended: bool}
      */
     public function status(RemoteIdentity $identity): array
     {
@@ -203,6 +234,8 @@ class TwoStepService
             'verifiedAt'        => $standing->sessionVerified() ? $standing->verifiedAt : null,
             'verifiedUntil'     => $standing->sessionVerified() ? $standing->verifiedUntil : null,
             'lockedUntil'       => $row !== null && $this->isLocked($row) ? (string) $row['locked_until'] : null,
+            // Optional unless the deployment says otherwise: the apps recommend it either way.
+            'requiredForUnattended' => $this->config->twoStepRequiredForUnattended,
         ];
     }
 

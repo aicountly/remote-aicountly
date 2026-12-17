@@ -90,14 +90,23 @@ beforeEach(() => {
 })
 
 describe('the Computers page and two-step verification', () => {
-  it('explains, before anyone presses Allow unattended, that it needs two-step verification', async () => {
-    api.fetchTwoStepStatus.mockResolvedValue({ enabled: false, available: true })
+  it('recommends two-step verification, without requiring it, before anyone presses Allow unattended', async () => {
+    api.fetchTwoStepStatus.mockResolvedValue({ enabled: false, available: true, requiredForUnattended: false })
+
+    renderPage()
+
+    expect(await screen.findByText('Recommended: turn on two-step verification')).toBeInTheDocument()
+    expect(screen.queryByText('Unattended access needs two-step verification')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Turn on two-step verification/ })).toHaveAttribute('href', '/settings#two-step')
+    expect(screen.getByRole('button', { name: 'Allow unattended' })).toBeInTheDocument()
+  })
+
+  it('says it is needed only on a server that insists on it', async () => {
+    api.fetchTwoStepStatus.mockResolvedValue({ enabled: false, available: true, requiredForUnattended: true })
 
     renderPage()
 
     expect(await screen.findByText('Unattended access needs two-step verification')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Turn on two-step verification/ })).toHaveAttribute('href', '/settings#two-step')
-    expect(screen.getByRole('button', { name: 'Allow unattended' })).toBeInTheDocument()
   })
 
   it('says nothing about it to somebody who already has it on', async () => {
@@ -107,15 +116,25 @@ describe('the Computers page and two-step verification', () => {
 
     expect(await screen.findByRole('button', { name: 'Allow unattended' })).toBeInTheDocument()
     expect(screen.queryByText('Unattended access needs two-step verification')).not.toBeInTheDocument()
+    expect(screen.queryByText('Recommended: turn on two-step verification')).not.toBeInTheDocument()
   })
 
-  it('tells the person, in the confirmation, that a code will be asked for', async () => {
+  it('tells the person, in the confirmation, that a code will be asked for when theirs is on', async () => {
     api.fetchTwoStepStatus.mockResolvedValue({ enabled: true, available: true })
     renderPage()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Allow unattended' }))
 
-    expect(screen.getByText(/It needs two-step verification: you will be asked for a code/)).toBeInTheDocument()
+    expect(screen.getByText(/Your two-step verification is on, so you will be asked for a code/)).toBeInTheDocument()
+  })
+
+  it('tells the person, in the confirmation, that it is optional when theirs is off', async () => {
+    api.fetchTwoStepStatus.mockResolvedValue({ enabled: false, available: true, requiredForUnattended: false })
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Allow unattended' }))
+
+    expect(screen.getByText(/Two-step verification is off. It is optional, but recommended/)).toBeInTheDocument()
   })
 
   it('links to the setting when the server refuses with TWO_STEP_SETUP_REQUIRED', async () => {

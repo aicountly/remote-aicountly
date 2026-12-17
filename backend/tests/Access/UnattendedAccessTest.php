@@ -91,9 +91,41 @@ final class UnattendedAccessTest extends RemoteTestCase
         $this->dataOf($this->connect($friend, $remoteId, $key), 201);
     }
 
-    public function testItNeedsTheirOwnTwoStepToAskAndToConnectWhateverTheIdIs(): void
+    public function testTwoStepIsOptionalToAskAndToConnect(): void
+    {
+        // Since 2.3.0 two-step verification is recommended, never forced: nobody here has it on.
+        $owner    = $this->makeIdentity('Meera');
+        $device   = $this->enrolDevice($owner, null, ['deviceName' => 'Office PC']);
+        $this->open($owner, (string) $device['device']['uuid']);
+        $remoteId = (string) $device['device']['remote_id'];
+        $unknown  = $remoteId === '999999999' ? '999999998' : '999999999';
+        $friend   = $this->makeIdentity('No Two Step');
+
+        // An unknown ID is still answered without saying anything about two-step verification.
+        $this->assertStringStartsNotWith('TWO_STEP', $this->codeOfResponse($this->ask($friend, $unknown)));
+        $this->assertStringStartsNotWith('TWO_STEP', $this->codeOfResponse($this->connect($friend, $unknown, 'x')));
+
+        $key = $this->given($owner, $device, $friend);
+        $this->dataOf($this->connect($friend, $remoteId, $key), 201);
+    }
+
+    public function testSomebodyWhoTurnedTwoStepOnIsStillAskedForTheirCode(): void
     {
         [$owner, $device, $remoteId] = $this->openComputer();
+        $friend = $this->verified('Arjun');
+        $key    = $this->given($owner, $device, $friend);
+
+        // Their verification ran out: the key does not stand in for it.
+        $this->db->table('remote_two_step_verifications')->where('user_id', $friend->id)->delete();
+        $this->assertSame('TWO_STEP_REQUIRED', $this->errorOf($this->connect($friend, $remoteId, $key), 403));
+    }
+
+    public function testADeploymentCanStillInsistOnTwoStepToAskAndToConnect(): void
+    {
+        $this->configureRemote(static function (\Config\Remote $config): void {
+            $config->twoStepRequiredForUnattended = true;
+        });
+        [, , $remoteId] = $this->openComputer();
         $unknown  = $remoteId === '999999999' ? '999999998' : '999999999';
         $stranger = $this->makeIdentity('No Two Step');
 
@@ -101,12 +133,13 @@ final class UnattendedAccessTest extends RemoteTestCase
             $this->assertSame('TWO_STEP_SETUP_REQUIRED', $this->errorOf($this->ask($stranger, $id), 403));
             $this->assertSame('TWO_STEP_SETUP_REQUIRED', $this->errorOf($this->connect($stranger, $id, 'x'), 403));
         }
+    }
 
-        $friend = $this->verified('Arjun');
-        $key    = $this->given($owner, $device, $friend);
-        $this->db->table('remote_two_step_verifications')->where('user_id', $friend->id)->delete();
-        $this->db->table('remote_user_two_step')->where('user_id', $friend->id)->delete();
-        $this->assertSame('TWO_STEP_SETUP_REQUIRED', $this->errorOf($this->connect($friend, $remoteId, $key), 403), 'the key does not stand in for it');
+    private function codeOfResponse(TestResponse $response): string
+    {
+        $body = json_decode((string) $response->getJSON(), true);
+
+        return (string) ($body['error']['code'] ?? '');
     }
 
     public function testEveryComputerThatDoesNotTakeRequestsAnswersTheSame(): void

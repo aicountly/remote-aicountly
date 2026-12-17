@@ -173,7 +173,7 @@ class BootstrapController extends BaseApiController
         ];
     }
 
-    /** @return array{enabled: bool, sessionVerified: bool, verifiedUntil: ?string, wholeAccount: bool} */
+    /** @return array{enabled: bool, sessionVerified: bool, verifiedUntil: ?string, wholeAccount: bool, requiredForUnattended: bool} */
     private function twoStepSummary(TwoStepStanding $twoStep): array
     {
         return [
@@ -183,6 +183,9 @@ class BootstrapController extends BaseApiController
             // Whether the web must ask for the code before showing anything.
             // False unless the deployment locks the whole account.
             'wholeAccount'    => Services::remoteConfig()->twoStepWholeAccount,
+            // Whether unattended access refuses somebody who has not turned it on.
+            // False by default (2.3.0): it is recommended, never forced.
+            'requiredForUnattended' => Services::remoteConfig()->twoStepRequiredForUnattended,
         ];
     }
 

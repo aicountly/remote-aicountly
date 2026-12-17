@@ -69,9 +69,29 @@ final class TwoStepUnattendedAccessTest extends RemoteTestCase
         $this->db->table('remote_two_step_verifications')->update(['verified_at' => gmdate('Y-m-d H:i:s', time() - $seconds) . '+00']);
     }
 
-    public function testWithoutTwoStepVerificationNeitherSwitchingOnNorConnectingIsAllowed(): void
+    public function testWithoutTwoStepVerificationSwitchingOnAndConnectingAreAllowed(): void
     {
         ['owner' => $owner, 'uuid' => $uuid] = $this->personalComputer();
+
+        // Optional since 2.3.0: recommended, never forced.
+        $status = $this->dataOf($this->getJson($this->asPerson($owner), 'me/two-step'));
+        $this->assertFalse($status['enabled']);
+        $this->assertFalse($status['requiredForUnattended']);
+
+        $enabled = $this->dataOf($this->postJson($this->asPerson($owner), "devices/{$uuid}/unattended/enable", ['confirm' => true]));
+        $this->assertTrue($enabled['device']['unattendedAccessEnabled']);
+
+        $this->dataOf($this->postJson($this->asPerson($owner), "devices/{$uuid}/connect"), 201);
+        $this->assertSame(1, $this->db->table('remote_sessions')->countAllResults(), 'a session was started');
+    }
+
+    public function testADeploymentCanStillInsistOnTwoStepVerificationForUnattendedAccess(): void
+    {
+        $this->configureRemote(static function (\Config\Remote $config): void {
+            $config->twoStepRequiredForUnattended = true;
+        });
+        ['owner' => $owner, 'uuid' => $uuid] = $this->personalComputer();
+        $this->assertTrue($this->dataOf($this->getJson($this->asPerson($owner), 'me/two-step'))['requiredForUnattended']);
 
         $enable = $this->postJson($this->asPerson($owner), "devices/{$uuid}/unattended/enable", ['confirm' => true]);
         $this->assertSame('TWO_STEP_SETUP_REQUIRED', $this->errorOf($enable, 403));

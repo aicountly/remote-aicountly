@@ -23,7 +23,7 @@ import UnattendedPeopleDialog from './UnattendedPeopleDialog'
 import DeviceHistory from './DeviceHistory'
 import TwoStepSetupLink from '../twoStep/TwoStepSetupLink'
 import type { DeviceListing, RemoteDevice, TwoStepStatus } from '../../types/remote'
-import { PERMISSIONS } from '../../types/remote'
+import { PERMISSIONS } from '../../types/remote'
 import { useLiveTick } from '../../app/useLiveTick'
 
 /**
@@ -95,18 +95,35 @@ function DesktopAppNotice() {
 }
 
 /**
- * Said before anybody presses "Allow unattended": reaching a computer with
- * nobody at it needs Remote's own two-step verification, and this person has
- * not turned it on. With the link, so it is one step rather than a search.
+ * Said to somebody with unattended access available and two-step verification
+ * off. Since 2.3.0 it is optional: recommended here, with the link, never
+ * forced. Only a deployment that still insists on it
+ * (`remote.twoStepRequiredForUnattended`) says it is needed.
  */
-export function UnattendedNeedsTwoStep() {
+export function UnattendedNeedsTwoStep({ required = false }: { required?: boolean }) {
+  if (required) {
+    return (
+      <div className="notice notice--info" role="note">
+        <p className="notice__title">Unattended access needs two-step verification</p>
+        <p className="notice__body">
+          To connect to a computer with nobody at it, Remote asks for a code from an authenticator app on your phone as
+          well as your AICOUNTLY sign-in — so somebody who has your password still cannot reach your computers. Turn it
+          on first, then come back here.
+        </p>
+        <p className="notice__body">
+          <TwoStepSetupLink />
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="notice notice--info" role="note">
-      <p className="notice__title">Unattended access needs two-step verification</p>
+      <p className="notice__title">Recommended: turn on two-step verification</p>
       <p className="notice__body">
-        To connect to a computer with nobody at it, Remote asks for a code from an authenticator app on your phone as
-        well as your AICOUNTLY sign-in — so somebody who has your password still cannot reach your computers. Turn it on
-        first, then come back here.
+        Unattended access works without it. With it on, connecting to a computer with nobody at it also needs a code
+        from an authenticator app on your phone, so somebody who learns your AICOUNTLY password still cannot reach your
+        computers.
       </p>
       <p className="notice__body">
         <TwoStepSetupLink />
@@ -153,8 +170,8 @@ export default function DevicesPage() {
 
   const personal = scopeType !== 'COMPANY' || companyId === null
 
-  // Whether to say, up front, that unattended access needs two-step
-  // verification. Read fresh rather than from bootstrap, which predates a
+  // Whether to recommend two-step verification up front (or, on a server that
+  // insists on it, say unattended access needs it). Read fresh rather than from bootstrap, which predates a
   // person who has just turned it on in Settings. A failure only means the
   // notice is not shown: the server still refuses, and says why.
   useEffect(() => {
@@ -318,7 +335,7 @@ export default function DevicesPage() {
         twoStep &&
         !twoStep.enabled &&
         error?.code !== 'TWO_STEP_SETUP_REQUIRED' ? (
-          <UnattendedNeedsTwoStep />
+          <UnattendedNeedsTwoStep required={twoStep.requiredForUnattended === true} />
         ) : null}
 
         {asking.map((device) => (
@@ -440,10 +457,19 @@ export default function DevicesPage() {
           <li>
             It can be turned off again from this page, or by whoever is at the machine, at any time.
           </li>
-          <li>
-            It needs two-step verification: you will be asked for a code from your authenticator app if you have not
-            entered one in the last few minutes, and again whenever this browser’s verification has run out.
-          </li>
+          {twoStep?.enabled ? (
+            <li>
+              Your two-step verification is on, so you will be asked for a code from your authenticator app if you
+              have not entered one in the last few minutes, and again whenever this browser’s verification has run out.
+            </li>
+          ) : twoStep?.requiredForUnattended ? (
+            <li>It needs two-step verification: turn it on in Settings first.</li>
+          ) : (
+            <li>
+              Two-step verification is off. It is optional, but recommended: with it on, somebody who learns your
+              AICOUNTLY password still cannot reach this computer.
+            </li>
+          )}
         </ul>
       </Modal>
 

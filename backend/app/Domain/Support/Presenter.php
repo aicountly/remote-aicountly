@@ -441,6 +441,7 @@ final class Presenter
             'verifiedAt'        => Clock::iso($status['verifiedAt'] ?? null),
             'verifiedUntil'     => Clock::iso($status['verifiedUntil'] ?? null),
             'lockedUntil'       => Clock::iso($status['lockedUntil'] ?? null),
+            'requiredForUnattended' => (bool) ($status['requiredForUnattended'] ?? false),
         ];
     }
 
