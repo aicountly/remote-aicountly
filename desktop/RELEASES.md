@@ -26,6 +26,17 @@ One entry per released version, newest first. This file is part of releasing, no
 The build number (`yyyyMMddHHmm`, the commit's time in UTC) still identifies the exact build and is
 shown beside the version in the app. It is no longer what tells releases apart.
 
+## 2.3.0
+
+### What's new
+- Connection check: a new page (Connection check, in the sidebar) tests how well this computer reaches AICOUNTLY Remote's relays in Mumbai and Greater Noida: round trip, jitter, packet loss and speed for each, a grade, and which one your sessions will use. Your last results are kept, so support can compare before and after.
+- Live call quality during a session: an indicator shows the connection right now (round trip, packet loss, frame rate, speed), whether it goes direct or through a relay, and through which one.
+- Two-step verification is recommended where it matters: Settings and the Computers page suggest turning it on, with one click to the setting.
+
+### What changed
+- Two-step verification is now optional everywhere, unattended access included. Switching unattended access on, asking somebody for it, accepting a request and connecting to a computer with nobody at it no longer need it. If you have turned it on, you are still asked for your code for those, as before.
+- The Settings text for two-step verification says it is optional and recommended, and what it adds.
+
 ## 2.2.1
 
 ### What's new

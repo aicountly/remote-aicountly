@@ -79,6 +79,7 @@ export const EVENT_LABELS: Record<string, string> = {
   UNATTENDED_PASSWORD_REJECTED: 'An unattended password was refused',
   SESSION_FEEDBACK_RECORDED: 'Session feedback left',
   AUDIT_EXPORTED: 'Audit trail exported',
+  CONNECTION_CHECK_RECORDED: 'Connection check run',
   TWO_STEP_ENROLMENT_STARTED: 'Started turning on two-step verification',
   TWO_STEP_ENABLED: 'Two-step verification turned on',
   TWO_STEP_VERIFIED: 'Passed two-step verification',

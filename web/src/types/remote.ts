@@ -424,6 +424,63 @@ export interface TwoStepSummary {
   requiredForUnattended?: boolean;
 }
 
+// --- Connection check (Remote 2.3.0) -------------------------------------------
+
+export type ConnectionGrade = 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR' | 'FAILED'
+export type RelayTransport = 'udp' | 'tcp' | 'tls'
+
+/** One relay region in `POST /connection-check/ice`. */
+export interface ConnectionCheckNode {
+  id: string
+  label: string
+  region: string
+  status: string
+  /** The server's own probe of the node: up, degraded, failing, down, stale or unknown. */
+  health: string
+  /** The node a session from here would be offered first. */
+  preferred: boolean
+  stunUrls: string[]
+  iceServers: Array<{ urls: string[]; username: string; credential: string }>
+}
+
+export interface ConnectionCheckGrant {
+  contract: string
+  issuedAt: string
+  expiresAt: string
+  expiresIn: number
+  nodes: ConnectionCheckNode[]
+}
+
+/** What the app measured to one relay region. Every figure is null when it could not be measured. */
+export interface ConnectionCheckNodeResult {
+  id: string
+  reachable: boolean
+  transport: RelayTransport | null
+  grade: ConnectionGrade
+  /** Time to connect through the relay. */
+  setupMs: number | null
+  /** Round trip between this computer and the relay. */
+  rttMs: number | null
+  jitterMs: number | null
+  lossPct: number | null
+  /** Speed through the relay, received and sent. */
+  downKbps: number | null
+  upKbps: number | null
+}
+
+export interface ConnectionCheckSubmission {
+  platform: 'web' | 'desktop-windows' | 'desktop-mac' | 'desktop'
+  appVersion: string | null
+  grade: ConnectionGrade
+  preferredNode: string | null
+  nodes: ConnectionCheckNodeResult[]
+}
+
+export interface ConnectionCheckRecord extends ConnectionCheckSubmission {
+  uuid: string
+  createdAt: string | null
+}
+
 /** `GET /me/two-step`. */
 export interface TwoStepStatus extends TwoStepSummary {
   /** Started, and waiting for a first code to confirm it. */

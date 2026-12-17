@@ -41,6 +41,7 @@ const UsersAccessPage = lazy(() => import('../features/settings/UsersAccessPage'
 const DesktopSignIn = lazy(() => import('../features/desktop/DesktopSignInPage'))
 const ConnectById = lazy(() => import('../features/access/ConnectByIdPage'))
 const ConnectDevice = lazy(() => import('../features/devices/ConnectDevicePage'))
+const ConnectionCheck = lazy(() => import('../features/connectionCheck/ConnectionCheckPage'))
 const NotFound = lazy(() => import('../features/misc/NotFoundPage'))
 
 /** Decided when it renders: the desktop app marks the page as embedded after this module loads. */
@@ -94,6 +95,8 @@ export const router = createBrowserRouter([
             { path: 'settings/users-access', element: <Navigate to="/" replace /> },
           ]),
       { path: 'settings', element: page(<SettingsPage />) },
+      // Remote 2.3.0: speed and connection quality to each relay region (Mumbai, Greater Noida).
+      { path: 'connection-check', element: page(<ConnectionCheck />) },
       { path: 'desktop-signin', element: page(<DesktopSignIn />) },
       { path: '*', element: page(<NotFound />) },
     ],

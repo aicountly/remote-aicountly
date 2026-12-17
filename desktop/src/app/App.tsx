@@ -586,7 +586,12 @@ export default function App() {
   // Contacts is the web workspace's page (the person's AICOUNTLY Contacts, with Connect), shown inside
   // this window under its own sidebar entry; every other entry is a screen of this app.
   const selectScreen = useCallback(
-    (next: Screen) => (next === 'contacts' ? openPortal('/contacts', 'contacts', 'Contacts') : setScreen(next)),
+    (next: Screen) =>
+      next === 'contacts'
+        ? openPortal('/contacts', 'contacts', 'Contacts')
+        : next === 'connection-check'
+          ? openPortal('/connection-check', 'connection-check', 'Connection check')
+          : setScreen(next),
     [openPortal],
   )
 

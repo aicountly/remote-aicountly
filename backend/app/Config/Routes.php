@@ -135,6 +135,20 @@ $routes->group('v1/remote', ['namespace' => 'App\Controllers\Api\V1'], static fu
         'filter' => ['api-auth:allow-unverified', 'rate-limit:two-step-verify,10,60'],
     ]);
 
+    // --- Connection check (Remote 2.3.0) ------------------------------------
+    //
+    // The signed-in person's own check of how well their computer reaches each
+    // relay region (Mumbai, Greater Noida). The credentials are short-lived and
+    // book no capacity, so they are rate limited per address; results are an
+    // allow-list of figures, kept per person (ConnectionCheckService).
+    $routes->post('connection-check/ice', 'ConnectionCheckController::ice', [
+        'filter' => ['api-auth', 'rate-limit:connection-check-ice,6,60'],
+    ]);
+    $routes->post('connection-check/results', 'ConnectionCheckController::results', [
+        'filter' => ['api-auth', 'rate-limit:connection-check-results,10,60'],
+    ]);
+    $routes->get('connection-check/history', 'ConnectionCheckController::history', ['filter' => 'api-auth']);
+
     // --- Sessions ----------------------------------------------------------
     $routes->post('sessions', 'SessionController::create', [
         'filter' => ['api-auth', 'remote-context', 'rate-limit:session-create,20,60'],

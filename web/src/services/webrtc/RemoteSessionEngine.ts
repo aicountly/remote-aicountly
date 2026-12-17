@@ -163,6 +163,12 @@ export interface ConnectionStats {
   roundTripMs: number | null
   /** The frame rate of the picture on screen, as received. Null while no picture is arriving here. */
   framesPerSecond: number | null
+  /** Remote 2.3.0: the worst connection's packet loss (%) and jitter (ms) of what arrives here. */
+  lossPct?: number | null
+  jitterMs?: number | null
+  /** Remote 2.3.0: the speed of every connection together since the last reading, in kbit/s, each way. */
+  receiveKbps?: number | null
+  sendKbps?: number | null
 }
 
 export interface EngineSnapshot {
@@ -453,6 +459,8 @@ export class RemoteSessionEngine {
 
   /** The ICE configuration new and restarted connections use (aicountly.ice/1). */
   private ice: IceConfig = normalizeIceConfig(null)
+  /** Each connection's byte counts at its last stats reading, so the next one can tell a speed. */
+  private byteReadings = new Map<string, { at: number; received: number; sent: number }>()
   private refresher: CredentialRefresher | null = null
   private measuredLatency = false
 
@@ -2403,9 +2411,31 @@ export class RemoteSessionEngine {
   private statsFrom(media: PeerEntry[], readings: PeerConnectionReading[]): ConnectionStats {
     let roundTripMs: number | null = null
     let framesPerSecond: number | null = null
+    let lossPct: number | null = null
+    let jitterMs: number | null = null
+    let receivedBits = 0
+    let sentBits = 0
+    let seconds = 0
+    const now = Date.now()
 
     for (const [index, entry] of media.entries()) {
       const reading = readings[index]
+
+      if (entry.info.connectionState === 'connected') {
+        if (reading.lossPct != null) lossPct = Math.max(lossPct ?? 0, reading.lossPct)
+        if (reading.jitterMs != null) jitterMs = Math.max(jitterMs ?? 0, reading.jitterMs)
+
+        // Speed from the change in bytes since this connection's last reading.
+        const before = this.byteReadings.get(entry.connection.peerId)
+        if (reading.bytesReceived != null && reading.bytesSent != null) {
+          if (before && now > before.at && reading.bytesReceived >= before.received && reading.bytesSent >= before.sent) {
+            receivedBits += (reading.bytesReceived - before.received) * 8
+            sentBits += (reading.bytesSent - before.sent) * 8
+            seconds = Math.max(seconds, (now - before.at) / 1000)
+          }
+          this.byteReadings.set(entry.connection.peerId, { at: now, received: reading.bytesReceived, sent: reading.bytesSent })
+        }
+      }
 
       // The slowest connection that is up, as the quality word is the worst: with two viewers, the one
       // on a poor link is the one worth knowing about.
@@ -2419,7 +2449,14 @@ export class RemoteSessionEngine {
       }
     }
 
-    return { roundTripMs, framesPerSecond }
+    return {
+      roundTripMs,
+      framesPerSecond,
+      lossPct,
+      jitterMs,
+      receiveKbps: seconds > 0 ? Math.round(receivedBits / 1000 / seconds) : null,
+      sendKbps: seconds > 0 ? Math.round(sentBits / 1000 / seconds) : null,
+    }
   }
 
   private publishPeers(): void {

@@ -207,7 +207,8 @@
 
 /* The round trip and the frame rate: quieter than the word they explain, and in
    figures of a fixed width so the header does not shuffle every two seconds. */
-.connection__figures {
+.connection__figures,
+.connection__path {
   color: var(--text-stage-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

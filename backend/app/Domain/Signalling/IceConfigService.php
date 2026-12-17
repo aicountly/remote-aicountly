@@ -284,6 +284,91 @@ class IceConfigService
         }
     }
 
+    /** How long a connection check's credentials last: one check takes well under a minute. */
+    public const CHECK_TTL_SECONDS = 300;
+
+    /**
+     * Credentials for a connection check (Remote 2.3.0): every servable relay node, each on its own,
+     * with all of its transports, so the app can measure each region separately rather than only the
+     * one a session would be given first.
+     *
+     * Not a session grant: it books no capacity (a check holds its allocations for seconds, and the
+     * route is rate limited per person), and its credential is short-lived and bound to
+     * `check-<subject>`, so a check is told apart from a session in the relay's own logs. The nodes come
+     * in the order a session from this client would be offered them (health, then proximity), and the
+     * first is marked `preferred`.
+     *
+     * @param array<string, mixed>              $body   the request body (`region`, `rtt`), as for a session grant
+     * @param callable(string): (string|null)   $header reads one request header
+     * @return array{contract: string, issuedAt: string, expiresAt: string, expiresIn: int,
+     *               nodes: list<array{id: string, label: string, region: string, status: string, health: string,
+     *               preferred: bool, stunUrls: list<string>, iceServers: list<array{urls: list<string>, username: string, credential: string}>}>}
+     */
+    public function checkGrant(string $subject, array $body = [], ?callable $header = null): array
+    {
+        $now      = time();
+        $ttl      = self::CHECK_TTL_SECONDS;
+        $topology = $this->topology();
+        $issuer   = $this->issuer();
+
+        $order  = [];
+        $health = [];
+        try {
+            $region = is_string($body['region'] ?? null) ? $body['region'] : null;
+            if ($region === null && $header !== null) {
+                $geo    = GeoHeaders::fromEnvironment(static fn (string $key): ?string => is_scalar($v = env($key)) ? (string) $v : null);
+                $client = ClientContext::fromRequest($body, $geo->extract($header));
+                $region = $client->region !== '' ? $client->region : null;
+            }
+            $selected = $issuer->select($region, $now);
+            $order    = array_map(static fn ($node): string => $node->id, $selected['nodes']);
+            $health   = $selected['health'];
+        } catch (\Throwable) {
+            // The order is advice; a check still runs against every node without it.
+        }
+
+        $nodes = [];
+        foreach ($topology->servableNodes() as $node) {
+            $credentials = $node->credentialsFor('check-' . $subject, $ttl, $now);
+            if ($credentials === null) {
+                continue;
+            }
+            $stun    = $node->stunUrl();
+            $nodes[] = [
+                'id'         => $node->id,
+                'label'      => $node->label !== '' ? $node->label : $node->id,
+                'region'     => $node->region,
+                'status'     => $node->status->value,
+                'health'     => (string) ($health[$node->id] ?? 'unknown'),
+                'preferred'  => false,
+                'stunUrls'   => $stun !== null ? [$stun] : [],
+                'iceServers' => [[
+                    'urls'       => $node->turnUrls(),
+                    'username'   => $credentials['username'],
+                    'credential' => $credentials['credential'],
+                ]],
+            ];
+        }
+
+        usort($nodes, static function (array $a, array $b) use ($order): int {
+            $ia = array_search($a['id'], $order, true);
+            $ib = array_search($b['id'], $order, true);
+
+            return ($ia === false ? PHP_INT_MAX : $ia) <=> ($ib === false ? PHP_INT_MAX : $ib);
+        });
+        if ($nodes !== [] && $order !== [] && $nodes[0]['id'] === $order[0]) {
+            $nodes[0]['preferred'] = true;
+        }
+
+        return [
+            'contract'  => 'aicountly.connection-check/1',
+            'issuedAt'  => gmdate('Y-m-d\TH:i:s\Z', $now),
+            'expiresAt' => gmdate('Y-m-d\TH:i:s\Z', $now + $ttl),
+            'expiresIn' => $ttl,
+            'nodes'     => $nodes,
+        ];
+    }
+
     /**
      * Just the RTCIceServer list, for callers that predate the grant.
      *

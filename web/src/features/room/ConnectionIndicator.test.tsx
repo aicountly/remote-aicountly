@@ -79,6 +79,32 @@ describe('ConnectionIndicator figures', () => {
     expect(screen.getByText('45 ms · 15 fps')).toBeInTheDocument()
   })
 
+  it('adds any packet loss, the speed in use and the route: direct, or which relay (2.3.0)', () => {
+    const { rerender } = render(
+      <ConnectionIndicator
+        live={live({
+          stats: { roundTripMs: 45, framesPerSecond: 15, lossPct: 1.5, receiveKbps: 2400, sendKbps: 90 },
+          network: network({ path: 'relay', relayNode: 'Mumbai', relayProtocol: 'udp' }),
+        })}
+        sessionStatus="ACTIVE"
+      />,
+    )
+
+    expect(screen.getByText('45 ms · 15 fps · 1.5% loss · 2.4 Mbit/s')).toBeInTheDocument()
+    expect(screen.getByText('via Mumbai relay (UDP)')).toBeInTheDocument()
+
+    rerender(
+      <ConnectionIndicator
+        live={live({ stats: { roundTripMs: 12, framesPerSecond: 30, lossPct: 0, receiveKbps: 800 }, network: network({ path: 'direct' }) })}
+        sessionStatus="ACTIVE"
+      />,
+    )
+
+    // No loss is not shown as "0% loss".
+    expect(screen.getByText('12 ms · 30 fps · 800 kbit/s')).toBeInTheDocument()
+    expect(screen.getByText('Direct')).toBeInTheDocument()
+  })
+
   it('shows the round trip alone to the sharer, who receives no picture', () => {
     render(
       <ConnectionIndicator

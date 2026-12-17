@@ -11,6 +11,7 @@
  */
 import type { ReactNode } from 'react'
 import {
+  Activity,
   ChevronRight,
   Clock3,
   Contact,
@@ -36,6 +37,7 @@ export type WorkspacePage =
   | 'unattended'
   | 'support'
   | 'settings'
+  | 'connection-check'
   | 'portal'
 
 export const PAGE_TITLES: Record<WorkspacePage, string> = {
@@ -47,6 +49,7 @@ export const PAGE_TITLES: Record<WorkspacePage, string> = {
   unattended: 'Unattended access',
   support: 'Support',
   settings: 'Settings',
+  'connection-check': 'Connection check',
   portal: 'Web workspace',
 }
 
@@ -111,6 +114,8 @@ export function Sidebar({
   // Help and the app's own settings, apart from the places a person works in.
   const tools: NavEntry[] = [
     { page: 'support', label: 'Support', icon: <Headset size={NAV_ICON} /> },
+    // Remote 2.3.0: the web workspace's /connection-check (Mumbai and Greater Noida relays), inside this window.
+    { page: 'connection-check', label: 'Connection check', icon: <Activity size={NAV_ICON} /> },
     { page: 'settings', label: 'Settings', icon: <Settings size={NAV_ICON} /> },
   ]
   const active = current === 'portal' ? portalSection : current

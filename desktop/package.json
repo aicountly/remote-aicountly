@@ -1,7 +1,7 @@
 {
   "name": "@aicountly/remote-desktop",
   "private": true,
-  "version": "2.2.1",
+  "version": "2.3.0",
   "type": "module",
   "description": "AICountly Remote for Windows — the desktop agent's interface.",
   "engines": {

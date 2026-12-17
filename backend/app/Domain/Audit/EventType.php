@@ -179,6 +179,10 @@ final class EventType
     /** Somebody tried to join a Support code from Remote itself, which only customer care may do. */
     public const SUPPORT_CODE_REFUSED         = 'SUPPORT_CODE_REFUSED';
 
+    // --- Connection check (Remote 2.3.0) -------------------------------------
+    /** A person's app measured its connection to each relay region (grade and figures, never an address). */
+    public const CONNECTION_CHECK_RECORDED    = 'CONNECTION_CHECK_RECORDED';
+
     /** Someone downloading the audit trail itself, and the feedback left on a session. */
     public const AUDIT_EXPORTED             = 'AUDIT_EXPORTED';
     public const SESSION_FEEDBACK_RECORDED  = 'SESSION_FEEDBACK_RECORDED';

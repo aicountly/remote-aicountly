@@ -34,6 +34,13 @@ export interface PeerConnectionReading {
    * no video arrives — the side that is sharing — or the browser does not say.
    */
   framesPerSecond: number | null
+  /** Packets lost of those meant to arrive here, as a percentage with one decimal. Null when nothing arrives. */
+  lossPct?: number | null
+  /** The variation in arrival time of what arrives here, in whole milliseconds. */
+  jitterMs?: number | null
+  /** Bytes carried by the selected pair so far, each way: the engine turns two readings into a speed. */
+  bytesReceived?: number | null
+  bytesSent?: number | null
 }
 
 const UNREAD: PeerConnectionReading = { quality: 'unknown', roundTripMs: null, framesPerSecond: null }
@@ -53,6 +60,9 @@ interface StatsReport {
   nominated?: boolean
   currentRoundTripTime?: number
   selectedCandidatePairId?: string
+  jitter?: number
+  bytesReceived?: number
+  bytesSent?: number
 }
 
 export interface PeerEvents {
@@ -559,12 +569,16 @@ function readingOf(reports: StatsReport[]): PeerConnectionReading {
   let packetsLost = 0
   let packetsReceived = 0
   let framesPerSecond: number | null = null
+  let jitterSeconds: number | null = null
 
   for (const report of reports) {
     if (report.type !== 'inbound-rtp' || report.isRemote) continue
 
     packetsLost += Number(report.packetsLost ?? 0)
     packetsReceived += Number(report.packetsReceived ?? 0)
+    if (typeof report.jitter === 'number' && Number.isFinite(report.jitter)) {
+      jitterSeconds = Math.max(jitterSeconds ?? 0, report.jitter)
+    }
 
     // `mediaType` is what older Chromium called `kind`. A still screen is sent as few frames, and the
     // browser then reports a low rate or none: that is the truth, and it is passed on as it is.
@@ -574,7 +588,8 @@ function readingOf(reports: StatsReport[]): PeerConnectionReading {
     }
   }
 
-  const rtt = Number(selectedPair(reports)?.currentRoundTripTime ?? 0)
+  const pair = selectedPair(reports)
+  const rtt = Number(pair?.currentRoundTripTime ?? 0)
   const roundTripMs = rtt > 0 ? rtt * 1000 : 0
 
   const total = packetsLost + packetsReceived
@@ -593,6 +608,10 @@ function readingOf(reports: StatsReport[]): PeerConnectionReading {
     quality,
     roundTripMs: roundTripMs > 0 ? Math.round(roundTripMs) : null,
     framesPerSecond: framesPerSecond === null ? null : Math.round(framesPerSecond),
+    lossPct: total > 0 ? Math.round(lossRatio * 1000) / 10 : null,
+    jitterMs: jitterSeconds === null ? null : Math.round(jitterSeconds * 1000),
+    bytesReceived: typeof pair?.bytesReceived === 'number' ? pair.bytesReceived : null,
+    bytesSent: typeof pair?.bytesSent === 'number' ? pair.bytesSent : null,
   }
 }
 

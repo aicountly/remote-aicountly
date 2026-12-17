@@ -347,17 +347,19 @@ pub fn handover_on(handover: &str, wanted: Option<&str>, showing: Option<&Url>) 
     }
 }
 
-/// Tells the portal page it is inside the desktop application, and this
-/// launch's nonce — on the portal's own origin only, never on a sign-in page
-/// it passes through.
+/// Tells the portal page it is inside the desktop application, this
+/// launch's nonce and the application's version (which the connection check
+/// records) — on the portal's own origin only, never on a sign-in page it
+/// passes through.
 #[must_use]
 pub fn marker_script(origin: &Url, nonce: &str) -> String {
     let origin = origin.origin().ascii_serialization();
+    let version = remote_core::AGENT_VERSION;
 
     format!(
         "if (window.location.origin === {origin:?}) {{ \
            Object.defineProperty(window, '__AICOUNTLY_REMOTE_DESKTOP__', \
-             {{ value: Object.freeze({{ nonce: {nonce:?} }}), configurable: false, enumerable: false, writable: false }}); \
+             {{ value: Object.freeze({{ nonce: {nonce:?}, version: {version:?} }}), configurable: false, enumerable: false, writable: false }}); \
          }}"
     )
 }

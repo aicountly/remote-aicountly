@@ -17,6 +17,9 @@ import type {
   Bootstrap,
   ChatMessage,
   CompanyPolicy,
+  ConnectionCheckGrant,
+  ConnectionCheckRecord,
+  ConnectionCheckSubmission,
   ConnectionState,
   CreatedInvitation,
   EffectivePolicy,
@@ -328,6 +331,28 @@ export function fetchIceServers(sessionUuid: string): Promise<unknown> {
  */
 export function reportConnectivity(sessionUuid: string, report: ConnectivityReport): Promise<unknown> {
   return apiFetch<unknown>(`/sessions/${sessionUuid}/connectivity-report`, { method: 'POST', body: report })
+}
+
+// --- Connection check (Remote 2.3.0) -------------------------------------------
+
+/**
+ * Short-lived relay credentials for a connection check: every relay region (Mumbai, Greater Noida)
+ * on its own, with all of its transports. Books no relay capacity; rate limited per address.
+ */
+export function fetchConnectionCheckGrant(): Promise<ConnectionCheckGrant> {
+  return apiFetch<ConnectionCheckGrant>('/connection-check/ice', { method: 'POST', body: latencyBody() })
+}
+
+/** Keep one check's results (an allow-list of figures; the server drops anything else). */
+export function saveConnectionCheck(result: ConnectionCheckSubmission): Promise<ConnectionCheckRecord> {
+  return apiFetch<ConnectionCheckRecord>('/connection-check/results', { method: 'POST', body: result })
+}
+
+/** The signed-in person's own checks, newest first. */
+export async function fetchConnectionCheckHistory(limit = 10): Promise<ConnectionCheckRecord[]> {
+  const data = await apiFetch<{ checks: ConnectionCheckRecord[] }>(`/connection-check/history?limit=${limit}`)
+
+  return data.checks
 }
 
 // --- Chat -------------------------------------------------------------------

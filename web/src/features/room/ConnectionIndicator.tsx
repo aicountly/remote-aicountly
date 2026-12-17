@@ -86,18 +86,42 @@ function quality(live: EngineSnapshot): Presentation {
 function describeStats(live: EngineSnapshot | null, sessionStatus: SessionStatus): string | null {
   if (sessionStatus === 'PAUSED' || live?.connection !== 'connected' || !live.stats) return null
 
-  const { roundTripMs, framesPerSecond } = live.stats
+  const { roundTripMs, framesPerSecond, lossPct, receiveKbps, sendKbps } = live.stats
+  const speed = Math.max(receiveKbps ?? 0, sendKbps ?? 0)
   const figures = [
     roundTripMs !== null ? `${roundTripMs} ms` : null,
     framesPerSecond !== null ? `${framesPerSecond} fps` : null,
+    // Remote 2.3.0: loss only when there is some, and the speed the session is using.
+    lossPct != null && lossPct > 0 ? `${lossPct}% loss` : null,
+    speed > 0 ? formatKbps(speed) : null,
   ].filter((figure): figure is string => figure !== null)
 
   return figures.length > 0 ? figures.join(' · ') : null
 }
 
+export function formatKbps(kbps: number): string {
+  return kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbit/s` : `${kbps} kbit/s`
+}
+
+/**
+ * Remote 2.3.0: which way the session goes, in words: straight between the two computers, or through
+ * one of AICOUNTLY Remote's relays (Mumbai, Greater Noida) and over what. Only while connected.
+ */
+export function describePath(live: EngineSnapshot | null, sessionStatus: SessionStatus): string | null {
+  if (sessionStatus === 'PAUSED' || live?.connection !== 'connected') return null
+  const network = live.network
+  if (!network || network.path === 'unknown') return null
+  if (network.path === 'direct') return 'Direct'
+  const protocol = network.relayProtocol ? `${network.relayProtocol.toUpperCase()}` : null
+  const via = network.relayNode ? `via ${network.relayNode} relay` : 'via relay'
+
+  return protocol ? `${via} (${protocol})` : via
+}
+
 export default function ConnectionIndicator({ live, sessionStatus, onReconnect }: Props) {
   const { label, tone, announcement } = present(live, sessionStatus)
   const figures = describeStats(live, sessionStatus)
+  const route = describePath(live, sessionStatus)
   const [announced, setAnnounced] = useState('')
   const previous = useRef('')
 
@@ -116,10 +140,19 @@ export default function ConnectionIndicator({ live, sessionStatus, onReconnect }
         {figures ? (
           <span
             className="connection__figures"
-            title="The round trip to the other side, and the frames a second of the shared screen arriving here. A still screen sends few frames; that is normal."
+            title="The round trip to the other side, the frames a second of the shared screen arriving here, any packets lost and the speed the session is using. A still screen sends few frames and little data; that is normal."
           >
             <span aria-hidden="true">· </span>
             {figures}
+          </span>
+        ) : null}
+        {route ? (
+          <span
+            className="connection__path"
+            title="Direct: straight between the two computers. Via a relay: through AICOUNTLY Remote’s relay in Mumbai or Greater Noida, when a direct connection is not possible on this network."
+          >
+            <span aria-hidden="true">· </span>
+            {route}
           </span>
         ) : null}
       </span>

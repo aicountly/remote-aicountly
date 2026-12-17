@@ -10,6 +10,7 @@ import {
   Home,
   Headset,
   Monitor,
+  Activity,
   ScrollText,
   Search,
   Settings,
@@ -180,6 +181,8 @@ function SignedInShell() {
   // Help, administration and settings, apart from the places a person works in.
   const toolItems: NavItem[] = [
     { to: '/help', key: 'support', label: 'Support', icon: Headset },
+    // Remote 2.3.0: how well this computer reaches the relays in Mumbai and Greater Noida.
+    { to: '/connection-check', key: 'connection-check', label: 'Connection check', icon: Activity },
     ...(showAdministration
       ? [
           { to: '/admin/policy', key: 'admin-policy' as const, label: 'Remote policy', icon: ShieldCheck },
@@ -439,6 +442,7 @@ type Section =
   | 'admin-permissions'
   | 'admin-roles'
   | 'admin-audit'
+  | 'connection-check'
   | null
 
 /** Which sidebar entry a page belongs to: Support for /help, /start, /join and /support, and so on. */
@@ -450,6 +454,7 @@ export function sectionOf(pathname: string): Section {
   if (path === '/contacts') return 'contacts'
   if (path.startsWith('/sessions')) return 'history'
   if (['/help', '/start', '/join', '/support'].some((p) => path === p || path.startsWith(`${p}/`))) return 'support'
+  if (path === '/connection-check') return 'connection-check'
   if (path.startsWith('/settings/users-access')) return 'users-access'
   if (path.startsWith('/settings')) return 'settings'
   if (path.startsWith('/admin/policy')) return 'admin-policy'
@@ -474,6 +479,7 @@ export function titleOf(pathname: string): string {
   if (path === '/start') return 'Get a code'
   if (path === '/join') return 'Join with a code'
   if (path === '/support') return 'Support requests'
+  if (path === '/connection-check') return 'Connection check'
   if (path.startsWith('/settings/users-access')) return 'Users & Access'
   if (path === '/settings') return 'Settings'
   if (path.startsWith('/admin')) return 'Administration'

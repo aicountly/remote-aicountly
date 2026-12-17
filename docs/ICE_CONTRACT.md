@@ -214,6 +214,43 @@ same injector), `WEBRTC_TURN_ENTITLEMENT_MAX_AGE_HOURS` (a signed entitlement is
 A node run as two coturn instances sets `WEBRTC_TURN_NODE_<ID>_GROUP` and `_STRUCTURAL_RESERVE` (`docs/TURN_BANDWIDTH_ENFORCEMENT.md`). `admission.reason` also takes `ledger_unavailable`
 (free user refused because the shared ledger could not be reached while enforcing). While the licence readiness gate is not satisfied the effective `admission.mode` is `observe` even if `enforce` is configured.
 
+## Connection check: `aicountly.connection-check/1` (Remote 2.3.0)
+
+A page in the web workspace and in the desktop app (sidebar → Connection check, `/connection-check`)
+that tells a person how well their network reaches each relay: Mumbai (`mum`, S02, Navi Mumbai) and
+Greater Noida (`ncr`, S03). It also shows which relay their sessions try first.
+
+**Endpoints** (all `api-auth`):
+
+| Route | Limit | What it does |
+|---|---|---|
+| `POST /v1/remote/connection-check/ice` | 6 a minute | Short (300 s) TURN credentials for every servable node, subject `check-<identity uuid>`, ordered as a session would be, with the first `preferred`. Books no relay capacity and no admission. |
+| `POST /v1/remote/connection-check/results` | 10 a minute | Keeps one result (201). Writes the audit event `CONNECTION_CHECK_RECORDED`. |
+| `GET /v1/remote/connection-check/history?limit=` | — | The person's own recent results, newest first. |
+
+**How it measures** (`web/src/features/connectionCheck/measureRelay.ts`): for each node, two
+`RTCPeerConnection`s in the same page, both `iceTransportPolicy: 'relay'`, so every packet goes out
+to the relay and back. UDP 3478 is tried first, then TCP 3478, then TLS 443; the first that connects
+is the one measured, and is reported as how this network reaches that relay.
+
+- *Round trip*: 40 unordered, unretransmitted pings, 50 ms apart; an echo crosses this computer
+  -> relay -> this computer twice, so half the median echo time is the round trip to the relay.
+- *Jitter*: half the mean difference between consecutive echo times.
+- *Packet loss*: pings with no echo within a second of the last one.
+- *Speed*: up to 4 MB (or 5 s) through the relay, counted where it arrives.
+
+Each node is graded on its worst figure (`grading.ts`: round trip 40/80/150 ms, jitter 10/20/40 ms,
+loss 0.5/2/5 %, speed floors 5/2/0.8 Mbit/s). The overall grade is the best reachable node, since a
+session uses one relay. FAILED means no transport reached that relay.
+
+**What is kept** (`remote_connection_checks`, 50 newest per person): platform, app version, grade,
+preferred node, and per node only the figures above with the transport. No IP address and no ICE
+candidate. The server only accepts node ids it knows and clamps every figure
+(`ConnectionCheckService::clean`).
+
+**In a session**: the room's indicator now shows packet loss (when there is any), the speed the
+session uses, and the route: *Direct*, or *via Mumbai relay (UDP)*. These come from the same
+two-second `getStats()` reading as the round trip.
 ## Secrets
 
 * The only place a TURN secret lives is the coturn config and the API host's `api/.env`. The grant carries

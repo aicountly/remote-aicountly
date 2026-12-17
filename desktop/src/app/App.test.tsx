@@ -446,7 +446,7 @@ describe('the window', () => {
     expect(await screen.findByRole('heading', { name: 'Ready to connect?' })).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Remote ID'), '391825074')
     await userEvent.click(screen.getByRole('radio', { name: 'View only' }))
-    await userEvent.click(screen.getByRole('button', { name: /^Connect/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Connect(?!ion check)/ }))
 
     await waitFor(() =>
       expect(core.invoke).toHaveBeenCalledWith(
@@ -555,7 +555,7 @@ describe('the window', () => {
     expect(await screen.findByRole('heading', { name: 'Unattended access' })).toBeInTheDocument()
   })
 
-  it('keeps every page in the menu, with Support and Settings under Workspace tools', async () => {
+  it('keeps every page in the menu, with Support, Connection check and Settings under Workspace tools', async () => {
     answers({
       get_state: state({ status: 'online' }),
       list_computers: {
@@ -579,11 +579,12 @@ describe('the window', () => {
       'Session history',
       'Unattended access',
       'Support',
+      'Connection check',
       'Settings',
     ])
 
     const tools = within(nav).getByText('Workspace tools').closest('.ws-nav__group') as HTMLElement
-    expect(within(tools).getAllByRole('button').map((button) => button.textContent)).toEqual(['Support', 'Settings'])
+    expect(within(tools).getAllByRole('button').map((button) => button.textContent)).toEqual(['Support', 'Connection check', 'Settings'])
 
     // The page you are on is marked for assistive technology, and only that one.
     expect(within(nav).getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page')

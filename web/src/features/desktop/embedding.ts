@@ -13,6 +13,8 @@
 export interface DesktopEmbedding {
   /** Random per launch of the application. */
   nonce: string
+  /** The application's version, from 2.3.0 on (older versions do not say). */
+  version?: string | null
 }
 
 declare global {
@@ -26,7 +28,13 @@ export function desktopEmbedding(scope: { __AICOUNTLY_REMOTE_DESKTOP__?: unknown
   if (typeof value !== 'object' || value === null) return null
 
   const nonce = (value as { nonce?: unknown }).nonce
-  return typeof nonce === 'string' && /^[0-9a-f]{32,128}$/.test(nonce) ? { nonce } : null
+  const version = (value as { version?: unknown }).version
+  if (typeof nonce !== 'string' || !/^[0-9a-f]{32,128}$/.test(nonce)) return null
+
+  return {
+    nonce,
+    version: typeof version === 'string' && /^[0-9A-Za-z.+-]{1,32}$/.test(version) ? version : null,
+  }
 }
 
 /** Inside the desktop application, rather than a browser tab. */

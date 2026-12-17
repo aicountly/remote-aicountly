@@ -136,14 +136,14 @@ class FakePeerConnection extends EventTarget {
    * also succeeded — listed after it — still carries the round trip from its last check; video and
    * audio arrive.
    */
-  reporting({ rttSeconds, fps }: { rttSeconds: number; fps?: number }) {
+  reporting({ rttSeconds, fps, bytes, lost = 0, jitter }: { rttSeconds: number; fps?: number; bytes?: { received: number; sent: number }; lost?: number; jitter?: number }) {
     this.stats = new Map<string, Record<string, unknown>>([
       ['T', { id: 'T', type: 'transport', selectedCandidatePairId: 'P1' }],
-      ['P1', { id: 'P1', type: 'candidate-pair', state: 'succeeded', nominated: true, currentRoundTripTime: rttSeconds, localCandidateId: 'L', remoteCandidateId: 'R' }],
+      ['P1', { id: 'P1', type: 'candidate-pair', state: 'succeeded', nominated: true, currentRoundTripTime: rttSeconds, localCandidateId: 'L', remoteCandidateId: 'R', ...(bytes ? { bytesReceived: bytes.received, bytesSent: bytes.sent } : {}) }],
       ['P2', { id: 'P2', type: 'candidate-pair', state: 'succeeded', currentRoundTripTime: 0.9, localCandidateId: 'L', remoteCandidateId: 'R' }],
       ['L', { id: 'L', type: 'local-candidate', candidateType: 'host' }],
       ['R', { id: 'R', type: 'remote-candidate', candidateType: 'host' }],
-      ['V', { id: 'V', type: 'inbound-rtp', kind: 'video', packetsReceived: 5000, packetsLost: 0, ...(fps === undefined ? {} : { framesPerSecond: fps }) }],
+      ['V', { id: 'V', type: 'inbound-rtp', kind: 'video', packetsReceived: 5000, packetsLost: lost, ...(jitter === undefined ? {} : { jitter }), ...(fps === undefined ? {} : { framesPerSecond: fps }) }],
       ['A', { id: 'A', type: 'inbound-rtp', kind: 'audio', packetsReceived: 900, packetsLost: 0 }],
     ])
   }
@@ -203,13 +203,13 @@ describe('the connection figures', () => {
     await vi.advanceTimersByTimeAsync(2_000)
 
     // 45 ms from the selected pair, not the 900 ms an older pair last measured — and so "good", not "poor".
-    expect(latest().stats).toEqual({ roundTripMs: 45, framesPerSecond: 15 })
+    expect(latest().stats).toMatchObject({ roundTripMs: 45, framesPerSecond: 15, lossPct: 0 })
     expect(latest().quality).toBe('good')
 
     pc.reporting({ rttSeconds: 0.32, fps: 4 })
     await vi.advanceTimersByTimeAsync(2_000)
 
-    expect(latest().stats).toEqual({ roundTripMs: 320, framesPerSecond: 4 })
+    expect(latest().stats).toMatchObject({ roundTripMs: 320, framesPerSecond: 4 })
     expect(latest().quality).toBe('fair')
 
     engine.dispose()
@@ -226,7 +226,23 @@ describe('the connection figures', () => {
 
     await vi.advanceTimersByTimeAsync(2_000)
 
-    expect(latest().stats).toEqual({ roundTripMs: 60, framesPerSecond: null })
+    expect(latest().stats).toMatchObject({ roundTripMs: 60, framesPerSecond: null })
+
+    engine.dispose()
+  })
+
+  it('adds packet loss, jitter and the speed in use from one reading to the next (2.3.0)', async () => {
+    const { engine, pc, latest } = await watching()
+    pc.reporting({ rttSeconds: 0.03, fps: 20, bytes: { received: 1_000_000, sent: 50_000 } })
+    await vi.advanceTimersByTimeAsync(2_000)
+    // One reading has no speed yet: it takes two.
+    expect(latest().stats).toMatchObject({ receiveKbps: null, sendKbps: null })
+
+    pc.reporting({ rttSeconds: 0.03, fps: 20, bytes: { received: 1_500_000, sent: 75_000 }, lost: 59, jitter: 0.012 })
+    await vi.advanceTimersByTimeAsync(2_000)
+
+    // 500 kB in 2 s is 2,000 kbit/s; 25 kB is 100 kbit/s. 59 lost of 5,959 is 1%.
+    expect(latest().stats).toMatchObject({ receiveKbps: 2000, sendKbps: 100, lossPct: 1, jitterMs: 12 })
 
     engine.dispose()
   })

@@ -464,6 +464,20 @@ class Services extends BaseService
         return new SignallingTokenService(static::remoteConfig());
     }
 
+    /** Connection check (Remote 2.3.0): credentials for each relay region, and the person's results. */
+    public static function connectionChecks(bool $getShared = true): \App\Domain\Network\ConnectionCheckService
+    {
+        if ($getShared) {
+            return static::getSharedInstance('connectionChecks');
+        }
+
+        return new \App\Domain\Network\ConnectionCheckService(
+            db_connect(),
+            static::auditService(),
+            static::iceConfigService(),
+        );
+    }
+
     public static function iceConfigService(bool $getShared = true): IceConfigService
     {
         if ($getShared) {
