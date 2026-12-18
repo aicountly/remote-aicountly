@@ -1,5 +1,9 @@
+# Manual only, like ci.yml (owner's rule, 3 and 6 Dec 2026). Dev Lab runs these checks itself as
+# lab/ci/analytics-regression-analytics; on push and pull_request this copy found no runner, was
+# cancelled, and its two failed statuses blocked devlab merge.
 name: Analytics regression
-on: [push, pull_request]
+on:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
