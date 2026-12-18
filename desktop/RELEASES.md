@@ -12,16 +12,19 @@ One entry per released version, newest first. This file is part of releasing, no
    something real: `### What's new` (what a person can now do) and `### What changed` (what behaves
    differently, fixes, and anything a person or support needs to know). Placeholders such as "TODO"
    do not count.
-3. **A release that breaks either rule is blocked automatically** by
-   `desktop/scripts/release-gate.mjs`, which runs in:
-   - `desktop/scripts/windows/release-local.ps1` (the Windows build on the release PC),
-   - `.github/workflows/release-windows.yml` and `.github/workflows/release-macos.yml`,
-   - `.github/workflows/publish-downloads.yml` (notes only: nothing reaches the download site
-     without its entry).
+3. **A release that breaks either rule is blocked automatically**:
+   - `desktop/scripts/release-gate.mjs` in `desktop/scripts/windows/release-local.ps1` (the Windows
+     build on the release PC) checks both. It reads the published versions from Dev Lab (the S0
+     publisher's receipts, collected by `desktop/scripts/devlab-published.ps1`).
+   - The macOS build (`.github/workflows/desktop-macos-dmgs.yml`, GitHub, build only) checks the
+     notes; it cannot reach Dev Lab.
+   - The S0 publisher (`scripts/ops/s0/remote-downloads-v1/publish.py`) refuses any version that is
+     not higher than every version ever published, at staging and again at publish time.
 
-   A version that already has a release from a different build is refused, and so is a version
-   lower than one already released. The same version and build may be released again: that is the
-   other platform built from the same commit, or the signed build following the unsigned one.
+   The version must be higher than every version already published: never the same version again,
+   not even a rebuild with a new build number or a signed build after an unsigned one, because the
+   installed app compares versions only. Windows and macOS of one version are built from one commit
+   and published together, in one manifest.
 
 The build number (`yyyyMMddHHmm`, the commit's time in UTC) still identifies the exact build and is
 shown beside the version in the app. It is no longer what tells releases apart.

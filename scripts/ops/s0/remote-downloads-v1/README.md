@@ -1,8 +1,8 @@
 # Remote desktop downloads publisher (S0)
 
 Publishes AICOUNTLY Remote desktop builds to `downloads.aicountly.com/remote/`.
-It replaced `.github/workflows/publish-downloads.yml`, which was switched off at the
-Dev Lab cutover (16 Dec 2026). Remote 2.2.0 was the first build published this way.
+It replaced the GitHub workflow `publish-downloads.yml`, switched off at the Dev Lab cutover
+(16 Dec 2026) and since removed. Remote 2.2.0 was the first build published this way.
 
 It is installed on S0, root-owned, at `/opt/aicountly-beta-releases/remote-downloads-v1/`.
 This folder is the source of record. S0 never runs code straight from this repository:
@@ -10,39 +10,44 @@ a change here is reviewed and merged first, then the operator copies it to S0 (s
 
 ## How a build gets published
 
-1. **Build** as before (`docs/desktop/PUBLISHING.md`): Windows with `release-local.ps1`
-   or `release-windows.yml`, macOS with `release-macos.yml`. Both end up on the release
-   `desktop-v<version>[-beta]-b<build>`.
-2. **Make the manifest on the PC**, from a checkout of `main`. S0 has no Node, so this happens here:
+1. **Build and put together on the PC** (`docs/desktop/PUBLISHING.md`, "Running it"):
+   Windows with `desktop/scripts/windows/release-local.ps1`, macOS with the GitHub build-only
+   workflow `.github/workflows/desktop-macos-dmgs.yml` (same commit, same build number), then
+   `desktop/scripts/stage-release.ps1`, which checks both are one release and runs
+   `make-manifest.mjs --zip-windows`. S0 has no Node, so the manifest is made there:
 
-   ```sh
-   T=desktop-v2.2.0-beta-b202612160722
-   mkdir -p staging w/win w/mac
-   gh release download $T --dir w/win -p '*.exe' -p SHA256SUMS.txt -p UNSIGNED.txt
-   mv w/win/UNSIGNED.txt w/win/UNSIGNED-windows.txt
-   gh release download $T --dir w/mac -p '*.dmg' -p SHA256SUMS-macos.txt -p UNSIGNED-macos.txt
-   mv w/win/* w/mac/* staging/
-   (cd staging && sha256sum -c SHA256SUMS*.txt)
-   node desktop/scripts/make-manifest.mjs --dir staging --product remote --version 2.2.0 \
-     --channel beta --minimum-build "" --out manifest.json --zip-windows
+   ```powershell
+   pwsh -File desktop/scripts/stage-release.ps1 -Evidence release-evidence/2.3.0-b<build> -WindowsInstaller "<installer>" -MacFolder release-evidence/2.3.0-b<build>/mac-in -Channel beta -Unsigned
    ```
 
-   `--zip-windows` adds the `.zip` of the installer and folds the checksums into one
-   `SHA256SUMS.txt`, exactly as the old workflow did.
-3. **Stage on S0** (operator, root). Copy `staging/` and `manifest.json` to S0, then:
+   It leaves `release-evidence/<version>-b<build>/publish/` with `staging/` (the installers,
+   the installer's `.zip`, one `SHA256SUMS.txt` and the `UNSIGNED-*.txt` notices) and
+   `manifest.json`, and prints the commands below with the manifest's SHA-256 filled in.
+2. **Copy it to S0**:
 
    ```sh
-   sudo /usr/bin/python3 -I /opt/aicountly-beta-releases/remote-downloads-v1/publish.py stage <staging-dir> <manifest.json>
+   scp -r release-evidence/2.3.0-b<build>/publish aicountly-s0:remote-2.3.0-b<build>
+   ```
+
+3. **Stage on S0** (operator, root):
+
+   ```sh
+   sudo /usr/bin/python3 -I /opt/aicountly-beta-releases/remote-downloads-v1/publish.py stage remote-2.3.0-b<build>/staging remote-2.3.0-b<build>/manifest.json
    ```
 
    Every installer must match the manifest and `SHA256SUMS`, and nothing else may be in the
-   folder. The build is copied to `/var/lib/aicountly-beta-releases/remote-downloads-v1/staging/<manifest-sha256>/`,
+   folder. The version must be higher than every version Remote ever published: the live
+   manifest, every version folder on S01 and every manifest under `history/`. A version that
+   is not higher is refused here and again when the owner's command is carried out
+   (`version_<v>_is_not_higher_than_published_<highest>`). Its own folder on S01 does not count
+   unless that version was live once, so a publish that failed after uploading can be retried.
+   The build is copied to `/var/lib/aicountly-beta-releases/remote-downloads-v1/staging/<manifest-sha256>/`,
    and the exact owner command is printed.
 4. **The owner approves** by posting that command, unedited, as a comment on any issue or
    PR of `aicountly/remote-aicountly` on Dev Lab:
 
    ```
-   /publish downloads 2.2.0 b202612160722 <manifest-sha256>
+   /publish downloads 2.3.0 b<build> <manifest-sha256>
    ```
 
 5. **The timer publishes** within a minute (`aicountly-remote-downloads.timer`). It replies on the
@@ -63,6 +68,7 @@ a change here is reviewed and merged first, then the operator copies it to S0 (s
   `/etc/aicountly-beta-releases/remote-downloads-window-waiver.json`:
   `{"profile": "remote-aicountly--downloads-production", "manifest_sha256": "…", "reason": "…", "granted_utc": "…", "expires_utc": "…"}`.
 - The staged manifest still has the SHA-256 in the command, and the command's version and build match it.
+- The version is still higher than every version ever published (see step 3).
 
 ## What happens on S01
 
@@ -111,7 +117,7 @@ Run both on S0, as root, from a throwaway copy of this folder. They only use tem
 
 ```sh
 python3 -I test_tx.py        # S01 side: write-once, refusals, manifest switch and rollback
-python3 -I test_publish.py   # S0 gate: owner, edits, age, one attempt, window, waiver, authority
+python3 -I test_publish.py   # S0 gate: owner, edits, age, one attempt, window, waiver, authority, version
 ```
 
 ## Installing or updating on S0

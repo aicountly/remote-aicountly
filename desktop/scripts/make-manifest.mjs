@@ -34,8 +34,9 @@
  * SmartScreen warning beside it, so it must not come from a flag somebody can
  * get wrong. A .dmg cannot answer for itself — only Apple's tools can, on a
  * Mac — so a disk image is signed only when its release carries the positive
- * word `release-macos.yml` writes once codesign, Gatekeeper and the stapled
- * notarisation ticket have all passed: `NOTARISED-macos.txt`. Without it, it
+ * word a notarising macOS build writes once codesign, Gatekeeper and the stapled
+ * notarisation ticket have all passed: `NOTARISED-macos.txt` (the ad-hoc
+ * desktop-macos-dmgs.yml never writes it). Without it, it
  * is unsigned, whatever the caller says. It used to be the caller's word, and
  * the caller said "signed" for every beta, so every unsigned Mac build so far
  * was published as signed and the download page showed no warning beside it.
@@ -45,12 +46,13 @@
  * disagreement is fatal: one of the two is describing a file that is not
  * there any more, and publishing either would be guessing which.
  *
- * There can be more than one. Windows and macOS are built by separate
- * workflows that attach their artefacts to the same GitHub release, so each
- * brings its own sums file under its own name -- if they shared one, the
- * second upload would replace the first and every file it described would
- * look like a mismatch. All of them are read, and all are then replaced by a
- * single `SHA256SUMS.txt` written under the published names, because that is
+ * There can be more than one. Windows and macOS are built separately
+ * (release-local.ps1 on the PC, desktop-macos-dmgs.yml on a Mac runner) and
+ * their files meet in one staging folder, so each brings its own sums file
+ * under its own name -- if they shared one, the second copy would replace the
+ * first and every file it described would look like a mismatch. All of them
+ * are read, and all are then replaced by a single `SHA256SUMS.txt` written
+ * under the published names, because that is
  * the one a person downloads beside an installer.
  *
  *     node scripts/make-manifest.mjs --dir release --product remote \

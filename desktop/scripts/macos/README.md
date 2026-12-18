@@ -49,10 +49,20 @@ environment.
   keychain fallback in an ad-hoc one;
 * the Identify labels' placement on each monitor.
 
-## Still to do before anybody else installs it
+## Release builds
+
+`.github/workflows/desktop-macos-dmgs.yml` builds the release disk images,
+Apple Silicon and Intel, ad-hoc signed, on GitHub and nowhere else: the
+owner's rule is that GitHub makes the Apple build only, with no tests, no
+secrets and no release. It runs when the owner pushes the reviewed Dev Lab
+commit to a `mac-build/…` branch. The disk images are published with the
+Windows build of the same commit through the S0 publisher, and the app's
+update check offers them like the Windows installer.
+`docs/desktop/PUBLISHING.md` has the steps.
+
+## Still to do
 
 * Developer ID Application certificate, hardened runtime with a
   `keychain-access-groups` entitlement (so the device key uses the
-  data-protection keychain in every build), notarisation and stapling — a
-  separate credential and release path from Windows.
-* A release workflow and an update feed, as Windows has.
+  data-protection keychain in every build), notarisation and stapling. The
+  owner decides where that signing happens, since GitHub holds no secrets.

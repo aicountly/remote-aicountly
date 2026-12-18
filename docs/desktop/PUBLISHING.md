@@ -1,12 +1,23 @@
 # Publishing a release to downloads.aicountly.com
 
-`release-windows.yml` ends with a GitHub release. That is a build somebody can
-be *sent*; it is not yet a build somebody can *find*. This is the step that
-puts it on the website.
+How a Remote desktop release gets from a reviewed commit on the AICOUNTLY Dev Lab
+to a download somebody can find. Everything happens on Dev Lab, the owner's PC
+and S0, except one step: **the macOS build runs on a GitHub macOS runner, and
+only the build** (the owner's rule for every AICOUNTLY desktop app; Connect does
+the same with `desktop-macos-zips.yml`). GitHub runs no tests, holds no secrets,
+makes no release and publishes nothing.
 
-Why the two are separate workflows: building an installer and publishing one
-are different decisions, and only one of them is reversible by deleting a tag.
-Nobody should be able to make a release downloadable by merging something.
+| Step | Where | What |
+|---|---|---|
+| Version and notes | Dev Lab PR | the three version strings and `desktop/RELEASES.md` |
+| Published versions | PC, Dev Lab session | `desktop/scripts/devlab-published.ps1` |
+| Windows | PC | `desktop/scripts/windows/release-local.ps1` |
+| macOS | GitHub, build only | `.github/workflows/desktop-macos-dmgs.yml` |
+| Together | PC | `desktop/scripts/stage-release.ps1` |
+| Publish | S0, owner command on Dev Lab | `scripts/ops/s0/remote-downloads-v1` |
+
+Building an installer and publishing one are different decisions, and nobody
+should be able to make a release downloadable by merging something.
 
 ## Where a release goes
 
@@ -36,8 +47,7 @@ number is in:
 * the binary (`AICOUNTLY_REMOTE_BUILD` → `remote_core::AGENT_BUILD`), shown in
   **App settings → About → Build** and in the log's first line;
 * every installer's file name, `Aicountly-Remote-<version>-b<build>-<arch>…`;
-* the GitHub release, one per build: `desktop-v<version>[-beta]-b<build>`,
-  tagged on the commit that was built;
+* the release-local.ps1 evidence folder, `release-evidence/<version>-b<build>/`;
 * the manifest (`files[].build`), which is what the application's update check
   compares.
 
@@ -49,10 +59,10 @@ person reinstalling "the latest" got the build they were replacing, with
 nothing on screen to tell them so. A new number is a new URL, so that cannot
 happen, and the number in About says which build is installed.
 
-Both release workflows compute the number the same way, so a Windows and a
-macOS build of one commit share it and share a release. Two commits made in
-the same minute would share one too; the release refuses the second rather
-than mixing them.
+`release-local.ps1` and `desktop-macos-dmgs.yml` compute the number the same
+way, so a Windows and a macOS build of one commit share it, and
+`stage-release.ps1` refuses to put two builds that do not share commit,
+version and build into one release.
 
 The host belongs to `aicountly/aicountly-downloads`, which owns its landing
 page and its `.htaccess` and deliberately cannot delete the installers. The
@@ -90,15 +100,13 @@ as "up to date": the application opens and works exactly as it would have.
 
 ## The published file names
 
-Tauri calls the bundle `AICOUNTLY Remote_1.0.0_x64-setup.exe`, with a space in
-it, and GitHub rewrites spaces in release asset names — so what comes back out
-of a release is not reliably what went in. The website refuses a file name
-that is not a single safe path segment, which is the right rule and would
-refuse both.
+Tauri calls the bundle `AICountly Remote_1.0.0_x64-setup.exe`, with a space in
+it. The website refuses a file name that is not a single safe path segment,
+which is the right rule.
 
-So the release workflows name each installer
-`Aicountly-Remote-<version>-b<build>-<arch>-Setup.exe` (or `…-<arch>.dmg`) as
-they collect it, and `desktop/scripts/make-manifest.mjs` reads the build back
+So each installer is named `Aicountly-Remote-<version>-b<build>-<arch>-Setup.exe`
+(or `…-<arch>.dmg`) as it is collected (by `stage-release.ps1` for Windows, by
+`desktop-macos-dmgs.yml` for macOS), and `desktop/scripts/make-manifest.mjs` reads the build back
 out of the name and derives the published name from the product, version,
 build and architecture instead of carrying it over from the build. A name with
 no build in it — a release from before builds were numbered — publishes as it
@@ -108,47 +116,100 @@ did on the built one.
 
 ## Running it
 
-1. **`release-windows.yml`**, `channel: beta` or `production`. It signs,
-   verifies, and publishes a GitHub release tagged
-   `desktop-v<version>-b<build>` (or `desktop-v<version>-beta-b<build>`).
-   Nothing has to be deleted first: a new build is a new release.
-2. **`release-macos.yml`**, the same version and channel, from the same
-   commit, if there is a Mac build to ship. It attaches to the same release.
-3. **Publish from S0.** Since the Dev Lab cutover (16 Dec 2026)
-   `publish-downloads.yml` is switched off. Builds go out through the S0
-   publisher in `scripts/ops/s0/remote-downloads-v1/`:
-   - the manifest is made on the PC with `make-manifest.mjs`;
-   - the operator stages the build on S0;
-   - the owner approves with `/publish downloads <version> b<build> <manifest-sha256>` on Dev Lab;
-   - a timer publishes it, in the release window.
+The example is Remote 2.3.0. Run each command in PowerShell 7 on the PC unless
+it says otherwise. `<sha>` is the full merged Dev Lab commit, `<build>` its
+time (both printed by step 4).
 
-   The steps, checks and rollback are in that folder's `README.md`. The rest of
-   this document still describes the old workflow. Its file layout, manifest
-   and order of steps are unchanged.
-4. Make sure `REMOTE_DESKTOP_RELEASED` is `true` on `aicountly/aicountly-com`
-   and that site has been deployed — see "Publishing is not releasing" below.
-5. Load `https://aicountly.com/remote#download`. The cards should name the new
+1. **Version and notes are merged on Dev Lab.** The three version strings agree
+   and are higher than every published version, and `desktop/RELEASES.md` has
+   the version's entry. That is a normal reviewed Dev Lab PR.
+2. **A clean checkout of exactly that commit**, in a new folder:
+
+   ```powershell
+   devlab login
+   devlab clone -Repo remote-aicountly
+   ```
+
+3. **Read the published versions from Dev Lab**, in that same signed-in window
+   with `&` (the file is good for six hours):
+
+   ```powershell
+   & ./desktop/scripts/devlab-published.ps1
+   ```
+
+4. **Windows**: `release-local.ps1` (the phases, the scan and the signing are in
+   [WINDOWS_RELEASE.md](WINDOWS_RELEASE.md)). Its first lines print the version,
+   the build and the evidence folder, and its release gate refuses a version
+   that is not higher than every published one.
+
+   ```powershell
+   pwsh -File desktop/scripts/windows/release-local.ps1 -Phase unsigned -Commit <sha>
+   ```
+
+5. **macOS, on GitHub, build only.** Push the same commit to a GitHub branch
+   named `mac-build/…`. The push starts `desktop-macos-dmgs.yml` from the
+   workflow file inside that commit. Nothing else in this repository runs on a
+   push. This is the owner's step: agents never touch GitHub.
+
+   ```powershell
+   git push https://github.com/aicountly/remote-aicountly.git "<sha>:refs/heads/mac-build/remote-2.3.0-b<build>"
+   ```
+
+   ```powershell
+   gh run list --repo aicountly/remote-aicountly --workflow desktop-macos-dmgs.yml --limit 3
+   ```
+
+   ```powershell
+   gh run watch <run id> --repo aicountly/remote-aicountly
+   ```
+
+   ```powershell
+   gh run download <run id> --repo aicountly/remote-aicountly --name remote-macos-dmgs --dir release-evidence/2.3.0-b<build>/mac-in
+   ```
+
+   The artifact holds `Aicountly-Remote-2.3.0-b<build>-{arm64,x64}.dmg`,
+   `SHA256SUMS-macos.txt`, `UNSIGNED-macos.txt` and `BUILT_FROM.txt` (commit,
+   version, build), and is kept for 7 days.
+
+6. **Put both together**, with the manifest. This checks that the macOS build is
+   the same commit, version and build as the Windows one, that every file matches
+   its checksums, and that the installer is the one release-local.ps1 recorded.
+   It then runs `make-manifest.mjs --zip-windows`.
+
+   ```powershell
+   pwsh -File desktop/scripts/stage-release.ps1 -Evidence release-evidence/2.3.0-b<build> -WindowsInstaller "desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/AICountly Remote_2.3.0_x64-setup.exe" -MacFolder release-evidence/2.3.0-b<build>/mac-in -Channel beta -Unsigned
+   ```
+
+   Leave out `-Unsigned` for a signed Windows build, and point
+   `-WindowsInstaller` at the signed copy in
+   `release-evidence/<version>-b<build>/signed-files/`. It prints the next three
+   commands with the manifest's SHA-256 filled in.
+7. **Publish from S0**: copy, stage (the operator, root), then the owner posts
+   `/publish downloads <version> b<build> <manifest-sha256>` on Dev Lab. The
+   publisher refuses a version that is not higher than every version ever
+   published, at staging and again at publish time. A timer publishes within a
+   minute in the release window (8 PM to 8 AM IST). Steps, checks and rollback
+   are in `scripts/ops/s0/remote-downloads-v1/README.md`.
+8. Make sure `REMOTE_DESKTOP_RELEASED` is `true` on `aicountly/aicountly-com`
+   and that site has been deployed (see "Publishing is not releasing" below).
+9. Load `https://aicountly.com/remote#download`. The cards should name the new
    version, and the SHA-256 shown there should match `SHA256SUMS.txt` from the
    downloads host. The page caches for ten minutes, so give it a moment.
 
-With the S0 publisher, a rollback is `publish.py rollback` with a manifest
-saved under its `history/` (see its README). With the old workflow it was
-step 3 again with `mode: manifest-only` — with the previous
-version, or with the same version and `build` set to the build to go back to
-(each platform then gets its newest build at or before that number). The files
-are still on the host; only the manifest moves.
+A rollback is `publish.py rollback` with a manifest saved under its `history/`
+(see its README). The files are still on the host; only the manifest moves.
 
 ## The order of the steps, which is the safety property
 
 The website cannot check that the files a manifest names are really there —
-they are on another host. So the workflow does it instead, and in this order:
+they are on another host. So the S0 publisher does it instead, and in this order:
 
 1. the installers go up, into the version's own directory;
 2. every one of them is fetched back from the public HTTPS URL a visitor would
    use, and must answer `200` with the exact size the manifest claims;
 3. and only then does the manifest go up.
 
-A manifest naming a file is this workflow's word that it already looked.
+A manifest naming a file is the publisher's word that it already looked.
 Nothing may write the manifest first, and nothing writes it at all if step 2
 did not pass. If it fails, the files stay uploaded and the download page goes
 on showing nothing, which is the correct outcome: no button is better than a
@@ -158,156 +219,64 @@ broken one.
 itself, cross-checks `SHA256SUMS.txt` and refuses to publish if the two
 disagree, refuses a build whose architecture it cannot read from its name,
 refuses two builds that would take one published name, and refuses a directory
-with no installer in it. It is tested in Desktop CI (`npm run test:scripts`)
-and again at the start of every publish.
-
-## Secrets this needs
-
-Five, as **repository** secrets on `aicountly/remote-aicountly`:
-
-| Secret | What it is |
-|---|---|
-| `DOWNLOAD_PROD_SSH_HOST` | the downloads host |
-| `DOWNLOAD_PROD_SSH_PORT` | its SSH port |
-| `DOWNLOAD_PROD_SSH_USER` | the SSH user |
-| `DOWNLOAD_PROD_SSH_PRIVATE_KEY` | that user's private key |
-| `DOWNLOAD_PROD_SSH_REMOTE_ROOT` | the **document root of downloads.aicountly.com** |
-
-**The `DOWNLOAD_` prefix is load-bearing.** These repositories also carry a
-`PROD_SSH_*` set for a different cPanel account, and it is set — so an
-unprefixed name does not fail, it resolves to a real host that serves none of
-this. That is how Connect's first publish put 460 MB into an account no
-hostname points at, with every step green. Connect renamed them for this
-reason and Remote uses the same names.
-
-`DOWNLOAD_PROD_SSH_REMOTE_ROOT` must be the same value it has in
-`aicountly/aicountly-downloads`. A secret belongs to one repository: copies
-in that repository, or in `connect-aicountly`, are invisible here.
-
-The `preflight` job checks all five before anything is downloaded, prints
-their lengths (never their values, because a secret pasted with a stray
-newline is set, wrong and otherwise invisible), and names the ones that are
-missing.
-
-The length is worth reading rather than skimming. The downloads host's
-document root is `/home/downloadsaic/public_html`, which is **30
-characters**; if `DOWNLOAD_PROD_SSH_REMOTE_ROOT` prints as 31 it has a
-trailing newline, and nothing else about the run will tell you.
-
-### Checking the secrets without publishing anything
-
-Run `publish-downloads.yml` with `mode: check-access`. It needs no version
-and no release, uploads nothing, and is green only if all five secrets are
-set here, the key opens that account, and the root is the one
-`downloads.aicountly.com` serves — proved by finding the landing page
-`aicountly/aicountly-downloads` deploys. It also lists what is already on the
-host, so the log shows `connect/` (Connect has published) and, once this
-workflow has run for real, `remote/`.
-
-This is the way to confirm the five secrets today, before the Windows signing
-credentials are sorted out and there is a release to publish.
-
-### Two guards worth knowing about
-
-Both are Connect's, and both exist because something went wrong without them.
-
-**The root is checked for what it is, not what it is not.** Ruling out the
-website does not find the downloads host: a root that is neither accepts the
-upload and serves nothing. So the workflow looks over SSH for the landing
-page that `aicountly/aicountly-downloads` deploys. Nothing else has it, and
-it is the only evidence from this side that the root is the one
-`downloads.aicountly.com` actually serves. If that deploy has never run, run
-it first.
-
-**The served manifest is compared on `generated`, not `version`.** Two runs
-of the same version produce the same version string and different timestamps,
-so `generated` is the only field that distinguishes "the manifest I just
-wrote" from "a manifest that was already there".
+with no installer in it. It is tested in Dev Lab CI (`npm run test:scripts`).
 
 ## macOS
 
-`release-macos.yml`, which is the counterpart of `build-macos-test.yml` and
-differs from it in the two ways that decide whether a stranger can open the
-app at all:
+`desktop-macos-dmgs.yml` builds both architectures on `macos-latest`,
+**ad-hoc signed**: the app is sealed, so macOS runs it once the person allows
+it, but nothing vouches for who built it. It checks that each app verifies
+(`codesign --verify --deep --strict`), is the architecture its name says
+(`lipo`) and that each disk image is sound (`hdiutil verify`). It writes
+`UNSIGNED-macos.txt` beside them, so `make-manifest.mjs` publishes them as
+unsigned and the download page says so.
 
-* **Developer ID Application certificate**, not a Development one. A
-  Development certificate signs a build that runs on machines in your own
-  provisioning profile and is refused from a download. The workflow checks
-  the identity starts with `Developer ID Application:` and stops if it does
-  not, because this is a failure nobody notices until a customer does.
-* **Notarised by Apple and stapled.** Without the staple the first launch on
-  a machine that has never seen the app shows "cannot be opened because the
-  developer cannot be verified", with no way past — not a warning with a
-  *Run anyway*, as on Windows, but a refusal.
+It cannot run `release-gate.mjs` in full, because GitHub cannot reach Dev Lab.
+It checks the release notes (`--notes-only`) and that the three version strings
+agree. The version is checked against what is published by `release-local.ps1`
+for the same commit and by the S0 publisher.
 
-Three checks run before anything is published, and each answers a different
-question: `codesign --verify` (is the signature intact), `spctl --assess`
-(would Gatekeeper open it), and `xcrun stapler validate` (is the ticket
-attached). The last is the one that catches a build which notarised but was
-not stapled: it opens on the runner, which has just talked to Apple, and is
-refused on a customer's laptop.
+A Developer ID signature and notarisation would need the certificate and an
+Apple key where the app is signed. The owner's rule is that GitHub holds no
+secrets, so until the owner decides where Mac signing happens, every Mac
+build is ad-hoc. What a signed build must pass is unchanged:
+`codesign --verify`, `spctl --assess` and `xcrun stapler validate`, and only
+then a `NOTARISED-macos.txt` beside the disk images (the positive word
+`make-manifest.mjs` needs before it calls a disk image signed).
 
-It needs six secrets on the `macos-release` environment:
-`MACOS_RELEASE_CERTIFICATE` (base64 .p12),
-`MACOS_RELEASE_CERTIFICATE_PASSWORD`, `MACOS_RELEASE_SIGNING_IDENTITY`,
-`APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`.
+`build-macos-test.yml` is the owner's manual Apple Silicon test build for the
+control companion. It is not a release.
 
-Until those exist there is no macOS build to publish, the website refuses an
-unsigned one (`REMOTE_DOWNLOAD_REQUIRES_SIGNING` names both platforms), and
-`/remote` shows macOS as coming soon. That is the correct state, not a bug.
+### One release, both platforms
 
-### One release per build, both platforms
+Windows and macOS of one version are built from one commit, share its build
+number and are published together, in one manifest: a manifest naming only one
+platform prompts that platform to update and leaves the other on the old
+version. Because a published version can never be published again, publishing
+one platform first would leave the other with no way to follow.
 
-`release-windows.yml` and `release-macos.yml` run from the same commit attach
-their artefacts to the same release — `desktop-v<version>-b<build>` or
-`desktop-v<version>-beta-b<build>`, tagged on that commit. Whichever runs
-second adds to the release the first one created. `publish-downloads.yml`
-takes each platform from the newest release that has it, so the two can also
-come from different builds.
-
-They cannot share a checksum file, though. One `SHA256SUMS.txt` uploaded
-twice means the second silently replaces the first, after which every
-checksum in it describes a file from the other platform — and the publish
-refuses, correctly, because the sums disagree with the files. So macOS writes
-`SHA256SUMS-macos.txt`, `make-manifest.mjs` reads every `SHA256SUMS*.txt` it
-finds, and what it uploads is one `SHA256SUMS.txt` written under the
-published names.
+The two cannot share a checksum file. macOS writes `SHA256SUMS-macos.txt`;
+`make-manifest.mjs` reads every `SHA256SUMS*.txt` it finds and replaces them
+with one `SHA256SUMS.txt` under the published names.
 
 ## Publishing without a certificate
 
-Both release workflows take `allow_unsigned`. It exists for one situation —
-a certificate has been applied for and has not arrived — and it is the same
-thing Connect does today, which is why `aicountly.com` offers an unsigned
-Connect build with its warning described rather than withholding it.
+Both platforms can be published unsigned, deliberately: Remote 2.2.0 and 2.2.1
+were. It exists for one situation, a certificate that has not arrived or a
+signing step that has not been set up, and it is the same thing Connect does.
 
-What it changes:
-
-* Windows skips the signing-method check and builds without `-Sign`.
-  SmartScreen shows "Windows protected your PC" on first run.
-* macOS builds ad-hoc signed, with no notarisation submitted. Gatekeeper
-  blocks the first launch; the user allows it from System Settings → Privacy
+* Windows: `release-local.ps1 -Phase unsigned` builds without signing, and
+  `stage-release.ps1 -Unsigned` writes `UNSIGNED-windows.txt`. SmartScreen
+  shows "Windows protected your PC" on first run.
+* macOS: always ad-hoc for now (above), with `UNSIGNED-macos.txt`. Gatekeeper
+  blocks the first launch; the person allows it from System Settings → Privacy
   & Security.
-* Each writes a notice beside the installers — `UNSIGNED.txt` for Windows,
-  `UNSIGNED-macos.txt` for macOS, named apart because both attach to the same
-  release — saying plainly what is missing and that AICOUNTLY Remote installs
-  a service that runs as the machine, so the checksum matters more here than
-  it would for an app you merely open.
-* The GitHub release body says it too, so a link to the release cannot be
-  mistaken for a signed one.
 
 The manifest does **not** take anyone's word for this. `make-manifest.mjs`
-reads the Windows binary's own certificate table — data directory entry 4 —
-and reports `signed` from the file. A build that failed to sign cannot be
-published as though it had, whatever flag was passed.
-
-A `.dmg` cannot answer for itself — only Apple's tools can, on a Mac — so a
-disk image is reported signed only when its release carries the positive word
-for it: `NOTARISED-macos.txt`, which `release-macos.yml` writes only after
-`codesign --verify`, `spctl --assess` and `stapler validate` have all passed.
-Without it, the disk image is published as unsigned. (It used to be the
-workflow's word, and the word was "signed" for every beta, so the unsigned Mac
-builds were published as signed and the download page showed no warning
-beside them.)
+reads the Windows binary's own certificate table (data directory entry 4) and
+reports `signed` from the file. A disk image cannot answer for itself (only
+Apple's tools can, on a Mac), so it is reported signed only beside
+`NOTARISED-macos.txt`, which nothing writes until a notarising build exists.
 
 The download page then shows the warning beside the button, with the SHA-256
 under it. `includes/remote-downloads.php` in `aicountly/aicountly-com` carries
@@ -320,8 +289,8 @@ impersonation of it. Replace it with a signed build as soon as one exists.
 
 ## Requiring an update
 
-`publish-downloads.yml` takes `minimum_build` (a build number, `yyyyMMddHHmm`).
-It is written into the manifest as `minimumBuild`, and every app build older
+`stage-release.ps1 -MinimumBuild` (`make-manifest.mjs --minimum-build`) takes a
+build number, `yyyyMMddHHmm`. It is written into the manifest as `minimumBuild`, and every app build older
 than it shows **Update required** with no Skip (remote-core `update.rs`,
 `required`; the window's `Updates.tsx`) until the newer build is installed. A
 running session is not interrupted: the app says so in a banner and asks when
@@ -360,10 +329,10 @@ What that means in practice:
   verified HTTPS and renders nothing if that fails, so no visitor is ever sent
   to a certificate warning. There is no workaround to add here and none should
   be added.
-* **A publish gets as far as the files.** Step 1 above is SSH and works fine;
-  step 2 fails on TLS, so the manifest is withheld and the run goes red with
-  that explanation. Re-run with `mode: manifest-only` once the certificate is
-  in place and the publish finishes in under a minute.
+* **A publish gets as far as the files.** The upload works; fetching them back
+  over HTTPS fails, so the manifest is withheld and the publisher replies on
+  Dev Lab with the failure. Post a new owner command once the certificate is
+  in place.
 * **cPanel AutoSSL can issue one for free in the meantime**, as soon as the
   subdomain's DNS resolves to the server: SSL/TLS Status → Run AutoSSL. An
   ordered certificate can replace it later without anything in either
@@ -372,4 +341,4 @@ What that means in practice:
 
 ## Before any release: a new version number and its notes
 
-A release is refused unless its version number is new and `desktop/RELEASES.md` has an entry for it saying what is new and what changed. The rule and how it is enforced are at the top of [`desktop/RELEASES.md`](../../desktop/RELEASES.md); the check is `desktop/scripts/release-gate.mjs`.
+A release is refused unless its version is higher than every version already published and `desktop/RELEASES.md` has an entry for it saying what is new and what changed. The rule and how it is enforced are at the top of [`desktop/RELEASES.md`](../../desktop/RELEASES.md). The checks are `desktop/scripts/release-gate.mjs` (published versions read from Dev Lab by `desktop/scripts/devlab-published.ps1`) and, again, the S0 publisher.

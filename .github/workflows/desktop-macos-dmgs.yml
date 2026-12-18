@@ -1,0 +1,190 @@
+name: Desktop macOS disk images (build only)
+
+# Builds AICountly Remote's two macOS disk images (Apple Silicon and Intel) on a
+# GitHub macOS runner, ad-hoc signed, and keeps them as a run artifact. Nothing
+# else. The same method as connect-aicountly's desktop-macos-zips.yml.
+#
+# The owner's rule, for every AICOUNTLY desktop app: GitHub is used for the
+# Apple build only. Source review, CI, merges and publishing happen on the
+# AICOUNTLY Dev Lab and S0. So this workflow has no tests (the Dev Lab already
+# ran them on this exact commit), no secrets, no environment, no GitHub release
+# and no upload anywhere. The disk images go to S0's remote-downloads publisher
+# by hand, together with the Windows build of the same commit:
+# docs/desktop/PUBLISHING.md and scripts/ops/s0/remote-downloads-v1.
+#
+# How it is started: the owner pushes the reviewed, merged Dev Lab commit to a
+# GitHub branch named mac-build/<anything>. The push runs the workflow file
+# inside that commit, so what is built is exactly the commit that was reviewed,
+# and nothing needs to be on GitHub's main. A manual run of an existing
+# mac-build/ branch is allowed too.
+#
+# Output, the names make-manifest.mjs and the S0 publisher already take (the
+# same files the retired release-macos.yml made with allow_unsigned):
+#   Aicountly-Remote-<version>-b<build>-arm64.dmg
+#   Aicountly-Remote-<version>-b<build>-x64.dmg
+#   SHA256SUMS-macos.txt, UNSIGNED-macos.txt
+#   BUILT_FROM.txt   the commit, version and build (for checking; not staged)
+# <build> is the commit's own time, UTC, to the minute: the number
+# release-local.ps1 gives the Windows build of the same commit.
+on:
+  push:
+    branches:
+      - 'mac-build/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-macos-dmgs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dmgs:
+    name: macOS disk images (arm64 + x64, ad-hoc signed)
+    if: startsWith(github.ref, 'refs/heads/mac-build/')
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Without the macOS providers every platform call returns Unsupported:
+      # the app would install and do nothing.
+      - name: Check the macOS companion is in this commit
+        run: |
+          if ! grep -rqs 'supports_companion' src-tauri/src/platform/; then
+            echo "::error::This commit has no macOS control-companion support (src-tauri/src/platform/*: supports_companion)."
+            exit 1
+          fi
+
+      # Not tests: the version is one value in three files, and the build
+      # number is the commit time. A build that disagrees with itself is
+      # refused before an hour is spent on it.
+      - name: Version, build number and release notes
+        run: |
+          set -euo pipefail
+          version=$(grep -m1 -E '^version[[:space:]]*=' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          pkg=$(node -p "require('./package.json').version")
+          echo "Cargo.toml ${version}, tauri.conf.json ${conf}, package.json ${pkg}"
+          [ "${conf}" = "${version}" ] || { echo "::error::tauri.conf.json disagrees with desktop/Cargo.toml."; exit 1; }
+          [ "${pkg}" = "${version}" ]  || { echo "::error::package.json disagrees with desktop/Cargo.toml."; exit 1; }
+          printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::'${version}' is not x.y.z."; exit 1; }
+
+          seconds="$(git show -s --format=%ct HEAD)"
+          build="$(date -u -r "${seconds}" +%Y%m%d%H%M 2>/dev/null || date -u -d "@${seconds}" +%Y%m%d%H%M)"
+          echo "AICOUNTLY_REMOTE_VERSION=${version}" >> "${GITHUB_ENV}"
+          echo "AICOUNTLY_REMOTE_BUILD=${build}" >> "${GITHUB_ENV}"
+          echo "Version ${version}, build ${build}, from ${GITHUB_SHA}"
+
+          # The notes only: GitHub cannot read Dev Lab, so the version-is-new
+          # check is release-local.ps1's (same commit) and the S0 publisher's.
+          node scripts/release-gate.mjs --version "${version}" --notes-only
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # One build per architecture rather than a universal binary, so a visitor
+      # on an Intel Mac downloads something half the size. '-' is ad-hoc
+      # signing: the app is sealed so macOS runs it once the user allows it,
+      # but nothing vouches for who built it. No Apple account variables exist
+      # here, so Tauri submits nothing for notarisation. CI=true (set by the
+      # runner) makes Tauri's dmg script skip the Finder window layout.
+      - name: Build both disk images
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+          CARGO_PROFILE_RELEASE_DEBUG: '0'
+        run: |
+          set -euo pipefail
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            echo "::group::${target}"
+            npx tauri build --target "${target}" --bundles app,dmg
+            echo "::endgroup::"
+          done
+
+      # An ad-hoc build cannot pass spctl or stapler (that is what unsigned
+      # means), so what is checked is that each app is sealed, is the
+      # architecture its name will say, and that each disk image is sound.
+      - name: Check each build is intact
+        run: |
+          set -euo pipefail
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            case "${target}" in aarch64-*) want=arm64 ;; x86_64-*) want=x86_64 ;; esac
+            app="target/${target}/release/bundle/macos/AICountly Remote.app"
+            codesign --verify --deep --strict --verbose=2 "${app}"
+            exe="${app}/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${app}/Contents/Info.plist")"
+            archs=$(lipo -archs "${exe}")
+            [ "${archs}" = "${want}" ] || { echo "::error::${target}: the app is ${archs}, expected ${want}."; exit 1; }
+            for dmg in target/${target}/release/bundle/dmg/*.dmg; do hdiutil verify "${dmg}"; done
+            echo "${target}: sealed, ${archs}"
+          done
+
+      - name: Collect the disk images
+        run: |
+          set -euo pipefail
+          out="$PWD/release-mac"
+          rm -rf "${out}" && mkdir -p "${out}"
+          v="${AICOUNTLY_REMOTE_VERSION}"; b="${AICOUNTLY_REMOTE_BUILD}"
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            case "${target}" in aarch64-*) arch=arm64 ;; x86_64-*) arch=x64 ;; esac
+            set -- target/"${target}"/release/bundle/dmg/*_"${v}"_*.dmg
+            if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+              echo "::error::Expected one disk image for ${v} on ${target}, found: $*"
+              exit 1
+            fi
+            cp "$1" "${out}/Aicountly-Remote-${v}-b${b}-${arch}.dmg"
+          done
+
+          # Travels with the files, so an unsigned build cannot be handed to
+          # somebody as though it were notarised. make-manifest.mjs publishes a
+          # disk image as signed only beside NOTARISED-macos.txt, never written here.
+          cat > "${out}/UNSIGNED-macos.txt" <<'TXT'
+          UNSIGNED, UN-NOTARISED macOS BUILD
+          ==================================
+
+          Ad-hoc signed, without a Developer ID certificate, and not submitted to
+          Apple for notarisation.
+
+          macOS will block the first launch. To allow it: System Settings > Privacy &
+          Security, scroll to Security, and choose "Open Anyway".
+
+          That dialog is correct: nothing in this disk image vouches for who built it,
+          and nothing stops somebody else shipping one that claims the same name.
+          AICountly Remote asks for Accessibility permission because that is how it
+          controls the machine, so check the SHA-256 in SHA256SUMS-macos.txt against
+          the file you downloaded before you grant it.
+          TXT
+
+          (cd "${out}" && shasum -a 256 *.dmg > SHA256SUMS-macos.txt && cat SHA256SUMS-macos.txt)
+          printf 'commit %s\nversion %s\nbuild %s\n' "${GITHUB_SHA}" "${v}" "${b}" > "${out}/BUILT_FROM.txt"
+          cat "${out}/BUILT_FROM.txt"
+          ls -la "${out}"
+
+      - name: Keep the disk images
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: remote-macos-dmgs
+          path: desktop/release-mac/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

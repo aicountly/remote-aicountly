@@ -446,7 +446,7 @@ describe('makeManifest', () => {
     assert.equal(manifest.files[0].signed, false)
   })
 
-  /** The positive word release-macos.yml writes once codesign, Gatekeeper and stapler all passed. */
+  /** The positive word a notarising macOS build writes once codesign, Gatekeeper and stapler all passed. */
   it('calls a disk image signed when its release says it was notarised', async () => {
     const dir = await release({
       'Aicountly-Remote-1.0.0-b202610300826-arm64.dmg': 'disk image bytes',

@@ -5,9 +5,10 @@
 # a much longer cold build: putting it in the same file would make every
 # backend change wait for a Windows runner.
 #
-# It does NOT deploy, publish or sign anything. Releases are release-windows.yml,
-# manually, with a protected environment — and that workflow calls this one first
-# (workflow_call), so a release cannot be built from a commit whose checks are red.
+# It does NOT deploy, publish or sign anything. Releases are no longer made on
+# GitHub: Windows is release-local.ps1 on the owner's PC, macOS is the build-only
+# desktop-macos-dmgs.yml, and publishing is the S0 publisher (docs/desktop/PUBLISHING.md).
+# The workflow_call trigger is left for any caller; none remains.
 #
 # Path-filtered, so a change to web/ or backend/ does not spend a Windows
 # runner. The workflow file itself is in the filter — a change to how the agent

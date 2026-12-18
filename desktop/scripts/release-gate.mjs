@@ -1,20 +1,25 @@
 #!/usr/bin/env node
 /**
- * The release gate: no build is released or published unless
+ * The release gate: no build is made unless
  *
- *   1. its version number is new. A version that already has a release from a different build
- *      is refused, and so is a version lower than one already released. The same version and
- *      build may be released again: that is the second platform (Windows and macOS are built
- *      separately from one commit), or a signed build following an unsigned one.
+ *   1. its version is higher than every version already published. Never the same version again,
+ *      not even a rebuild with a new build number or a signed build after an unsigned one: the
+ *      installed app compares versions only, so a same-version build would never reach anybody.
+ *      Windows and macOS of one release are built from one commit and published together, in one
+ *      manifest, so neither platform needs an exception.
  *   2. `desktop/RELEASES.md` has an entry for that version saying what is new and what changed.
  *
- * Run by release-local.ps1, release-windows.yml, release-macos.yml and publish-downloads.yml.
- * It needs no dependencies.
+ * "Published" is read from the AICOUNTLY Dev Lab, not from GitHub: the S0 downloads publisher
+ * (scripts/ops/s0/remote-downloads-v1) replies on Dev Lab to every build it publishes, and
+ * `scripts/devlab-published.ps1` collects those receipts into a file this reads. Run that first,
+ * in a PowerShell 7 window signed in to Dev Lab. The S0 publisher refuses a version that is not
+ * higher too, so this is the early half of the same rule, before an hour is spent building.
  *
- *   node scripts/release-gate.mjs --version 2.0.0 --build 202612121530
- *   node scripts/release-gate.mjs --version 2.0.0 --notes-only      (publish-downloads.yml)
+ * Run by release-local.ps1. The macOS build (GitHub, build only) runs --notes-only. No dependencies.
+ *
+ *   node scripts/release-gate.mjs --version 2.0.0 --build 202612121530 --published ../release-evidence/published-from-devlab.json
+ *   node scripts/release-gate.mjs --version 2.0.0 --notes-only
  */
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,31 +39,66 @@ export function compareVersions(a, b) {
   return 0
 }
 
-/** `desktop-v1.0.0-beta-b202612120506` → { version: '1.0.0', build: '202612120506' }. */
-export function parseTag(tag) {
-  const match = /^desktop-v(\d+\.\d+\.\d+)(?:-[0-9A-Za-z.]+)?-b(\d{12})$/.exec(tag.trim())
-  return match ? { version: match[1], build: match[2] } : null
+/** The Dev Lab account the S0 publisher replies as, and the first line of its reply. */
+export const PUBLISHER_LOGIN = 'lab-migration'
+export const RECEIPT = /^Remote (\d+\.\d+\.\d+) \(build (\d{12}), (beta|production)\) is published on downloads\.aicountly\.com\./
+
+/** A publisher reply → { version, build, channel }; null for anything else. */
+export function parseReceipt(body) {
+  const match = RECEIPT.exec(String(body ?? ''))
+  return match ? { version: match[1], build: match[2], channel: match[3] } : null
 }
 
-/** Why this version and build may not be released, given the tags already there; null when it may. */
-export function versionProblem(version, build, tags) {
+/** How old a published-versions file may be, in hours: it must describe now, not last week. */
+export const MAX_AGE_HOURS = 6
+
+/**
+ * The published releases out of a file from devlab-published.ps1, or a reason it cannot be trusted.
+ * → { releases: [{ version, build }] } or { problem: '…' }
+ */
+export function readPublished(text, now = new Date()) {
+  let doc
+  try {
+    doc = JSON.parse(String(text).replace(/^﻿/, ''))
+  } catch {
+    return { problem: 'the published-versions file is not JSON.' }
+  }
+  if (doc?.source !== 'dev-lab' || doc?.repo !== 'aicountly/remote-aicountly' || !Array.isArray(doc?.releases)) {
+    return { problem: 'the published-versions file is not a Dev Lab record for aicountly/remote-aicountly.' }
+  }
+  const read = new Date(doc.read_at)
+  if (Number.isNaN(read.getTime())) return { problem: 'the published-versions file has no read_at time.' }
+  const age = (now.getTime() - read.getTime()) / 3_600_000
+  if (age > MAX_AGE_HOURS || age < -0.25) {
+    return { problem: `the published versions were read from Dev Lab at ${doc.read_at}, more than ${MAX_AGE_HOURS} hours ago. Read them again.` }
+  }
+  const releases = doc.releases.filter((r) => parseVersion(r?.version) && /^\d{12}$/.test(String(r?.build)))
+  // Remote 2.2.1 was published through Dev Lab before this file existed, so an empty list
+  // means the read went wrong (another account, a missing page), not that nothing was ever published.
+  if (releases.length === 0) return { problem: 'no publish receipts were found on Dev Lab, so the published versions are unknown.' }
+  return { releases }
+}
+
+/** Why this version and build may not be released, given what is already published; null when it may. */
+export function versionProblem(version, build, published) {
   const wanted = parseVersion(version)
   if (!wanted) return `'${version}' is not a version (expected something like 2.0.1).`
   if (!/^\d{12}$/.test(String(build))) return `'${build}' is not a build number (twelve digits, yyyyMMddHHmm).`
 
-  for (const tag of tags) {
-    const released = parseTag(tag)
-    if (!released) continue
-    const order = compareVersions(parseVersion(released.version), wanted)
-
-    if (order > 0) {
-      return `Version ${version} is lower than ${released.version}, which is already released (${tag}). Raise the version in desktop/Cargo.toml, desktop/package.json and desktop/src-tauri/tauri.conf.json.`
-    }
-    if (order === 0 && released.build !== String(build)) {
-      return `Version ${version} is already released as build ${released.build} (${tag}). Every release needs a new version number: raise it in desktop/Cargo.toml, desktop/package.json and desktop/src-tauri/tauri.conf.json, and add its entry to desktop/RELEASES.md.`
-    }
+  let highest = null
+  for (const release of published) {
+    const parsed = parseVersion(release.version)
+    if (parsed && (!highest || compareVersions(parsed, parseVersion(highest.version)) > 0)) highest = release
   }
+  if (!highest) return null
 
+  const order = compareVersions(wanted, parseVersion(highest.version))
+  if (order === 0) {
+    return `Version ${version} is already published (build ${highest.build}). Every release needs a new, higher version, even a rebuild: raise it in desktop/Cargo.toml, desktop/package.json and desktop/src-tauri/tauri.conf.json, and add its entry to desktop/RELEASES.md.`
+  }
+  if (order < 0) {
+    return `Version ${version} is lower than ${highest.version}, which is already published (build ${highest.build}). Raise the version in desktop/Cargo.toml, desktop/package.json and desktop/src-tauri/tauri.conf.json above it.`
+  }
   return null
 }
 
@@ -102,26 +142,19 @@ export function notesProblem(markdown, version) {
   return null
 }
 
-function releasedTags(cwd) {
-  const out = execFileSync('git', ['ls-remote', '--tags', 'origin', 'refs/tags/desktop-v*'], { cwd, encoding: 'utf8' })
-  return out
-    .split('\n')
-    .map((line) => line.split('\t')[1] ?? '')
-    .filter((ref) => ref && !ref.endsWith('^{}'))
-    .map((ref) => ref.replace('refs/tags/', ''))
-}
-
-function main(argv) {
+export function main(argv, now = new Date()) {
   const value = (name) => {
     const index = argv.indexOf(`--${name}`)
     return index >= 0 ? argv[index + 1] : undefined
   }
   const version = value('version')
   const build = value('build')
-  // Publishing an existing release: its number was checked when it was built, its notes are checked again.
+  const publishedFile = value('published')
+  // The macOS build on GitHub, which cannot reach Dev Lab: the notes only. The version was checked by
+  // release-local.ps1 for the same commit, and the S0 publisher checks it again.
   const notesOnly = argv.includes('--notes-only')
-  if (!version || (!build && !notesOnly)) {
-    console.error('usage: release-gate.mjs --version <x.y.z> (--build <yyyyMMddHHmm> | --notes-only)')
+  if (!version || (!notesOnly && (!build || !publishedFile))) {
+    console.error('usage: release-gate.mjs --version <x.y.z> (--build <yyyyMMddHHmm> --published <file> | --notes-only)')
     return 2
   }
 
@@ -144,22 +177,31 @@ function main(argv) {
     return 0
   }
 
-  let tags
+  // Not knowing is not permission: a release that cannot be checked is not made.
+  let text
   try {
-    tags = releasedTags(desktop)
+    text = readFileSync(publishedFile, 'utf8')
   } catch (error) {
-    // Not knowing is not permission: a release that cannot be checked is not made.
-    console.error(`RELEASE BLOCKED: the released versions could not be read from origin (${error.message.split('\n')[0]}).`)
+    console.error(`RELEASE BLOCKED: the published versions could not be read from ${publishedFile} (${error.code ?? error.message}).`)
+    console.error('Read them from Dev Lab first, in a PowerShell 7 window signed in with devlab login:')
+    console.error('  & ./desktop/scripts/devlab-published.ps1')
+    return 1
+  }
+  const published = readPublished(text, now)
+  if (published.problem) {
+    console.error(`RELEASE BLOCKED: ${published.problem}`)
+    console.error('Read them again in a Dev Lab window: & ./desktop/scripts/devlab-published.ps1')
     return 1
   }
 
-  const problem = versionProblem(version, build, tags) ?? notesProblem(notes, version)
+  const problem = versionProblem(version, build, published.releases) ?? notesProblem(notes, version)
   if (problem) {
     console.error(`RELEASE BLOCKED: ${problem}`)
     return 1
   }
 
-  console.log(`Release gate passed: ${version} (build ${build}) is a new number and has its notes in desktop/RELEASES.md.`)
+  const top = published.releases.map((r) => r.version).sort((a, b) => compareVersions(parseVersion(b), parseVersion(a)))[0]
+  console.log(`Release gate passed: ${version} (build ${build}) is higher than ${top}, the highest version published (Dev Lab), and has its notes in desktop/RELEASES.md.`)
   return 0
 }
 

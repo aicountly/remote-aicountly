@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 sha = lambda d: hashlib.sha256(d).hexdigest()
 UTC = dt.timezone.utc
 
-def fresh(now_utc, comments, waiver=None, authority_ok=True):
+def fresh(now_utc, comments, waiver=None, authority_ok=True, live='2.2.1', s01_versions=('2.2.0', '2.2.1')):
     m = runpy.run_path(str(HERE/'publish.py'))['scan'].__globals__
     base = Path(tempfile.mkdtemp()).resolve()
     m['STATE'] = base/'state'
@@ -36,6 +36,10 @@ def fresh(now_utc, comments, waiver=None, authority_ok=True):
     def authorized(_lab):
         m['require'](authority_ok, 'local_authority_does_not_grant_downloads')
     def broker(mode, plan, payload=b''):
+        if mode == 'inspect':
+            doc = json.dumps(dict(product='remote', version=live)) if live else None
+            return dict(result='inspected', manifest=doc, manifest_sha256=sha(doc.encode()) if doc else None,
+                        versions=list(s01_versions))
         calls.append(mode)
         return dict(result='files_in_place', written=len(plan['files']), already_present=0)
     def switch(manifest_bytes, rollback=False):
@@ -147,5 +151,41 @@ try:
     m['scan'](); case('version mismatch refused', False)
 except Exception:
     case('version mismatch refused', calls == [] and 'command_does_not_match' in posted[0][1])
+
+# 8. every build carries a version above everything Remote ever published
+def refused(m, action, reason):
+    try:
+        action()
+    except m['Refused'] as e:
+        return reason in str(e)
+    return False
+
+for label, kw in [('the live version again is refused', dict(live='9.9.9', s01_versions=('9.9.9',))),
+                  ('a lower version is refused', dict(live='10.0.0', s01_versions=('10.0.0',))),
+                  ('a version below a directory on S01 is refused', dict(live='2.2.1', s01_versions=('2.2.1', '9.10.0')))]:
+    m, base, calls, posted = fresh(NIGHT, [], **kw)
+    files, man = build(base)
+    case(label, refused(m, lambda: m['stage'](files, base/'manifest.json'), 'is_not_higher_than_published'))
+    case(label+' (nothing staged)', not (m['STATE']/'staging').exists() or not any((m['STATE']/'staging').iterdir()))
+m, base, calls, posted = fresh(NIGHT, [], live='2.2.1', s01_versions=('2.2.1', '9.9.9'))
+m['save'](m['STATE']/'history'/'2026-12-18T150000Z-9.9.9-0123456789ab.json', b'{}')
+files, man = build(base)
+case('a version that was live once, then rolled back, is refused',
+     refused(m, lambda: m['stage'](files, base/'manifest.json'), 'is_not_higher_than_published_9.9.9'))
+m, base, calls, posted = fresh(NIGHT, [], live=None, s01_versions=())
+files, man = build(base)
+m['stage'](files, base/'manifest.json')
+case('the first version ever goes through', (m['STATE']/'staging'/sha(man)).is_dir())
+m, base, calls, posted, d = staged(NIGHT, [comment(24, good)], s01_versions=('2.2.1', '9.9.9'))
+m['scan']()
+case('a retry after a failed upload (its own directory, never live) goes through', calls == ['files', 'switch'])
+m, base, calls, posted, d = staged(NIGHT, [comment(25, good)])
+real_broker = m['broker']
+m['broker'] = lambda mode, plan, *a, **k: (dict(manifest=json.dumps(dict(version='9.9.9')), manifest_sha256='x', versions=['9.9.9'])
+                                           if mode == 'inspect' else real_broker(mode, plan, *a, **k))
+try:
+    m['scan'](); case('a version published after staging is refused at publish time', False)
+except Exception:
+    case('a version published after staging is refused at publish time', calls == [] and 'is_not_higher_than_published' in posted[0][1])
 
 print('ALL OK', ok)

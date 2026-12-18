@@ -253,61 +253,17 @@ caller.
 
 ## The release workflow
 
-`.github/workflows/release-windows.yml`. **`workflow_dispatch` only.** Its first
-job calls `desktop-ci.yml` (formatting, Clippy and tests on Linux and Windows,
-the interface's tests and build, advisories) on the commit being released; the
-build job `needs:` it, so a red suite stops the release before anything is
-signed.
+There is no GitHub release workflow any more: `release-windows.yml` and
+`publish-downloads.yml` were removed when the release path moved to the
+AICOUNTLY Dev Lab (GitHub is used for the macOS build only). A Windows
+release is `desktop/scripts/windows/release-local.ps1` on the owner's PC, in
+the two phases above, from a clean `devlab clone` at the reviewed, merged
+commit, with the published versions read from Dev Lab first
+(`desktop/scripts/devlab-published.ps1`). The macOS build of the same commit,
+and publishing both together through the S0 publisher, are in
+[PUBLISHING.md](PUBLISHING.md).
 
-| Input | |
-|---|---|
-| `version` | must equal the workspace version |
-| `channel` | `sandbox`, `beta` or `production` |
-
-| Channel | Signed | Published as | Retention |
-|---|---|---|---|
-| `sandbox` | no | a workflow artifact, labelled `UNSIGNED DEVELOPMENT BUILD` | 7 days |
-| `beta` | yes | a GitHub **pre-release** | 90 days |
-| `production` | yes | a GitHub release | 90 days |
-
-`beta` and `production` run in the **`windows-release` GitHub Environment**,
-which is where the signing secrets live and where required reviewers are
-configured. A job that cannot reach that environment cannot sign — the
-protection is GitHub's, not a check inside a script that somebody could edit.
-
-An unsigned artifact becomes a GitHub release in **one way only, and by name**:
-the `allow_unsigned` input, added for the time before a signing identity
-exists. A build made with it says so in three places — the release notes
-("This build is NOT code-signed"), an `UNSIGNED.txt` among the assets, and
-`signed: false` in the manifest. Since 12 Dec 2026 (owner's decision) the app
-still downloads and opens such a build from Update now, after the same host,
-size and SHA-256 checks, and says on screen that the build is not code-signed;
-nothing is done to make Windows or an antivirus look at it any less. Every
-build published so far was made this way. Without that
-input the publish step is `if: inputs.channel != 'sandbox'`, the build is
-signed in the protected environment or the job fails, and the sandbox channel
-ships a file next to the installer saying what it is.
-
-Windows and macOS built from one commit share a release, and each workflow
-**adds** its notes to it (`append_body`) rather than replacing the other's —
-the release of build `202611132211` shows what happened before that: the Mac's
-notes took the place of the Windows warning.
-
-It touches neither cPanel deploy workflow. A desktop release does not go near
-the web deployment.
-
-### Setting up the environment
-
-1. **Settings → Environments → New environment → `windows-release`.**
-2. Add required reviewers, and restrict it to the branches you release from.
-3. Variables (not secret): `AICOUNTLY_SIGN_METHOD`, and for Trusted Signing
-   `AICOUNTLY_SIGN_ENDPOINT`, `AICOUNTLY_SIGN_ACCOUNT`,
-   `AICOUNTLY_SIGN_PROFILE`. Optionally
-   `AICOUNTLY_SIGN_TIMESTAMP_URL`.
-4. Secrets: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` — or
-   `AICOUNTLY_SIGN_THUMBPRINT` for the certificate path.
-
-**No signing material is ever in this repository**, in a workflow input, or in
+**No signing material is ever in this repository**, in a command line, or in
 a file the build writes. A `.pfx` committed to a repository is a certificate
 that has to be revoked.
 
@@ -409,14 +365,14 @@ Genuinely blocking, and none of it is something code can decide:
 [ ] Desktop CI is green, including the Windows job
 [ ] cargo audit and npm audit are clean
 [ ] the manual pass in desktop/tests/MANUAL.md has been done on real Windows
-[ ] Run workflow → channel: beta → installed and used on a clean machine
-[ ] verify.ps1 passes on the downloaded artifacts, not only on the built ones
-[ ] Run workflow → channel: production
-[ ] the SHA256SUMS in the release match a fresh hash of the downloads
-[ ] Run publish-downloads.yml → the download section on /remote offers it
+[ ] release-local.ps1 unsigned, then signed → installed and used on a clean machine
+[ ] verify.ps1 passes on the signed files
+[ ] the macOS disk images of the same commit and build (PUBLISHING.md)
+[ ] staged on S0, /publish downloads by the owner → the download section on /remote offers it
+[ ] the SHA256SUMS on the downloads host match a fresh hash of the downloads
 ```
 
-A GitHub release is a build somebody can be sent. Making it a build somebody
+A built installer is a build somebody can be sent. Making it a build somebody
 can find is a separate, manual step — see [PUBLISHING.md](PUBLISHING.md).
 
 ## Before any release: a new version number and its notes

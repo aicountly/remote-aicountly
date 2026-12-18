@@ -35,6 +35,12 @@
          environment and deletes the CKA and CodeSignTool logs, which hold
          OAuth tokens.
 
+    Before either phase, read the published versions from Dev Lab, in a
+    PowerShell 7 window signed in with devlab login. The release gate refuses
+    without them, or when they are more than six hours old:
+
+        & ./desktop/scripts/devlab-published.ps1
+
 .PARAMETER Phase
     `unsigned` or `signed`.
 
@@ -122,8 +128,9 @@ $untracked = @(git -C $repoRoot ls-files --others --exclude-standard)
 $dirty = @($changed + $untracked | Where-Object { $_ })
 if ($dirty.Count -gt 0) { throw "The checkout has local changes; a release is built only from the reviewed commit:`n$($dirty -join "`n")" }
 
-# The build number, computed as the GitHub release workflow computes it: the
-# commit's own time, UTC, to the minute.
+# The build number: the commit's own time, UTC, to the minute. The macOS build
+# (.github/workflows/desktop-macos-dmgs.yml) computes it the same way, so both
+# platforms of one commit share it.
 $seconds = [long](git -C $repoRoot show -s --format=%ct HEAD)
 $build = [DateTimeOffset]::FromUnixTimeSeconds($seconds).UtcDateTime.ToString('yyyyMMddHHmm', [Globalization.CultureInfo]::InvariantCulture)
 $env:AICOUNTLY_REMOTE_BUILD = $build
@@ -141,10 +148,13 @@ Write-Host "  version $version, build $build, commit $Commit"
 Write-Host "  evidence: $evidence"
 
 # ---------------------------------------------------------- release gate
-# No release without a new version number and its notes in desktop/RELEASES.md.
-Write-Step 'Release gate (new version number, release notes)'
-& node (Join-Path $desktopRoot 'scripts/release-gate.mjs') --version $version --build $build
-if ($LASTEXITCODE -ne 0) { throw 'The release gate refused this release. See the line above.' }
+# No release without a version higher than every published one and its notes in
+# desktop/RELEASES.md. The published versions come from Dev Lab, read beforehand
+# in a signed-in window: & ./desktop/scripts/devlab-published.ps1
+Write-Step 'Release gate (version higher than every published one, release notes)'
+$published = Join-Path $repoRoot 'release-evidence/published-from-devlab.json'
+& node (Join-Path $desktopRoot 'scripts/release-gate.mjs') --version $version --build $build --published $published
+if ($LASTEXITCODE -ne 0) { throw 'The release gate refused this release. See the lines above.' }
 
 # ------------------------------------------------------------- preflight
 # The machine-checkable half of docs/desktop/SIGNING_CHECKLIST.md.

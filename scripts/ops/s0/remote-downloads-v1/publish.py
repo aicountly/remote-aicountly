@@ -1,10 +1,11 @@
 #!/usr/bin/python3 -I
 """Publish AICOUNTLY Remote desktop builds to downloads.aicountly.com from S0.
 
-Replaces the GitHub workflow publish-downloads.yml (disabled at the Dev Lab cutover).
+Replaced the GitHub workflow publish-downloads.yml (switched off at the Dev Lab cutover, since removed).
 Profile remote-aicountly--downloads-production. Root only, on S0.
 
-  1. Operator stages a build (checks every file against the manifest and SHA256SUMS):
+  1. Operator stages a build (checks every file against the manifest and SHA256SUMS, and that its
+     version is higher than every version Remote ever published; checked again at publish time):
        publish.py stage <files-dir> <manifest.json>
      It prints the exact owner command for that manifest.
   2. The owner posts that command, unedited, as a comment on any issue or PR of
@@ -161,6 +162,35 @@ def load_manifest(data):
     return doc, max(builds)
 
 
+def version_key(version):
+    return tuple(int(part) for part in version.split('.'))
+
+
+HISTORY_NAME = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z-([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})-[0-9a-f]{12}\.json')
+
+
+def require_new_version(version):
+    """Every build is published under a version higher than any Remote ever published: never the same
+    version again, not even a rebuild or a signed build after an unsigned one, and never one in between.
+    The installed app compares versions only, so a same-version rebuild would never reach anybody.
+    Ever published means the live manifest, every version directory on S01 and every manifest S0 has
+    replaced (its history). The version's own directory is ignored unless that version was live once:
+    a publish that failed after uploading files leaves it behind, and the retry of that same build must
+    still go through. The same check as Connect's publisher (connect-downloads-v1)."""
+    current = broker('inspect', {})
+    seen = {v for v in current.get('versions', []) if v != version}
+    if current.get('manifest'):
+        seen.add(str(json.loads(current['manifest']).get('version', '')))
+    for path in (STATE/'history').glob('*.json'):
+        found = HISTORY_NAME.fullmatch(path.name)
+        if found:
+            seen.add(found[1])
+    seen = {v for v in seen if re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}', v)}
+    highest = max(seen, key=version_key) if seen else None
+    require(highest is None or version_key(version) > version_key(highest),
+            'version_%s_is_not_higher_than_published_%s' % (version, highest))
+
+
 def package(folder, manifest_bytes):
     """Check a build folder against its manifest and SHA256SUMS; return the S01 file plan and payload."""
     doc, _ = load_manifest(manifest_bytes)
@@ -225,6 +255,7 @@ def stage(folder, manifest_path):
     manifest_bytes = Path(manifest_path).read_bytes()
     doc, plan, _ = package(folder, manifest_bytes)
     _, build = load_manifest(manifest_bytes)
+    require_new_version(doc['version'])
     digest = sha(manifest_bytes)
     target = STATE/'staging'/digest
     require(not target.exists(), 'already_staged '+str(target))
@@ -322,6 +353,8 @@ def scan():
             doc, top = load_manifest(manifest_bytes)
             require(doc['version'] == version and top == build, 'command_does_not_match_staged_build')
             doc, plan, payload = package(folder/'files', manifest_bytes)
+            # Again at publish time: another version may have gone live since this one was staged.
+            require_new_version(doc['version'])
             files = broker('files', plan, payload)
             out = switch_manifest(manifest_bytes)
         except Exception as error:
