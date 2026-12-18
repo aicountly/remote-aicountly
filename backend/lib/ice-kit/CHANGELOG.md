@@ -1,5 +1,23 @@
 # Changelog — AICOUNTLY ICE kit
 
+## 1.6.0 — 2026-12-17
+
+Relay-only as a production mode, and latency targets. Made in Connect (owner decision 17 Dec: every Connect call and meeting
+is relayed); Remote still carries 1.5.1 and must take this copy (`diff -r` must be empty again). Backward compatible: with
+`WEBRTC_TURN_RELAY_POLICY` unset and no product default, every grant is exactly what 1.5.1 produced, plus two fields.
+
+- `WEBRTC_TURN_RELAY_POLICY` = `allow` (default) | `enforce` (`Topology::$relayPolicy`, `relayOnly()`; a product may pass its own
+  default as `$defaults['relayPolicy']`). Under `enforce` a grant never carries STUN (the nodes' own or `WEBRTC_STUN_URLS`),
+  `iceTransportPolicy` is always `relay`, and it is NOT downgraded to `all` when no relay can be offered — the grant then has
+  no server at all, so a client says calls are unavailable instead of going direct. An unknown value runs as `enforce` and is
+  named in `warnings()`. `WEBRTC_FORCE_RELAY` is unchanged (a diagnostic, ignored with no relay). The key matches
+  `bin/ops/apply-turn-config.sh`'s `WEBRTC_TURN_*` allow-list on purpose.
+- `IceGrant`: `relayPolicy` (constructor and `toArray()`), `relayOnly()`. `IceIssuer::issue()` accepts `relayPolicy` per request and
+  audits it; `status()` reports it.
+- `Topology::latencyTargets()`: each servable node's STUN endpoint over UDP on its TURN port (`stun:<host>:<port>`), id,
+  label and region — no credential, no lease — for the browser kit's LatencyMeter (1.3.0) to time every node the same way
+  before a client's first call.
+
 ## 1.5.1 — 2026-10-24
 
 - `ReportLog`: connectivity reports are kept in their own daily file, `writable/logs/ice-reports-YYYY-MM-DD.log` (UTC day, one line per

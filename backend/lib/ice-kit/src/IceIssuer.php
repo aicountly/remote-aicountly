@@ -34,6 +34,10 @@ namespace Aicountly\Ice;
  * If nothing can be offered because of capacity, the client gets STUN only and `admission.outcome =
  * denied` with the reason; a product says "relay capacity is limited" rather than "no relay configured".
  *
+ * Under WEBRTC_TURN_RELAY_POLICY=enforce (Topology::relayOnly) a grant never carries STUN and is always
+ * `iceTransportPolicy: relay` — with no relay to offer as well, so the client has nothing to connect with
+ * and says calls are unavailable, rather than being handed a direct path the product promised not to use.
+ *
  * Each node gets its own credential, minted with its own secret, so nodes need not share one. The
  * username carries the tier (`<expiry>:p.<subject>`), so the relay's own logs attribute traffic to a
  * tier independently of these books.
@@ -79,7 +83,7 @@ final class IceIssuer
      *                        the username so relay usage is attributable. Never an email address.
      * @param array{
      *     preferRegion?: string|null, client?: ClientContext, tier?: Tier|string, profile?: string,
-     *     sessionRef?: string, product?: string, forceRelay?: bool, ttl?: int
+     *     sessionRef?: string, product?: string, forceRelay?: bool, ttl?: int, relayPolicy?: string
      * } $options `ttl` overrides the credential lifetime for a client that cannot renew (see
      *        Topology::sessionBoundTtl()); `tier` is what the product's licence lookup said, and anything
      *        but an explicit `paid` is `free`; `sessionRef` names the product session the lease belongs to
@@ -96,6 +100,7 @@ final class IceIssuer
         $client  = $options['client'] ?? ClientContext::fromRequest(['region' => $options['preferRegion'] ?? null]);
         $ttl     = isset($options['ttl']) ? CredentialMinter::clampTtl((int) $options['ttl']) : $this->topology->ttlSeconds;
         $policy  = $this->topology->admission;
+        $relayOnly = ($options['relayPolicy'] ?? $this->topology->relayPolicy) === Topology::RELAY_ENFORCE;
 
         $request = ['tier' => $tier, 'client' => $client, 'profile' => $profile, 'now' => $now];
         $plan       = null;
@@ -163,13 +168,15 @@ final class IceIssuer
             ];
         }
 
-        $stun = array_values(array_unique([...$stun, ...$this->topology->stunUrls()]));
+        // Relay-only: STUN would only gather server-reflexive candidates the policy forbids using. Leave it out.
+        $stun = $relayOnly ? [] : array_values(array_unique([...$stun, ...$this->topology->stunUrls()]));
         if ($stun !== []) {
             array_unshift($iceServers, ['urls' => $stun]);
         }
 
         $this->audit('issue', [
             'tier' => $tier->value, 'profile' => $profile, 'product' => $product, 'mode' => $policy->mode,
+            'relayPolicy' => $relayOnly ? Topology::RELAY_ENFORCE : Topology::RELAY_ALLOW,
             'outcome' => $plan['admission']['outcome'], 'reason' => $plan['admission']['reason'],
             'wouldDeny' => $plan['wouldDeny'], 'failover' => $plan['failover'], 'degraded' => $plan['degraded'],
             'nodes' => array_map(static fn (array $n): string => (string) $n['id'], $relayNodes),
@@ -181,14 +188,15 @@ final class IceIssuer
             relayNodes: $relayNodes,
             issuedAt: $now,
             expiresAt: $expiresAt,
-            // Relay-only with no relay would be a configuration that can never connect; refuse to
-            // produce one rather than hand out a guaranteed failure.
+            // The diagnostic flag: relay-only with no relay would be a configuration that can never connect, so it is
+            // not honoured then. The production policy (relayOnly) is — see IceGrant::toArray().
             forceRelay: ($options['forceRelay'] ?? $this->topology->forceRelay) && $relayNodes !== [],
             candidatePoolSize: $this->topology->candidatePoolSize,
             degraded: $plan['degraded'],
             failover: $plan['failover'],
             restartOnRenewal: $this->topology->restartOnRenewal,
             admission: ['tier' => $tier->value] + $plan['admission'] + ['mode' => $policy->mode],
+            relayPolicy: $relayOnly ? Topology::RELAY_ENFORCE : Topology::RELAY_ALLOW,
         );
     }
 
@@ -590,6 +598,7 @@ final class IceIssuer
         return [
             'source'          => $this->topology->source,
             'relayConfigured' => $this->relayConfigured(),
+            'relayPolicy'     => $this->topology->relayPolicy,
             'admission'       => $policy->toArray(),
             // Non-empty: the operator asked for enforce, but a precondition (licence mapping, feed) is unmet, so the
             // application is OBSERVING. Nothing is denied until every reason here is gone.

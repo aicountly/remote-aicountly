@@ -272,3 +272,21 @@ test('a first grant that is denied is still adopted: there was no relay to lose'
   assert.equal(refreshed.length, 1);
   refresher.stop();
 });
+
+test('a relay-only renewal that came back with no relay never replaces the relay a session holds', async () => {
+  const clock = new ManualClock(0);
+  const empty = { contract: 'aicountly.ice/1', relayPolicy: 'enforce', iceServers: [], relayAvailable: false, relayNodes: [], expiresIn: 600, refreshAfter: 480, admission: { tier: 'free', outcome: 'unconfigured', reason: 'no_relay_configured', mode: 'observe' } };
+  const refreshed = [];
+  const refresher = new CredentialRefresher({
+    clock,
+    retryDelayMs: 1000,
+    fetch: async () => empty,
+    onRefreshed: (config) => refreshed.push(config),
+  }).start(normalizeIceConfig(grant({ relayPolicy: 'enforce', expiresIn: 600, refreshAfter: 480 }), 0));
+  const original = refresher.current;
+
+  await clock.advance(480_000);
+  assert.equal(refreshed.length, 0);
+  assert.equal(refresher.current, original);
+  refresher.stop();
+});

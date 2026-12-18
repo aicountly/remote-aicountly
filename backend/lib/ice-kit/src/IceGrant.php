@@ -33,7 +33,15 @@ final class IceGrant
         public readonly bool $restartOnRenewal = true,
         /** @var array{tier: string, outcome: string, reason: string, mode: string} */
         public readonly array $admission = ['tier' => 'free', 'outcome' => 'unmetered', 'reason' => 'ok', 'mode' => 'off'],
+        /** `allow` or `enforce` (Topology::RELAY_*): under `enforce` the policy is `relay` even with no relay to offer */
+        public readonly string $relayPolicy = Topology::RELAY_ALLOW,
     ) {
+    }
+
+    /** Whether this grant must be used relay-only, whatever else it says. */
+    public function relayOnly(): bool
+    {
+        return $this->relayPolicy === Topology::RELAY_ENFORCE;
     }
 
     /** @return list<array{urls: list<string>, username?: string, credential?: string}> */
@@ -75,7 +83,10 @@ final class IceGrant
         return [
             'contract'             => self::CONTRACT,
             'iceServers'           => $this->iceServers,
-            'iceTransportPolicy'   => $this->forceRelay ? 'relay' : 'all',
+            // `relay` under WEBRTC_TURN_RELAY_POLICY=enforce ALWAYS — with no relay in the grant too, which can never connect and
+            // is meant not to: a client then says calls are unavailable instead of quietly going direct.
+            'iceTransportPolicy'   => $this->forceRelay || $this->relayOnly() ? 'relay' : 'all',
+            'relayPolicy'          => $this->relayOnly() ? Topology::RELAY_ENFORCE : Topology::RELAY_ALLOW,
             'iceCandidatePoolSize' => $this->candidatePoolSize,
             'relayAvailable'       => $this->relayAvailable(),
             'issuedAt'             => gmdate('c', $this->issuedAt),

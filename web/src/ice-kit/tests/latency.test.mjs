@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IceDiagnostics, LatencyMeter, describeVerdict, normalizeIceConfig } from '../index.js';
+import { IceDiagnostics, LatencyMeter, describeVerdict, latencyTargetsOf, normalizeIceConfig } from '../index.js';
 import { FakePeerConnection, grant } from './fakes.mjs';
 
 /** A grant naming two regional peers, each with its own credential. */
@@ -15,9 +15,10 @@ const twoNodes = () => grant({
   ],
 });
 
-/** A connection that "gathers" a relay candidate after a delay chosen by the server it is pointed at. */
-function fakeNetwork(delays, clock) {
+/** A connection that "gathers" a server-reflexive candidate after a delay chosen by the STUN server it is pointed at. */
+function fakeNetwork(delays, clock, seen = []) {
   return (configuration) => {
+    seen.push(configuration);
     const pc = new FakePeerConnection(configuration);
     pc.closed = false;
     pc.createDataChannel = () => ({});
@@ -28,7 +29,7 @@ function fakeNetwork(delays, clock) {
       const delay = Object.entries(delays).find(([needle]) => host.includes(needle))?.[1];
       if (delay === undefined) return;               // unreachable: no candidate ever arrives
       clock.t += delay;
-      pc.candidate({ candidate: 'candidate:1 1 udp 41885439 192.0.2.1 50000 typ relay raddr 0.0.0.0 rport 0' }, host);
+      pc.candidate({ candidate: 'candidate:1 1 udp 1686052607 198.51.100.7 50000 typ srflx raddr 10.0.0.2 rport 50000' }, host);
     };
     return pc;
   };
@@ -40,16 +41,46 @@ const memoryStorage = () => {
   return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
 };
 
-test('each node is timed alone with its own credential, and the result is remembered', async () => {
+test('each node is timed alone, the same way — one STUN binding over UDP 3478, no credential — and the result is remembered', async () => {
   const clock = { t: 1_000_000 };
   const storage = memoryStorage();
-  const meter = new LatencyMeter({ storage, now: () => clock.t, createConnection: fakeNetwork({ mum: 40, ncr: 95 }, clock), samples: 1 });
+  const seen = [];
+  const meter = new LatencyMeter({ storage, now: () => clock.t, createConnection: fakeNetwork({ mum: 40, ncr: 95 }, clock, seen), samples: 1 });
 
   const measured = await meter.measure(normalizeIceConfig(twoNodes()));
 
   assert.deepEqual(measured, { mum: 40, ncr: 95 });
   assert.deepEqual(meter.latest(), { mum: 40, ncr: 95 });
-  assert.deepEqual(new LatencyMeter({ storage, now: () => clock.t }).latest(), { mum: 40, ncr: 95 }, 'A new page load starts with last time\'s measurement.');
+  assert.deepEqual(meter.advice(), { rtt: { mum: 40, ncr: 95 }, region: 'in-west' }, 'The region of the nearer node goes with the numbers.');
+  assert.deepEqual(new LatencyMeter({ storage, now: () => clock.t }).advice(), { rtt: { mum: 40, ncr: 95 }, region: 'in-west' }, 'A new page load starts with last time\'s measurement.');
+  // The bias 1.2.0 had: the second node was timed over TLS 443 (all a grant offers it). Now both over UDP 3478.
+  assert.deepEqual(seen.map((c) => c.iceServers[0].urls[0]), ['stun:turn-mum.aicountly.com:3478', 'stun:turn-ncr.aicountly.com:3478']);
+  for (const configuration of seen) {
+    assert.equal(configuration.iceServers.length, 1);
+    assert.equal(configuration.iceServers[0].username, undefined, 'No credential is used.');
+    assert.equal(configuration.iceTransportPolicy, 'all', 'A binding needs srflx gathering; nothing is connected.');
+  }
+});
+
+test('the server\'s latencyTargets are what is timed, before any call (a settings-only answer has no relay)', async () => {
+  const clock = { t: 0 };
+  const seen = [];
+  const meter = new LatencyMeter({ storage: null, now: () => clock.t, createConnection: fakeNetwork({ 'turn-mum': 30, 'turn-ncr': 12 }, clock, seen), samples: 2 });
+  const settings = normalizeIceConfig({
+    iceServers: [], relayAvailable: false, relayPolicy: 'enforce', relayNodes: [],
+    latencyTargets: [
+      { id: 'mum', label: 'Mumbai', region: 'in-west', url: 'stun:turn-mum.aicountly.com:3478' },
+      { id: 'ncr', label: 'Noida', region: 'in-north', url: 'stun:turn-ncr.aicountly.com:3478' },
+      { id: 'bad', region: 'x', url: 'turn:evil.example:3478' },
+    ],
+  });
+
+  assert.deepEqual(latencyTargetsOf(settings).map((t) => t.id), ['mum', 'ncr'], 'Only STUN URLs are targets.');
+  assert.deepEqual(await meter.measure(settings), { mum: 30, ncr: 12 });
+  assert.equal(meter.latestRegion(), 'in-north');
+  assert.deepEqual(seen.map((c) => c.iceServers[0].urls[0].split(':')[1]), ['turn-mum.aicountly.com', 'turn-ncr.aicountly.com', 'turn-ncr.aicountly.com', 'turn-mum.aicountly.com'],
+    'Rounds alternate which node goes first, so neither always pays for a cold start.');
+  assert.equal(meter.stale(), false);
 });
 
 test('an unreachable node is left out rather than guessed', async () => {

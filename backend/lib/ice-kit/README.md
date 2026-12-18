@@ -1,4 +1,4 @@
-# AICOUNTLY ICE kit (v1.5.0)
+# AICOUNTLY ICE kit (v1.6.0)
 
 The one way an AICOUNTLY product decides **which TURN relays a client may use** and **mints the
 short-lived credential for each**. Remote (`backend/lib/ice-kit`) and Connect
@@ -49,6 +49,8 @@ WEBRTC_TURN_TTL = 3600                            # 60..86400
 WEBRTC_TURN_MAX_NODES = 2                         # 1..4
 WEBRTC_STUN_URLS =                                # extra STUN after the nodes' own
 WEBRTC_FORCE_RELAY = false                        # diagnostics only; ignored when no relay exists
+WEBRTC_TURN_RELAY_POLICY = allow                  # allow | enforce: relay-only in production — no STUN, never downgraded,
+                                                  # no relay means no server at all (the client says calls are unavailable)
 WEBRTC_ICE_CANDIDATE_POOL = 0
 WEBRTC_TURN_HEALTH_FILE / _FAILURES / _MAX_AGE    # writable/ice/turn-health.json, 2, 900
 ```
@@ -72,11 +74,12 @@ $grant = $issuer->issue($participantUuid, ['preferRegion' => $hint]);   // never
 return $grant->toArray();                                                 // aicountly.ice/1
 ```
 
-`toArray()`: `contract`, `iceServers` (exactly `RTCIceServer[]`), `iceTransportPolicy`,
+`toArray()`: `contract`, `iceServers` (exactly `RTCIceServer[]`), `iceTransportPolicy`, `relayPolicy` (`allow` | `enforce`),
 `iceCandidatePoolSize`, `relayAvailable`, `issuedAt`, `expiresAt`, `expiresIn`, `refreshAfter`
 (80% of the lifetime), `relayNodes` (id, label, region, priority, status, credential mode, urls,
 health — never a credential), `degraded` (served despite failing health), `failover` (standby
-served).
+served). `Topology::latencyTargets()` names each servable node's STUN endpoint (UDP, TURN port) for a browser to time
+before its first call; a product returns it beside the grant (Connect: `latencyTargets` in /calls/config).
 
 ## Probing
 

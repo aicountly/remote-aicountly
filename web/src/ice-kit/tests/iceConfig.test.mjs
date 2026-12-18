@@ -117,3 +117,58 @@ test('exactly one side of a pair drives an ICE restart, and both agree which', (
   assert.equal(isRestartDriver('a1', 'b2'), true);
   assert.equal(isRestartDriver('b2', 'a1'), false);
 });
+
+// ── relay-only (1.3.0) ────────────────────────────────────────────────────────
+
+test('relay-only is a floor: relay policy, no STUN, whatever else the answer says', async () => {
+  const { RelayUnavailableError, relayBlocked } = await import('../index.js');
+  const config = normalizeIceConfig(grant({ relayPolicy: 'enforce', iceTransportPolicy: 'all' }));
+
+  assert.equal(config.relayPolicy, 'enforce');
+  assert.equal(config.iceTransportPolicy, 'relay', 'A server that says `all` under enforce is not believed.');
+  assert.equal(config.iceServers.length, 1, 'The STUN entry is dropped.');
+  assert.ok(config.iceServers[0].urls.every((url) => /^turns?:/.test(url)));
+  assert.equal(relayBlocked(config), false);
+  assert.equal(rtcConfiguration(config, { iceTransportPolicy: 'all' }).iceTransportPolicy, 'relay', 'No override loosens it.');
+
+  // Older servers (no relayPolicy) behave exactly as before.
+  const legacy = normalizeIceConfig(grant());
+  assert.equal(legacy.relayPolicy, 'allow');
+  assert.equal(legacy.iceTransportPolicy, 'all');
+  assert.equal(legacy.iceServers.length, 2);
+  assert.ok(RelayUnavailableError);
+});
+
+test('relay-only with no relay refuses to build a connection rather than going direct', async () => {
+  const { RelayUnavailableError, relayBlocked } = await import('../index.js');
+  const none = normalizeIceConfig({
+    relayPolicy: 'enforce', iceServers: [{ urls: ['stun:stun.example:3478'] }], relayAvailable: true, relayNodes: [],
+    admission: { tier: 'free', outcome: 'denied', reason: 'free_pool_full', mode: 'enforce' },
+  });
+
+  assert.equal(none.relayAvailable, false, 'A relay the client cannot use is no relay.');
+  assert.equal(none.iceTransportPolicy, 'relay');
+  assert.equal(relayBlocked(none), true);
+  assert.throws(() => rtcConfiguration(none), (error) => error instanceof RelayUnavailableError && error.code === 'relay_unavailable' && error.admission.outcome === 'denied');
+
+  // And a live connection is never pointed at it: the old servers stay.
+  const pc = new FakePeerConnection({ iceServers: [{ urls: ['turn:a:3478'] }], iceTransportPolicy: 'relay' });
+  assert.equal(applyIceConfig(pc, none), false);
+  assert.deepEqual(pc.configuration.iceServers, [{ urls: ['turn:a:3478'] }]);
+});
+
+test('applying an enforced config pins a live connection to relay', () => {
+  const pc = new FakePeerConnection({ iceServers: [], iceTransportPolicy: 'all' });
+
+  assert.equal(applyIceConfig(pc, normalizeIceConfig(grant({ relayPolicy: 'enforce' }))), true);
+  assert.equal(pc.configuration.iceTransportPolicy, 'relay');
+});
+
+test('latency targets are kept only as STUN URLs with an id', () => {
+  const config = normalizeIceConfig(grant({
+    latencyTargets: [{ id: 'mum', region: 'in-west', url: 'stun:turn-mum.aicountly.com:3478' }, { id: 'x', url: 'turn:h:1' }, { url: 'stun:h:1' }, 'junk'],
+  }));
+
+  assert.deepEqual(config.latencyTargets.map((t) => t.id), ['mum']);
+  assert.equal(normalizeIceConfig(grant()).latencyTargets.length, 0);
+});

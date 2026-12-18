@@ -18,6 +18,9 @@
  * STUN-only one would, at the restart that follows, take a relayed session down; keeping the old one lets
  * the session carry on for as long as its allocation lives, and the next attempt — a minute later —
  * finds out whether room has opened. Overload closes the door to new free sessions; it does not evict.
+ *
+ * The same holds for a relay-only renewal (`relayPolicy: 'enforce'`) that came back with no relay at all —
+ * a node briefly unconfigured, every node refusing: the session keeps the relay it holds (1.3.0).
  */
 
 import { normalizeIceConfig } from './iceConfig.js';
@@ -73,7 +76,8 @@ export class CredentialRefresher {
         const config = normalizeIceConfig(await this.fetchFn(), this.clock.now());
         if (this.stopped) return config;
 
-        if (config.admission?.outcome === 'denied' && this.current?.relayAvailable) {
+        const withoutRelay = config.admission?.outcome === 'denied' || (config.relayPolicy === 'enforce' && !config.relayAvailable);
+        if (withoutRelay && this.current?.relayAvailable) {
           this.denied = true;
           this.onDenied(config);
           throw new Error('relay_capacity_denied');

@@ -42,7 +42,12 @@ namespace Aicountly\Ice;
  *   WEBRTC_TURN_RESTART_ON_RENEWAL       = true                     whether a relayed connection is restarted
  *                                                                   onto renewed credentials (see expirySemantics)
  *   WEBRTC_STUN_URLS                     = stun:…                   extra STUN, after the nodes' own
- *   WEBRTC_FORCE_RELAY                   = false                    diagnostics: relay-only ICE
+ *   WEBRTC_FORCE_RELAY                   = false                    diagnostics: relay-only ICE, ignored when no relay exists
+ *   WEBRTC_TURN_RELAY_POLICY             = allow                    allow | enforce. `enforce` is a production mode: every
+ *                                                                   connection relay-only, no STUN handed out, never downgraded
+ *                                                                   to `all`; with no relay the client gets none and says so.
+ *                                                                   Unset: the product's default ($defaults['relayPolicy']);
+ *                                                                   an unknown value runs as `enforce` (fail closed), warned
  *   WEBRTC_ICE_CANDIDATE_POOL            = 0                        0..10
  *
  * With no WEBRTC_TURN_NODES the single-pool keys (WEBRTC_TURN_URLS with WEBRTC_TURN_STATIC_AUTH_SECRET,
@@ -53,6 +58,12 @@ namespace Aicountly\Ice;
 final class Topology
 {
     public const MAX_NODES_CEILING = 4;
+
+    /** Relay when ICE finds it best; direct paths allowed. The kit's default. */
+    public const RELAY_ALLOW = 'allow';
+
+    /** Every connection through a relay, always (WEBRTC_TURN_RELAY_POLICY=enforce). */
+    public const RELAY_ENFORCE = 'enforce';
 
     /**
      * @param list<TurnNode> $nodes
@@ -75,7 +86,17 @@ final class Topology
         public readonly array $fallbackTransports = ['tls'],
         /** @var list<string> client regions whose measured latency may be learned (nodes' own regions are always allowed) */
         public readonly array $clientRegions = [],
+        /** `allow`, or `enforce`: relay-only, no STUN, never downgraded (see RELAY_*) */
+        public readonly string $relayPolicy = self::RELAY_ALLOW,
+        /** what WEBRTC_TURN_RELAY_POLICY said when it was not a known value, for warnings() */
+        public readonly string $invalidRelayPolicy = '',
     ) {
+    }
+
+    /** Whether every connection must be relayed (WEBRTC_TURN_RELAY_POLICY=enforce). */
+    public function relayOnly(): bool
+    {
+        return $this->relayPolicy === self::RELAY_ENFORCE;
     }
 
     /**
@@ -92,7 +113,7 @@ final class Topology
 
     /**
      * @param callable(string): (string|null) $read  reads one environment key; null or '' means unset
-     * @param array{stunUrls?: list<string>}  $defaults the product's own fallbacks
+     * @param array{stunUrls?: list<string>, relayPolicy?: string} $defaults the product's own fallbacks
      */
     public static function fromEnvironment(callable $read, array $defaults = []): self
     {
@@ -118,6 +139,7 @@ final class Topology
         $fbRaw    = strtolower($get('WEBRTC_TURN_FALLBACK_TRANSPORTS') ?? 'tls');
         $fallback = $fbRaw === 'all' ? TurnNode::TRANSPORTS : array_values(array_intersect(TurnNode::TRANSPORTS, preg_split('/[\s,]+/', $fbRaw) ?: []));
         $fallback = $fallback === [] ? ['tls'] : $fallback;
+        [$relayPolicy, $badPolicy] = self::relayPolicy($get('WEBRTC_TURN_RELAY_POLICY'), (string) ($defaults['relayPolicy'] ?? self::RELAY_ALLOW));
 
         $admission = AdmissionPolicy::fromEnvironment($get);
         $ids       = $get('WEBRTC_TURN_NODES');
@@ -130,7 +152,7 @@ final class Topology
                 $get('WEBRTC_TURN_CREDENTIAL') ?? '',
             );
 
-            return new self($legacy === null ? [] : [$legacy], $stunUrls, $ttl, $maxNodes, $force, $pool, 'legacy', [], $restart, $sessMax, AdmissionPolicy::fromEnvironment($get), $fallback, self::regionList($get('WEBRTC_TURN_CLIENT_REGIONS')));
+            return new self($legacy === null ? [] : [$legacy], $stunUrls, $ttl, $maxNodes, $force, $pool, 'legacy', [], $restart, $sessMax, AdmissionPolicy::fromEnvironment($get), $fallback, self::regionList($get('WEBRTC_TURN_CLIENT_REGIONS')), $relayPolicy, $badPolicy);
         }
 
         $nodes    = [];
@@ -185,7 +207,7 @@ final class Topology
             }
         }
 
-        return new self($nodes, $stunUrls, $ttl, $maxNodes, $force, $pool, 'nodes', $problems, $restart, $sessMax, $admission, $fallback, self::regionList($get('WEBRTC_TURN_CLIENT_REGIONS')));
+        return new self($nodes, $stunUrls, $ttl, $maxNodes, $force, $pool, 'nodes', $problems, $restart, $sessMax, $admission, $fallback, self::regionList($get('WEBRTC_TURN_CLIENT_REGIONS')), $relayPolicy, $badPolicy);
     }
 
     /**
@@ -292,7 +314,48 @@ final class Topology
         return new self(
             $this->nodes, $this->stunUrls, $this->ttlSeconds, $this->maxRelayNodes, $this->forceRelay, $this->candidatePoolSize, $this->source,
             $this->problems, $this->restartOnRenewal, $this->sessionTtlMax, $admission, $this->fallbackTransports, $this->clientRegions,
+            $this->relayPolicy, $this->invalidRelayPolicy,
         );
+    }
+
+    /**
+     * `allow` or `enforce`, from WEBRTC_TURN_RELAY_POLICY or the product's default. Any other value is a typo of one of
+     * them and runs as `enforce`: relaying a connection an operator meant to allow direct costs relay bandwidth, while a
+     * direct connection an operator meant to forbid breaks a promise the product made to its users.
+     *
+     * @return array{0: string, 1: string} the policy, and the raw value when it was not recognised
+     */
+    private static function relayPolicy(?string $raw, string $default): array
+    {
+        $default = strtolower(trim($default)) === self::RELAY_ENFORCE ? self::RELAY_ENFORCE : self::RELAY_ALLOW;
+        if ($raw === null) {
+            return [$default, ''];
+        }
+        $value = strtolower(trim($raw));
+
+        return in_array($value, [self::RELAY_ALLOW, self::RELAY_ENFORCE], true) ? [$value, ''] : [self::RELAY_ENFORCE, substr($raw, 0, 40)];
+    }
+
+    /**
+     * Where a client can time its round trip to each servable node before it holds any credential: the node's STUN
+     * endpoint, over UDP on its TURN port (coturn answers an unauthenticated binding there). Every node is timed the same
+     * way, so nodes compare fairly whatever transports a grant happens to offer each of them (a client's second node is
+     * offered over TLS only). Carries no credential, and asking for it leases nothing.
+     *
+     * @return list<array{id: string, label: string, region: string, url: string}>
+     */
+    public function latencyTargets(): array
+    {
+        $targets = [];
+        foreach ($this->servableNodes() as $node) {
+            if (! in_array('udp', $node->transports, true) || $node->host === '') {
+                continue;
+            }
+            $host      = filter_var($node->host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? "[{$node->host}]" : $node->host;
+            $targets[] = ['id' => $node->id, 'label' => $node->label !== '' ? $node->label : $node->id, 'region' => $node->region, 'url' => "stun:{$host}:{$node->port}"];
+        }
+
+        return $targets;
     }
 
     /** @return list<string> */
@@ -373,6 +436,10 @@ final class Topology
                         . 'node (a node without its own inherits WEBRTC_TURN_STATIC_AUTH_SECRET).';
                 }
             }
+        }
+
+        if ($this->invalidRelayPolicy !== '') {
+            $warnings[] = "WEBRTC_TURN_RELAY_POLICY '{$this->invalidRelayPolicy}' is not allow or enforce: running as enforce (relay-only).";
         }
 
         if ($this->admission->invalidMode !== '') {

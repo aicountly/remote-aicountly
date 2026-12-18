@@ -214,6 +214,26 @@ same injector), `WEBRTC_TURN_ENTITLEMENT_MAX_AGE_HOURS` (a signed entitlement is
 A node run as two coturn instances sets `WEBRTC_TURN_NODE_<ID>_GROUP` and `_STRUCTURAL_RESERVE` (`docs/TURN_BANDWIDTH_ENFORCEMENT.md`). `admission.reason` also takes `ledger_unavailable`
 (free user refused because the shared ledger could not be reached while enforcing). While the licence readiness gate is not satisfied the effective `admission.mode` is `observe` even if `enforce` is configured.
 
+## Relay policy and latency targets (kit 1.6.0, browser kit 1.3.0)
+
+Made in Connect, where every call is relayed; Remote carries the same copy and keeps its behaviour.
+
+| Where | Field / key | Meaning |
+|---|---|---|
+| `api/.env` | `WEBRTC_TURN_RELAY_POLICY` | `allow` (default) or `enforce`. Unset in Remote, so `allow`: grants are what 1.5.1 issued, plus the field below |
+| grant | `relayPolicy` | `allow` or `enforce`. Under `enforce` a grant carries no STUN, `iceTransportPolicy` is always `relay`, and with no relay to offer it carries no server at all |
+| `IceIssuer::status()` | `relayPolicy` | the policy in force (`/api/health` shows only `nodes` from it, so not there) |
+| browser | `rtcConfiguration()` | under `enforce` with no TURN server it throws `RelayUnavailableError` rather than build a connection that could only go direct |
+
+**Not for Remote yet.** The desktop agent reads only `iceServers` and ignores `iceTransportPolicy`, so under `enforce` it would lose
+STUN but could still pair over host candidates; and the web app has no "relay unavailable" state for `RelayUnavailableError`. Leave
+`WEBRTC_TURN_RELAY_POLICY` unset until both are handled.
+
+**Latency measurement changed in the browser kit.** `LatencyMeter` (`web/src/services/api/iceLatency.ts`, run once a connection is
+up) now times each node with one unauthenticated STUN binding over UDP instead of a relay allocation with the session's credential.
+Remote's grant does not include `latencyTargets` (`Topology::latencyTargets()`), so the kit times each offered node's host on UDP 3478,
+which is where Mumbai and Greater Noida answer. The request body still carries `rtt` only, so nothing changes on the server.
+
 ## Connection check: `aicountly.connection-check/1` (Remote 2.3.0)
 
 A page in the web workspace and in the desktop app (sidebar → Connection check, `/connection-check`)

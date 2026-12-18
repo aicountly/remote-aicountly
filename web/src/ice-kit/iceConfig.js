@@ -12,6 +12,20 @@
 
 export const ICE_CONTRACT = 'aicountly.ice/1';
 
+/**
+ * Relay-only (`relayPolicy: 'enforce'`, lib/ice-kit WEBRTC_TURN_RELAY_POLICY) and there is no relay to use: a call
+ * cannot be made, and must not be made any other way. Thrown by rtcConfiguration() instead of building a connection
+ * that could only go direct; a product shows it as "calls are unavailable right now" with a retry.
+ */
+export class RelayUnavailableError extends Error {
+  constructor(config = null) {
+    super('Relay-only calling, and no relay server can be used right now.');
+    this.name = 'RelayUnavailableError';
+    this.code = 'relay_unavailable';
+    this.admission = config?.admission ?? null;
+  }
+}
+
 /** Refresh this long before expiry when the server did not say when. */
 const DEFAULT_REFRESH_FRACTION = 0.8;
 
@@ -23,11 +37,16 @@ export function normalizeIceConfig(raw, now = Date.now()) {
   const outer = isObject(raw) ? raw : {};
   const src = isObject(outer.ice) ? outer.ice : outer;
 
-  const iceServers = sanitizeServers(src.iceServers);
+  // Relay-only is a floor the client keeps whatever else the answer says: `relay`, and no STUN in the servers
+  // (they could only gather server-reflexive candidates the policy forbids using).
+  const relayOnly = src.relayPolicy === 'enforce';
+  const iceServers = relayOnly ? turnOnly(sanitizeServers(src.iceServers)) : sanitizeServers(src.iceServers);
   const hasTurn = iceServers.some((server) => urlsOf(server).some((url) => /^turns?:/i.test(url)));
-  const relayAvailable = typeof src.relayAvailable === 'boolean'
+  const claimed = typeof src.relayAvailable === 'boolean'
     ? src.relayAvailable
     : typeof src.turnConfigured === 'boolean' ? src.turnConfigured : hasTurn;
+  // Under relay-only a relay the client cannot actually use (no TURN URL survived) is no relay.
+  const relayAvailable = relayOnly ? claimed && hasTurn : claimed;
 
   const expiresIn = finiteOrNull(src.expiresIn);
   const refreshAfter = finiteOrNull(src.refreshAfter);
@@ -49,7 +68,9 @@ export function normalizeIceConfig(raw, now = Date.now()) {
   return Object.freeze({
     contract: typeof src.contract === 'string' ? src.contract : null,
     iceServers,
-    iceTransportPolicy: src.iceTransportPolicy === 'relay' && relayAvailable ? 'relay' : 'all',
+    iceTransportPolicy: relayOnly || (src.iceTransportPolicy === 'relay' && relayAvailable) ? 'relay' : 'all',
+    // 'enforce': every connection relay-only, never downgraded (rtcConfiguration refuses to build one without a relay).
+    relayPolicy: relayOnly ? 'enforce' : 'allow',
     iceCandidatePoolSize: clampInt(src.iceCandidatePoolSize, 0, 10),
     relayAvailable,
     relayNodes: sanitizeNodes(src.relayNodes),
@@ -65,7 +86,14 @@ export function normalizeIceConfig(raw, now = Date.now()) {
     // Why this client got the relays it did, or none. `denied` means capacity (for its licence tier) —
     // not a misconfiguration — and a product should say so.
     admission: sanitizeAdmission(src.admission),
+    // Each relay's STUN endpoint, for timing it before any call (LatencyMeter). No credential.
+    latencyTargets: sanitizeTargets(src.latencyTargets),
   });
+}
+
+/** Relay-only and nothing to relay through: no call can be made on this config. */
+export function relayBlocked(config) {
+  return Boolean(config) && config.relayPolicy === 'enforce' && !config.iceServers.some((server) => urlsOf(server).some((url) => /^turns?:/i.test(url)));
 }
 
 /**
@@ -76,6 +104,10 @@ export function normalizeIceConfig(raw, now = Date.now()) {
  * @param {Partial<RTCConfiguration>} [overrides]
  */
 export function rtcConfiguration(config, overrides = {}) {
+  // Relay-only: never a connection that could only go direct, and no override loosens it.
+  if (relayBlocked(config)) throw new RelayUnavailableError(config);
+  const relayOnly = config.relayPolicy === 'enforce';
+
   return {
     iceServers: config.iceServers.map((server) => ({ ...server, urls: [...urlsOf(server)] })),
     iceTransportPolicy: config.iceTransportPolicy,
@@ -83,6 +115,7 @@ export function rtcConfiguration(config, overrides = {}) {
     bundlePolicy: 'max-bundle',
     rtcpMuxPolicy: 'require',
     ...overrides,
+    ...(relayOnly ? { iceTransportPolicy: 'relay' } : {}),
   };
 }
 
@@ -114,9 +147,9 @@ export function applyIceConfig(pc, config) {
     pc.setConfiguration({
       ...current,
       iceServers: rtcConfiguration(config).iceServers,
-      // New credentials never loosen a relay-only connection: whoever chose relay-only (a forced-relay
-      // diagnostic, a relay check) keeps it, or the restart that follows would quietly go direct.
-      iceTransportPolicy: current.iceTransportPolicy === 'relay' ? 'relay' : config.iceTransportPolicy,
+      // New credentials never loosen a relay-only connection: whoever chose relay-only (the relay policy, a
+      // forced-relay diagnostic, a relay check) keeps it, or the restart that follows would quietly go direct.
+      iceTransportPolicy: current.iceTransportPolicy === 'relay' || config.relayPolicy === 'enforce' ? 'relay' : config.iceTransportPolicy,
     });
 
     return true;
@@ -170,6 +203,28 @@ function sanitizeServers(value) {
   }
 
   return Object.freeze(servers);
+}
+
+/** TURN URLs only: what is left of the servers under relay-only. */
+function turnOnly(servers) {
+  const kept = [];
+  for (const server of servers) {
+    const urls = server.urls.filter((url) => /^turns?:/i.test(url));
+    if (urls.length > 0) kept.push(Object.freeze({ ...server, urls }));
+  }
+
+  return Object.freeze(kept);
+}
+
+function sanitizeTargets(value) {
+  if (!Array.isArray(value)) return Object.freeze([]);
+
+  return Object.freeze(value.filter(isObject).map((target) => Object.freeze({
+    id: String(target.id ?? ''),
+    label: String(target.label ?? target.id ?? ''),
+    region: String(target.region ?? ''),
+    url: typeof target.url === 'string' && /^stun:\S+$/i.test(target.url) ? target.url : '',
+  })).filter((target) => target.id !== '' && target.url !== ''));
 }
 
 function sanitizeNodes(value) {

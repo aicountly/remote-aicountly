@@ -24,6 +24,15 @@ export interface IceAdmission {
   readonly mode: string
 }
 
+/** A relay's STUN endpoint, timed by LatencyMeter before any call. No credential. */
+export interface LatencyTarget {
+  readonly id: string
+  readonly label: string
+  readonly region: string
+  /** `stun:<host>:<port>` (UDP) */
+  readonly url: string
+}
+
 export interface IceServer {
   readonly urls: string[]
   readonly username?: string
@@ -46,7 +55,19 @@ export interface IceConfig {
   /** Whether a relayed connection is restarted onto renewed credentials. Default true. */
   readonly restartOnRenewal: boolean
   readonly admission: IceAdmission
+  /** 'enforce': relay-only, no STUN, never downgraded (WEBRTC_TURN_RELAY_POLICY). 'allow' otherwise. */
+  readonly relayPolicy: 'allow' | 'enforce'
+  readonly latencyTargets: readonly LatencyTarget[]
 }
+
+/** Relay-only and no relay to use: thrown by rtcConfiguration() instead of building a connection that could only go direct. */
+export declare class RelayUnavailableError extends Error {
+  constructor(config?: IceConfig | null)
+  readonly code: 'relay_unavailable'
+  readonly admission: IceAdmission | null
+}
+/** Relay-only and nothing to relay through: no call can be made on this config. */
+export declare function relayBlocked(config: IceConfig | null): boolean
 
 export declare function normalizeIceConfig(raw: unknown, now?: number): IceConfig
 export declare function rtcConfiguration(config: IceConfig, overrides?: Partial<RTCConfiguration>): RTCConfiguration
@@ -221,6 +242,14 @@ export declare class LatencyMeter {
   })
   /** The last fresh measurement as `{nodeId: ms}` — what to send as `rtt` with the next credentials request. */
   latest(): Record<string, number> | undefined
-  /** Time each relay node in a config (after a call has connected, never during setup). */
+  /** The region of the nearest node in the last fresh measurement, sent as `region`. */
+  latestRegion(): string | undefined
+  /** `{rtt, region}`, each only when known: what to send with a credentials request. */
+  advice(): { rtt?: Record<string, number>; region?: string }
+  /** Whether a measurement is due (none, or older than ttlMs). */
+  stale(): boolean
+  /** One STUN binding over UDP to each relay node a config names (its latencyTargets, else each node's host on 3478). No credential, no allocation: safe before any call. */
   measure(config: IceConfig | null): Promise<Record<string, number>>
 }
+export declare function latencyTargetsOf(config: IceConfig | null): Array<{ id: string; region: string; url: string }>
+export declare function nearestRegion(rtt: Record<string, number>, targets: ReadonlyArray<{ id: string; region: string }>): string

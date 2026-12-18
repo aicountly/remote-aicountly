@@ -254,13 +254,17 @@ export class IceDiagnostics {
 
 /**
  * What to tell a person about a verdict. Plain words, and a next step where there is one.
+ *
+ * Written for relay-only (1.3.0): a connection either goes through a relay server or does not happen, so no
+ * sentence here offers "direct" as something that was tried. Under `relayPolicy: 'allow'` the same sentences
+ * are still true — a call that needed a relay and got none failed for the reason given.
  */
 export function describeVerdict(verdict) {
   switch (verdict) {
     case 'no-relay-configured':
-      return 'A direct connection was not possible on this network, and no relay server is configured to carry it instead.';
+      return 'This connection goes through a relay server, and none is available right now. Try again in a moment.';
     case 'relay-capacity-limited':
-      return 'A direct connection was not possible on this network, and relay capacity is fully used for this account right now. Try again shortly.';
+      return 'AICountly’s relay capacity is fully used for this account right now. Try again shortly.';
     case 'relay-auth-failed':
       return 'The relay server refused this connection’s credentials. Reconnecting fetches new ones; if it keeps happening, the relay is misconfigured.';
     case 'relay-unreachable':
@@ -270,7 +274,7 @@ export function describeVerdict(verdict) {
     case 'no-relay-candidates':
       return 'No relay path could be set up from this network. A firewall or VPN may be blocking WebRTC.';
     case 'ice-failed':
-      return 'The network path between the two sides was lost.';
+      return 'The connection through the relay server was lost.';
     default:
       return '';
   }
